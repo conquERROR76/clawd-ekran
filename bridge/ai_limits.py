@@ -16,7 +16,7 @@ from typing import Any
 import urllib.request
 
 CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
-TR_DAYS = ["Pzt", "Sal", "Car", "Per", "Cum", "Cmt", "Paz"]
+TR_DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 
 
 def _fmt_countdown(reset_ts: float) -> str:

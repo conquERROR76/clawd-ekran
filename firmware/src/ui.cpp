@@ -54,7 +54,17 @@ static void dots() {
 static void drawHome() {
   topBar(C->status, C_MUTED);
   JsonObjectConst home = g_state["home"];
-  clawdDraw(18, 38, 102, C->mood, C->frame, C_CLAY, C_BG);
+  ClawdGear gear;
+  JsonObjectConst g = home["gear"];
+  if (!g.isNull()) {
+    gear.kafa  = jstr(g["kafa"]);
+    gear.boyun = jstr(g["boyun"]);
+    gear.yuz   = jstr(g["yuz"]);
+    gear.el    = jstr(g["el"]);
+    gear.govde = jstr(g["govde"]);
+    gear.job   = jstr(g["job"]);
+  }
+  clawdDraw(18, 38, 102, C->mood, C->frame, C_CLAY, C_BG, &gear);
 
   textFit(138, 88, jstr(home["title"], L().idle), F_XXL, C_TEXT, 168);
   textFit(138, 107, jstr(home["project"]), F_MONO, C_CLAY_LT, 168);
