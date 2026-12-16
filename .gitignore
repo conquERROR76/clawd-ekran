@@ -1,0 +1,8 @@
+firmware/.pio/
+firmware/.vscode/
+node_modules/
+site/firmware/
+companion/dist/
+*.log
+.DS_Store
+Thumbs.db
