@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import ctypes
 from datetime import datetime
 import json
 from pathlib import Path
@@ -156,8 +157,16 @@ def read_clawd_sessions(durum_dir: Path) -> dict[str, Any]:
     }
 
 
+def trigger_media_play_pause() -> None:
+    """Send Windows VK_MEDIA_PLAY_PAUSE key press to toggle Spotify/media playback."""
+    VK_MEDIA_PLAY_PAUSE = 0xB3
+    KEYEVENTF_KEYUP = 0x0002
+    ctypes.windll.user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, 0, 0)
+    ctypes.windll.user32.keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_KEYUP, 0)
+
+
 class Transport:
-    def __init__(self, host: str | None, port: str | None, baud: int = 115200):
+    def __init__(self, host: str | None, port: str | None, baud: int = 460800):
         self.host = host
         self.port = port
         self.baud = baud
@@ -170,9 +179,27 @@ class Transport:
             return self._ser
         import serial  # type: ignore
 
-        self._ser = serial.Serial(self.port, self.baud, timeout=0.5)
+        self._ser = serial.Serial(self.port, self.baud, timeout=0.05)
         time.sleep(0.1)
         return self._ser
+
+    def poll_events(self) -> list[str]:
+        """Read any event lines sent back from the ESP32 over USB Serial."""
+        events: list[str] = []
+        if not self.port:
+            return events
+        try:
+            ser = self._ensure_serial()
+            while ser and ser.in_waiting:
+                raw = ser.readline().decode("utf-8", errors="ignore").strip()
+                if raw.startswith("{") and '"ev"' in raw:
+                    obj = json.loads(raw)
+                    ev = obj.get("ev")
+                    if isinstance(ev, str):
+                        events.append(ev)
+        except Exception:
+            pass
+        return events
 
     def send_state(self, payload: dict[str, Any]) -> bool:
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -295,12 +322,18 @@ def main() -> int:
 
     target = f"USB {args.port}" if args.port else f"Wi-Fi http://{args.host}"
     print(f"Clawd Ekran Koprusu basladi -> {target}")
-    print("Kisayollar: Ctrl+Alt+Sag (sonraki) | Ctrl+Alt+Sol (onceki) | Ctrl+Alt+M (muzik) | Ctrl+Alt+F (yuz)")
+    print("Kisayollar: Ctrl+Alt+Sag/Sol (sayfa) | M (muzik) | F (yuz) | W (USB/Wi-Fi) | L (RGB LED)")
 
     last_art_hash = ""
     last_push = 0.0
     try:
         while True:
+            # Handle touch events sent back from the screen (e.g. Play/Pause)
+            for ev in transport.poll_events():
+                if ev == "play_pause":
+                    trigger_media_play_pause()
+                    print("[screen] Play/Pause tetiklendi")
+
             # Flush hotkey commands immediately
             while not cmd_q.empty():
                 cmd = cmd_q.get_nowait()

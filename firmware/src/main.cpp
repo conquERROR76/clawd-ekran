@@ -25,13 +25,16 @@ static UiCtx ui;
 static Preferences prefs;
 static bool invertColors = false;
 static bool wifiMode = false;
+static uint8_t ledMode = 0;  // 0=Oto, 1=Kapalı, 2=Turuncu, 3=Yeşil, 4=Mavi, 5=Mor
+static char customToastBuf[48] = "";
 static const char* customToast = nullptr;
+static char lastTrackTitle[48] = "";
 enum DisplayMode : uint8_t { MODE_NORMAL, MODE_AUTO, MODE_FACE };
 static DisplayMode displayMode = (DisplayMode)DISPLAY_MODE_DEFAULT;
 static uint32_t happyUntil = 0;
 static uint32_t toastUntil = 0;
 
-static Screen rot[4];
+static Screen rot[5];
 static int rotN = 0;
 
 static uint32_t seenVersion = 0;
@@ -47,6 +50,7 @@ static const char* mode() { return jstr(g_state["mode"], "idle"); }
 static void buildRotation() {
   rotN = 0;
   rot[rotN++] = SCR_HOME;
+  rot[rotN++] = SCR_FACE;
   rot[rotN++] = SCR_LIMITS;
   rot[rotN++] = SCR_MUSIC;
   if (!g_state["live"].isNull() && !strcmp(mode(), "working")) rot[rotN++] = SCR_LIVE;
@@ -114,6 +118,20 @@ static void onStateChanged() {
 
   const int n = uiSessionCount();
   if (n > 0) ui.sel %= n; else ui.sel = 0;
+
+  // Show 3-second track-change toast when a new song starts on another page
+  JsonObjectConst m = g_state["music"];
+  if (!m.isNull() && (m["playing"] | false)) {
+    const char* title = jstr(m["title"]);
+    if (*title && strcmp(title, lastTrackTitle) != 0) {
+      strlcpy(lastTrackTitle, title, sizeof(lastTrackTitle));
+      if (ui.screen != SCR_MUSIC && ui.screen != SCR_ATTENTION) {
+        snprintf(customToastBuf, sizeof(customToastBuf), "Müzik: %.34s", title);
+        customToast = customToastBuf;
+        toastUntil = millis() + 3000;
+      }
+    }
+  }
 }
 
 // ------------------------------------------------------------ user input
@@ -130,13 +148,20 @@ static void handleTap(Zone z) {
     return;
   }
   if (ui.screen == SCR_DONE) { goHome(); return; }
-  if (ui.screen == SCR_FACE) { go(SCR_HOME); return; }  // peek at the info, back to the face later
 
   const int ri = rotIndex(ui.screen);
   if (ri >= 0) {
-    if (z == ZONE_LEFT) go(rot[(ri - 1 + rotN) % rotN]);
-    else if (z == ZONE_RIGHT) go(rot[(ri + 1) % rotN]);
-    else go(SCR_SESSIONS);
+    if (z == ZONE_LEFT) { go(rot[(ri - 1 + rotN) % rotN]); return; }
+    if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
+    // Middle tap: Play/Pause on Music screen, Home on Face, Sessions elsewhere
+    if (ui.screen == SCR_MUSIC) {
+      Serial.println("{\"ev\":\"play_pause\"}");
+      customToast = "Oynat / Duraklat";
+      toastUntil = now + 1200;
+      return;
+    }
+    if (ui.screen == SCR_FACE) { go(SCR_HOME); return; }
+    go(SCR_SESSIONS);
     return;
   }
   switch (ui.screen) {
@@ -211,6 +236,12 @@ static void handleRemoteCmd(const char* cmd) {
     customToast = wifiMode ? "Wi-Fi Modu" : "Saf USB Modu";
     toastUntil = now + 2200;
     if (!wifiMode && ui.screen == SCR_MESSAGE) goHome();
+  } else if (!strcmp(cmd, "led_mode")) {
+    ledMode = (ledMode + 1) % 6;
+    prefs.putUChar("led", ledMode);
+    static const char* LED_NAMES[] = {"LED: Otomatik", "LED: Kapalı", "LED: Turuncu", "LED: Yeşil", "LED: Mavi", "LED: Mor"};
+    customToast = LED_NAMES[ledMode];
+    toastUntil = now + 1800;
   }
 }
 
@@ -234,6 +265,12 @@ static void updateNight(uint32_t now) {
 
 // ------------------------------------------------------------------- LED
 static void updateLed(uint32_t now) {
+  if (ledMode == 1) { hwLed(0, 0, 0); return; }
+  if (ledMode == 2) { hwLed(LED_MAX, LED_MAX * 32 / 100, 0); return; }          // Turuncu
+  if (ledMode == 3) { hwLed(0, LED_MAX, LED_MAX * 20 / 100); return; }          // Yeşil
+  if (ledMode == 4) { hwLed(0, LED_MAX * 45 / 100, LED_MAX); return; }          // Mavi
+  if (ledMode == 5) { hwLed(LED_MAX * 65 / 100, 0, LED_MAX); return; }          // Mor
+
   const bool stale = g_haveLiveData && now - g_lastUpdateMs > STALE_MS;
   if (ui.screen == SCR_NIGHT || stale) { hwLed(0, 0, 0); return; }
   if (ui.screen == SCR_ATTENTION || !strcmp(mode(), "waiting")) {
@@ -242,6 +279,13 @@ static void updateLed(uint32_t now) {
     return;
   }
   if (ui.screen == SCR_DONE) { hwLed(0, LED_MAX, 0); return; }
+  // Spotify breathing green on Music screen
+  JsonObjectConst m = g_state["music"];
+  if (ui.screen == SCR_MUSIC && !m.isNull() && (m["playing"] | false)) {
+    const float v = 0.25f + 0.75f * (0.5f + 0.5f * sinf(now / 600.0f));
+    hwLed(0, LED_MAX * v, LED_MAX * v * 0.25f);
+    return;
+  }
   if (!strcmp(mode(), "working")) {
     const float v = 0.35f + 0.65f * (0.5f + 0.5f * sinf(now / 700.0f));
     hwLed(LED_MAX * v, LED_MAX * v * 0.28f, 0);
@@ -270,7 +314,7 @@ static void fillCtx(uint32_t now) {
 // ------------------------------------------------------------ setup/loop
 void setup() {
   Serial.setRxBufferSize(24576);  // holds 80x80 base64 album art + JSON
-  Serial.begin(115200);
+  Serial.begin(460800);
   tft.init();
   tft.setRotation(1);
   // Some panels show colors inverted. Holding BOOT for 2 s flips this, and
@@ -283,6 +327,7 @@ void setup() {
   prefs.begin("clawd", false);
   invertColors = prefs.getBool("invert", defaultInvert);
   wifiMode = prefs.getBool("wifi", false);  // Default: Saf USB modu (Wi-Fi kapalı)
+  ledMode = prefs.getUChar("led", 0);
   displayMode = (DisplayMode)min<uint8_t>(prefs.getUChar("mode", DISPLAY_MODE_DEFAULT), MODE_FACE);
   tft.invertDisplay(invertColors);
   tft.fillScreen(C_BG);
