@@ -15,7 +15,7 @@ static const Lang EN = {
   "Normal mode", "Auto-rotate", "Face mode",
   "NOW PLAYING", "PLAYING", "PAUSED", "Nothing playing",
   "AGENDA", "No upcoming events",
-  "PC MONITOR", "MACROS", "PRE-FLIGHT", "RENDER GUARD", "DORM SIGN",
+  "PC MONITOR", "MACROS", "PRE-FLIGHT", "RENDER GUARD", "DORM SIGN", "ANTIGRAVITY",
   false,
 };
 
@@ -31,7 +31,7 @@ static const Lang TR = {
   "Normal mod", "Otomatik geçiş", "Yüz modu",
   "ŞİMDİ ÇALIYOR", "ÇALIYOR", "DURAKLATILDI", "Şarkı çalmıyor",
   "AJANDA", "Yaklaşan etkinlik yok",
-  "PC DURUMU", "MAKRO", "EXPORT KONTROL", "RENDER NÖBETÇİSİ", "ODA TABELASI",
+  "PC DURUMU", "MAKRO", "EXPORT KONTROL", "RENDER NÖBETÇİSİ", "ODA TABELASI", "ANTIGRAVITY KOTA",
   true,
 };
 

@@ -46,6 +46,7 @@ struct Lang {
   const char* checklist;
   const char* renderTitle;
   const char* signTitle;
+  const char* antigravityTitle;
   bool percentFirst;         // "%62" (tr) or "62%" (en)
 };
 

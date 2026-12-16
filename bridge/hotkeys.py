@@ -7,6 +7,7 @@ Bindings:
   Ctrl + Shift + Alt + Right -> "next"        (next screen)
   Ctrl + Shift + Alt + Left  -> "prev"        (previous screen)
   Ctrl + Shift + Alt + A     -> "agenda"      (Agenda screen)
+  Ctrl + Shift + Alt + G     -> "antigravity" (Antigravity 4-Quota screen)
   Ctrl + Shift + Alt + P     -> "pc"          (PC Monitor screen)
   Ctrl + Shift + Alt + M     -> "music"       (3D Vinyl Music Player)
   Ctrl + Shift + Alt + K     -> "macros"      (6-Key Editing Macro Pad)
@@ -36,6 +37,7 @@ VK_RIGHT = 0x27
 VK_A = 0x41
 VK_C = 0x43
 VK_F = 0x46
+VK_G = 0x47
 VK_K = 0x4B
 VK_L = 0x4C
 VK_M = 0x4D
@@ -55,6 +57,7 @@ HOTKEY_MAP = {
     9: (COMBO, VK_F, "face", "Ctrl+Shift+Alt+F"),
     10: (COMBO, VK_L, "led_mode", "Ctrl+Shift+Alt+L"),
     11: (COMBO, VK_W, "wifi_toggle", "Ctrl+Shift+Alt+W"),
+    12: (COMBO, VK_G, "antigravity", "Ctrl+Shift+Alt+G"),
 }
 
 

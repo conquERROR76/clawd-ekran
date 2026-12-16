@@ -8,4 +8,5 @@ companion/dist/
 Thumbs.db
 bridge/agenda_cache.json
 bridge/calendar_config.json
+bridge/config_user.json
 bridge/__pycache__/

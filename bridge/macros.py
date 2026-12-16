@@ -1,30 +1,111 @@
-"""Context-aware 6-key Editing Macro Pad & AI Window Focus for Clawd Ekran.
+"""Dynamic multi-page, variable-grid (2x2..4x3) Macro Engine & AI Window Focus.
 
-Pure Win32 ctypes (no third-party keyboard libraries).
+Pure stdlib Win32 ctypes + webbrowser/os.startfile (zero external dependencies).
+Supports action types:
+  - "hotkey": e.g. "ctrl+shift+c", "tilde", "space", "f5"
+  - "media":  "play_pause", "next", "prev", "mute", "vol_up", "vol_down"
+  - "open":   URL (https://...) or local folder/executable path
+  - "text":   pastes or injects short text string into the focused window
 """
 from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+import os
 import time
 from typing import Any
+import webbrowser
+
+from user_config import UserConfig
 
 KEYEVENTF_KEYUP = 0x0002
+KEYEVENTF_UNICODE = 0x0004
+INPUT_KEYBOARD = 1
 
-VK_CONTROL = 0x11
-VK_SHIFT = 0x10
-VK_MENU = 0x12   # Alt
-VK_LWIN = 0x5B
-VK_SPACE = 0x20
-VK_HOME = 0x24
-VK_OEM_3 = 0xC0  # ` / ~
-VK_MEDIA_PLAY_PAUSE = 0xB3
-VK_MEDIA_NEXT_TRACK = 0xB0
-VK_VOLUME_MUTE = 0xAD
+VK_MAP: dict[str, int] = {
+    "ctrl": 0x11,
+    "control": 0x11,
+    "shift": 0x10,
+    "alt": 0x12,
+    "win": 0x5B,
+    "lwin": 0x5B,
+    "space": 0x20,
+    "enter": 0x0D,
+    "return": 0x0D,
+    "esc": 0x1B,
+    "escape": 0x1B,
+    "tab": 0x09,
+    "backspace": 0x08,
+    "del": 0x2E,
+    "delete": 0x2E,
+    "ins": 0x2D,
+    "insert": 0x2D,
+    "home": 0x24,
+    "end": 0x23,
+    "pgup": 0x21,
+    "pageup": 0x21,
+    "pgdn": 0x22,
+    "pagedown": 0x22,
+    "left": 0x25,
+    "up": 0x26,
+    "right": 0x27,
+    "down": 0x28,
+    "tilde": 0xC0,
+    "`": 0xC0,
+    "~": 0xC0,
+    "[": 0xDB,
+    "]": 0xDD,
+    "-": 0xBD,
+    "=": 0xBB,
+    ",": 0xBC,
+    ".": 0xBE,
+    "/": 0xBF,
+    ";": 0xBA,
+    "'": 0xDE,
+    "\\": 0xDC,
+}
+for _fn in range(1, 13):
+    VK_MAP[f"f{_fn}"] = 0x6F + _fn
+for _ch in "abcdefghijklmnopqrstuvwxyz0123456789":
+    VK_MAP[_ch] = ord(_ch.upper())
+
+MEDIA_VK: dict[str, int] = {
+    "play_pause": 0xB3,
+    "next": 0xB0,
+    "prev": 0xB1,
+    "mute": 0xAD,
+    "vol_down": 0xAE,
+    "vol_up": 0xAF,
+}
 
 
-def _vk(ch: str) -> int:
-    return ord(ch.upper())
+class _KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD),
+        ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", wintypes.LONG),
+        ("dy", wintypes.LONG),
+        ("mouseData", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+class _INPUT_UNION(ctypes.Union):
+    _fields_ = [("mi", _MOUSEINPUT), ("ki", _KEYBDINPUT)]
+
+
+class _INPUT(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("union", _INPUT_UNION)]
 
 
 def _press_combo(*vks: int) -> None:
@@ -37,67 +118,114 @@ def _press_combo(*vks: int) -> None:
         time.sleep(0.01)
 
 
-PROFILES: dict[str, tuple[str, list[tuple[str, tuple[int, ...]]]]] = {
-    "adobe premiere pro.exe": (
-        "PREMIERE",
-        [
-            ("Kaydet", (VK_CONTROL, _vk("S"))),
-            ("Kes (C)", (_vk("C"),)),
-            ("Seç (V)", (_vk("V"),)),
-            ("Marker", (_vk("M"),)),
-            ("Oynat", (VK_SPACE,)),
-            ("Tam Ekran", (VK_OEM_3,)),
-        ],
-    ),
-    "afterfx.exe": (
-        "AFTER FX",
-        [
-            ("Kaydet", (VK_CONTROL, _vk("S"))),
-            ("Pre-Comp", (VK_CONTROL, VK_SHIFT, _vk("C"))),
-            ("Önizleme", (VK_SPACE,)),
-            ("Anchor", (VK_CONTROL, VK_MENU, VK_HOME)),
-            ("Katman Böl", (VK_CONTROL, VK_SHIFT, _vk("D"))),
-            ("Render Kuy", (VK_CONTROL, _vk("M"))),
-        ],
-    ),
-    "resolve.exe": (
-        "DAVINCI",
-        [
-            ("Kaydet", (VK_CONTROL, _vk("S"))),
-            ("Kes", (VK_CONTROL, _vk("B"))),
-            ("Marker", (_vk("M"),)),
-            ("Oynat", (VK_SPACE,)),
-            ("Geri Al", (VK_CONTROL, _vk("Z"))),
-            ("Tam Ekran", (VK_CONTROL, _vk("F"))),
-        ],
-    ),
-}
-
-DEFAULT_PROFILE: tuple[str, list[tuple[str, tuple[int, ...]]]] = (
-    "GENEL",
-    [
-        ("Oynat/Dur", (VK_MEDIA_PLAY_PAUSE,)),
-        ("Sonraki", (VK_MEDIA_NEXT_TRACK,)),
-        ("Sessiz", (VK_VOLUME_MUTE,)),
-        ("Ekran Al", (VK_LWIN, VK_SHIFT, _vk("S"))),
-        ("Kaydet", (VK_CONTROL, _vk("S"))),
-        ("Geri Al", (VK_CONTROL, _vk("Z"))),
-    ],
-)
+def _send_unicode_text(text: str) -> None:
+    u32 = ctypes.windll.user32
+    for ch in text:
+        code = ord(ch)
+        if code > 0xFFFF:
+            continue
+        down = _INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE, time=0, dwExtraInfo=0)))
+        up = _INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, time=0, dwExtraInfo=0)))
+        arr = (_INPUT * 2)(down, up)
+        u32.SendInput(2, arr, ctypes.sizeof(_INPUT))
+        time.sleep(0.005)
 
 
-def get_macro_profile(fg_app: str) -> dict[str, Any]:
-    name, buttons = PROFILES.get(fg_app, DEFAULT_PROFILE)
-    return {"app": name, "keys": [b[0] for b in buttons]}
+def parse_hotkey(spec: str) -> list[int]:
+    vks: list[int] = []
+    for raw in spec.replace("+", " ").split():
+        tok = raw.strip().lower()
+        if not tok:
+            continue
+        vk = VK_MAP.get(tok)
+        if vk:
+            vks.append(vk)
+    return vks
 
 
-def execute_macro(fg_app: str, idx: int) -> str:
-    _name, buttons = PROFILES.get(fg_app, DEFAULT_PROFILE)
-    if idx < 0 or idx >= len(buttons):
+def execute_button_spec(btn: dict[str, Any]) -> str:
+    label = str(btn.get("label") or "")
+    btype = str(btn.get("type") or "hotkey").lower()
+    value = str(btn.get("value") or "").strip()
+    if not value:
         return ""
-    label, combo = buttons[idx]
-    _press_combo(*combo)
-    return label
+    if btype == "hotkey":
+        if value.startswith("media:"):
+            vk = MEDIA_VK.get(value.split(":", 1)[1].strip().lower())
+            if vk:
+                _press_combo(vk)
+                return label
+        vks = parse_hotkey(value)
+        if vks:
+            _press_combo(*vks)
+            return label
+    elif btype == "media":
+        vk = MEDIA_VK.get(value.lower())
+        if vk:
+            _press_combo(vk)
+            return label
+    elif btype == "open":
+        if value.startswith(("http://", "https://")):
+            webbrowser.open(value)
+            return label
+        os.startfile(os.path.expandvars(value))
+        return label
+    elif btype == "text":
+        _send_unicode_text(value)
+        return label
+    return ""
+
+
+def resolve_macro_page_index(
+    cfg: dict[str, Any],
+    fg_app: str,
+    manual_until: float = 0.0,
+) -> int:
+    pages = cfg.get("macro_pages") or []
+    if not pages:
+        return 0
+    active_idx = max(0, min(len(pages) - 1, int(cfg.get("active_macro_page", 0))))
+    if cfg.get("auto_switch_macros", True) and time.time() > manual_until and fg_app:
+        fg_low = fg_app.lower()
+        for i, p in enumerate(pages):
+            m = str(p.get("match_exe") or "").strip().lower()
+            if m and m in fg_low:
+                return i
+    return active_idx
+
+
+def get_active_macro_payload(
+    user_cfg: UserConfig,
+    fg_app: str,
+    manual_until: float = 0.0,
+) -> dict[str, Any]:
+    cfg = user_cfg.get_copy()
+    pages = cfg["macro_pages"]
+    idx = resolve_macro_page_index(cfg, fg_app, manual_until)
+    page = pages[idx]
+    return {
+        "page": idx,
+        "pages": len(pages),
+        "app": page["name"][:16],
+        "cols": page["cols"],
+        "rows": page["rows"],
+        "keys": [{"l": b["label"][:12], "c": b["color"]} for b in page["buttons"]],
+    }
+
+
+def execute_macro_button(
+    user_cfg: UserConfig,
+    fg_app: str,
+    btn_idx: int,
+    manual_until: float = 0.0,
+) -> str:
+    cfg = user_cfg.get_copy()
+    pages = cfg["macro_pages"]
+    idx = resolve_macro_page_index(cfg, fg_app, manual_until)
+    buttons = pages[idx]["buttons"]
+    if btn_idx < 0 or btn_idx >= len(buttons):
+        return ""
+    return execute_button_spec(buttons[btn_idx])
 
 
 def focus_ai_window() -> bool:

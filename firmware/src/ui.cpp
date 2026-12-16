@@ -202,6 +202,7 @@ static void drawPc() {
   topBar(hdr, C_MUTED);
 
   const int cpu  = pc["cpu_pct"] | 0;
+  const int cpuT = pc["cpu_temp"] | -1;
   const int gpuT = pc["gpu_temp"] | 0;
   const int gpuP = pc["gpu_pct"] | 0;
   const int vramP = pc["vram_pct"] | 0;
@@ -212,88 +213,171 @@ static void drawPc() {
   const float rTot  = pc["ram_total"] | 0.0f;
   const int diskFree = pc["disk_free"] | 0;
   const int diskP = pc["disk_pct"] | 0;
+  const char* dl = jstr(pc["net_dl"], "0 KB/s");
+  const char* ul = jstr(pc["net_ul"], "0 KB/s");
   const bool mic = g_state["mic"] | false;
 
-  char val[24];
-  // Card 1: CPU
-  rrect(12, 30, 144, 70, 8, C_PANEL);
-  text(22, 46, "CPU", F_LABEL, C_MUTED);
-  textFit(64, 46, jstr(pc["fg"], "-"), F_SMALL, C_CYAN, 84);
+  char val[28];
+  // Card 1: CPU (% + °C)
+  rrect(12, 28, 144, 62, 8, C_PANEL);
+  text(22, 43, "CPU", F_LABEL, C_MUTED);
+  textFit(58, 43, jstr(pc["fg"], "-"), F_SMALL, C_CYAN, 90);
   snprintf(val, sizeof(val), "%%%d", cpu);
-  text(22, 74, val, F_XL, C_TEXT);
-  bar(22, 84, 124, 6, cpu, thermColor(cpu, 70, 90), C_TRACK);
+  text(22, 69, val, F_LARGE, C_TEXT);
+  if (cpuT > 0) snprintf(val, sizeof(val), "%d C", cpuT);
+  else strlcpy(val, "-- C", sizeof(val));
+  textR(146, 69, val, F_MED, cpuT > 0 ? thermColor(cpuT, 78, 90) : C_MUTED);
+  bar(22, 78, 124, 6, cpu, thermColor(cpu, 70, 90), C_TRACK);
 
-  // Card 2: GPU Temp + Load
-  rrect(164, 30, 144, 70, 8, C_PANEL);
-  text(174, 46, "GPU", F_LABEL, C_MUTED);
+  // Card 2: GPU (% + °C)
+  rrect(164, 28, 144, 62, 8, C_PANEL);
+  text(174, 43, "GPU", F_LABEL, C_MUTED);
+  textFit(208, 43, jstr(pc["gpu_name"], "GPU"), F_SMALL, C_SOFT, 92);
   snprintf(val, sizeof(val), "%%%d", gpuP);
-  textR(298, 46, val, F_LABEL, C_SOFT);
+  text(174, 69, val, F_LARGE, C_TEXT);
   snprintf(val, sizeof(val), "%d C", gpuT);
-  text(174, 74, val, F_XL, thermColor(gpuT, 75, 86));
-  bar(174, 84, 124, 6, gpuP, thermColor(gpuP, 75, 92), C_TRACK);
+  textR(298, 69, val, F_MED, thermColor(gpuT, 75, 86));
+  bar(174, 78, 124, 6, gpuP, thermColor(gpuP, 75, 92), C_TRACK);
 
   // Card 3: VRAM
-  rrect(12, 106, 144, 70, 8, C_PANEL);
-  text(22, 122, "VRAM", F_LABEL, C_MUTED);
+  rrect(12, 95, 144, 56, 8, C_PANEL);
+  text(22, 110, "VRAM", F_LABEL, C_MUTED);
   snprintf(val, sizeof(val), "%%%d", vramP);
-  textR(146, 122, val, F_LABEL, C_SOFT);
+  textR(146, 110, val, F_LABEL, C_SOFT);
   snprintf(val, sizeof(val), "%.1f/%.0f GB", vUsed, vTot);
-  textFit(22, 149, val, F_MED, C_TEXT, 124);
-  bar(22, 160, 124, 6, vramP, thermColor(vramP, 78, 92), C_TRACK);
+  textFit(22, 132, val, F_MED, C_TEXT, 124);
+  bar(22, 140, 124, 5, vramP, thermColor(vramP, 78, 92), C_TRACK);
 
   // Card 4: RAM
-  rrect(164, 106, 144, 70, 8, C_PANEL);
-  text(174, 122, "RAM", F_LABEL, C_MUTED);
+  rrect(164, 95, 144, 56, 8, C_PANEL);
+  text(174, 110, "RAM", F_LABEL, C_MUTED);
   snprintf(val, sizeof(val), "%%%d", ramP);
-  textR(298, 122, val, F_LABEL, C_SOFT);
+  textR(298, 110, val, F_LABEL, C_SOFT);
   snprintf(val, sizeof(val), "%.1f/%.0f GB", rUsed, rTot);
-  textFit(174, 149, val, F_MED, C_TEXT, 124);
-  bar(174, 160, 124, 6, ramP, thermColor(ramP, 78, 92), C_TRACK);
+  textFit(174, 132, val, F_MED, C_TEXT, 124);
+  bar(174, 140, 124, 5, ramP, thermColor(ramP, 78, 92), C_TRACK);
+
+  // Network Speed Row: Download & Upload
+  rrect(12, 156, 296, 28, 7, C_PANEL);
+  text(20, 174, "AĞ", F_LABEL, C_MUTED);
+  rrect(44, 162, 22, 15, 3, rgb(0x183422));
+  textC(55, 173, "DL", F_LABEL, C_GREEN);
+  textFit(70, 174, dl, F_BODY_B, C_TEXT, 96);
+  rrect(172, 162, 22, 15, 3, rgb(0x162C3D));
+  textC(183, 173, "UL", F_LABEL, C_CYAN);
+  textFit(198, 174, ul, F_BODY_B, C_TEXT, 102);
 
   // Bottom Disk C: + Mic ON-AIR badge
-  rrect(12, 182, 296, 38, 8, C_PANEL);
+  rrect(12, 189, 296, 32, 7, C_PANEL);
   const uint16_t dCol = (diskFree > 0 && diskFree < 15) ? C_RED : ((diskFree > 0 && diskFree < 25) ? C_AMBER : C_CYAN);
   snprintf(val, sizeof(val), "Disk C: %d GB boş", diskFree);
-  text(22, 198, val, F_BODY_B, dCol);
+  text(20, 205, val, F_BODY_B, dCol);
   if (mic) {
-    rrect(226, 188, 74, 14, 3, C_RED);
-    textC(263, 199, "MİK AÇIK", F_LABEL, C_TEXT);
+    rrect(226, 193, 74, 14, 3, C_RED);
+    textC(263, 204, "MİK AÇIK", F_LABEL, C_TEXT);
   } else {
     snprintf(val, sizeof(val), "%%%d dolu", diskP);
-    textR(298, 198, val, F_SMALL, C_MUTED);
+    textR(298, 205, val, F_SMALL, C_MUTED);
   }
-  bar(22, 206, 276, 6, diskP, dCol, C_TRACK);
+  bar(20, 211, 280, 5, diskP, dCol, C_TRACK);
+  dots();
+}
+
+// -------------------------------------------------------- ANTIGRAVITY 4-QUOTA
+static uint16_t agyRingColor(int pct) {
+  if (pct < 15) return C_RED;
+  if (pct < 35) return C_AMBER;
+  return C_GREEN;
+}
+
+static void drawAgyCard(int cy, uint16_t dotCol, const char* title,
+                        int pw, const char* rw, int p5, const char* r5) {
+  rrect(12, cy, 296, 90, 8, C_PANEL);
+  circle(24, cy + 13, 4, dotCol);
+  textFit(34, cy + 17, title, F_BODY_B, C_TEXT, 260);
+
+  // Left: Weekly
+  ring(44, cy + 54, 24, 18, pw, agyRingColor(pw), C_TRACK, C_PANEL);
+  char buf[8];
+  fmtPct(buf, sizeof(buf), pw);
+  textC(44, cy + 58, buf, F_BODY_B, C_TEXT);
+  text(75, cy + 48, L().weekly, F_LABEL, C_MUTED);
+  textFit(75, cy + 65, rw, F_BODY_B, C_TEXT, 78);
+
+  // Right: 5h
+  ring(192, cy + 54, 24, 18, p5, agyRingColor(p5), C_TRACK, C_PANEL);
+  fmtPct(buf, sizeof(buf), p5);
+  textC(192, cy + 58, buf, F_BODY_B, C_TEXT);
+  text(223, cy + 48, L().fiveHours, F_LABEL, C_MUTED);
+  textFit(223, cy + 65, r5, F_BODY_B, C_TEXT, 78);
+}
+
+static void drawAntigravity() {
+  topBar(L().antigravityTitle, C_MUTED);
+  JsonObjectConst ag = g_state["antigravity"];
+  const int gemW = ag["gem_w"] | 43;
+  const int gem5 = ag["gem_5"] | 63;
+  const int cgW  = ag["cg_w"]  | 82;
+  const int cg5  = ag["cg_5"]  | 64;
+  drawAgyCard(28,  C_ANTIGRAV, "Gemini Modelleri",        gemW, jstr(ag["gem_wr"], "5g 3s"),
+                                                          gem5, jstr(ag["gem_5r"], "4s 6d"));
+  drawAgyCard(124, C_CLAY,     "Claude & GPT Modelleri",  cgW,  jstr(ag["cg_wr"], "6g 21s"),
+                                                          cg5,  jstr(ag["cg_5r"], "2s 47d"));
   dots();
 }
 
 // ---------------------------------------------------------------- MACROS
 static void drawMacros() {
   JsonObjectConst mac = g_state["macros"];
-  char hdr[36];
-  snprintf(hdr, sizeof(hdr), "%s · %s", L().macros, jstr(mac["app"], "GENEL"));
+  const int page = mac["page"] | 0;
+  const int pages = max(1, mac["pages"] | 1);
+  const int cols = constrain(mac["cols"] | 3, 2, 4);
+  const int rows = constrain(mac["rows"] | 2, 2, 3);
+  char hdr[40];
+  if (pages > 1) snprintf(hdr, sizeof(hdr), "%s %d/%d · %s", L().macros, page + 1, pages, jstr(mac["app"], "GENEL"));
+  else snprintf(hdr, sizeof(hdr), "%s · %s", L().macros, jstr(mac["app"], "GENEL"));
   topBar(hdr, C_MUTED);
 
   JsonArrayConst keys = mac["keys"].as<JsonArrayConst>();
   static const char* FALLBACK[6] = {"Oynat/Dur", "Sonraki", "Sessiz", "Ekran Al", "Kaydet", "Geri Al"};
-  for (int i = 0; i < 6; i++) {
-    const int col = i % 3;
-    const int row = i / 3;
-    const int x = 12 + col * 101;
-    const int y = 32 + row * 78;
+  const int gap = 6;
+  const int bw = (300 - (cols - 1) * gap) / cols;
+  const int bh = (160 - (rows - 1) * gap) / rows;
+  const int total = cols * rows;
+  const uint8_t* font = (cols >= 4 || rows >= 3) ? F_LABEL : F_BODY_B;
+
+  for (int i = 0; i < total; i++) {
+    const int col = i % cols;
+    const int row = i / cols;
+    const int x = 10 + col * (bw + gap);
+    const int y = 28 + row * (bh + gap);
     const bool hit = (i == C->macroFlash);
-    rrect(x, y, 94, 70, 10, hit ? C_CLAY : C_PANEL);
-    rrectLine(x, y, 94, 70, 10, hit ? C_TEXT : C_TRACK);
-    char num[4];
-    snprintf(num, sizeof(num), "%d", i + 1);
-    text(x + 8, y + 16, num, F_LABEL, hit ? C_BG : C_MUTED);
-    const char* lbl = (!keys.isNull() && i < static_cast<int>(keys.size())) ? jstr(keys[i], FALLBACK[i]) : FALLBACK[i];
-    textC(x + 47, y + 46, lbl, F_BODY_B, hit ? C_BG : C_TEXT);
+    uint16_t kcol = C_CLAY;
+    const char* lbl = (i < 6) ? FALLBACK[i] : "-";
+    if (!keys.isNull() && i < static_cast<int>(keys.size())) {
+      JsonVariantConst kv = keys[i];
+      if (kv.is<JsonObjectConst>()) {
+        lbl = jstr(kv["l"], lbl);
+        kcol = jcolor(kv["c"], C_CLAY);
+      } else {
+        lbl = jstr(kv, lbl);
+      }
+    }
+    rrect(x, y, bw, bh, 8, hit ? kcol : C_PANEL);
+    rrect(x, y, bw, 4, 2, hit ? C_TEXT : kcol);
+    rrectLine(x, y, bw, bh, 8, hit ? C_TEXT : C_TRACK);
+    textFit(x + 4, y + (bh / 2) + 5, lbl, font, hit ? C_BG : C_TEXT, bw - 8);
   }
 
-  rrect(12, 194, 144, 34, 8, C_ROW);
-  textC(84, 216, "< Önceki", F_BODY_B, C_MUTED);
-  rrect(164, 194, 144, 34, 8, C_ROW);
-  textC(236, 216, "Sonraki >", F_BODY_B, C_TEXT);
+  rrect(10, 194, 94, 34, 8, C_ROW);
+  textC(57, 216, "< Önceki", F_LABEL, C_MUTED);
+  char setLbl[16];
+  snprintf(setLbl, sizeof(setLbl), "Set %d/%d", page + 1, pages);
+  rrect(110, 194, 100, 34, 8, C_ROW_SEL);
+  rrectLine(110, 194, 100, 34, 8, C_CLAY);
+  textC(160, 216, setLbl, F_BODY_B, C_CLAY_LT);
+  rrect(216, 194, 94, 34, 8, C_ROW);
+  textC(263, 216, "Sonraki >", F_LABEL, C_TEXT);
 }
 
 // ------------------------------------------------------------- CHECKLIST
@@ -328,42 +412,49 @@ static void drawChecklist() {
   textC(236, 219, "Sonraki >", F_BODY_B, C_TEXT);
 }
 
-// ------------------------------------------------------------------ SIGN
+// ------------------------------------------------------------------ SIGN (10 variations)
+struct SignPreset {
+  const char* title;
+  const char* sub;
+  uint16_t bg;
+  uint16_t accent;
+  Mood mood;
+};
+
+static const SignPreset SIGN_PRESETS[10] = {
+  {"DERİN ODAK",    "Kulaklık takılı · Bölme",         rgb(0x13263E), C_CYAN,        MOOD_WORKING},
+  {"RENDER ALIYOR", "FİŞE DOKUNMA!",                   rgb(0x2D2008), C_AMBER,       MOOD_WORKING},
+  {"ON AIR",        "KAYITTA · SESSİZ OLUN!",          rgb(0x5A0F18), C_RED,         MOOD_WAITING},
+  {"MÜSAİT",        "Mola · Konuşabiliriz",            rgb(0x122E1C), C_GREEN,       MOOD_HAPPY},
+  {"TOPLANTIDA",    "Kamera / Ses açık · Girme",       rgb(0x28153B), C_PURPLE,      MOOD_WAITING},
+  {"KAHVE MOLASI",  "Az sonra döneceğim",              rgb(0x382214), C_CLAY_LT,     MOOD_HAPPY},
+  {"UYUYOR",        "Işık kapalı · Sessiz mod",        rgb(0x0E1525), C_ANTIGRAV,    MOOD_SLEEP},
+  {"OYUN MODU",     "Maçtayım · 5 dk sonra yaz",       rgb(0x351128), rgb(0xF472B6), MOOD_HAPPY},
+  {"YEMEKTE",       "Yemek arası · Telefondan ulaş",   rgb(0x1F2D12), rgb(0xA3E635), MOOD_IDLE},
+  {"ACİL TESLİM",   "Deadline! Sadece acilse böl",     rgb(0x43190B), rgb(0xFB923C), MOOD_WAITING},
+};
+
 static uint8_t effectiveSignMode(const UiCtx& ctx) {
-  return (g_state["mic"] | false) ? 2 : (ctx.signMode % 4);
+  return (g_state["mic"] | false) ? 2 : (ctx.signMode % 10);
 }
 
 static uint16_t signBgColor(uint8_t m) {
-  if (m == 0) return rgb(0x13263E);  // Derin Odak (buz mavisi koyu)
-  if (m == 1) return rgb(0x2D2008);  // Render (endustriyel kehribar)
-  if (m == 2) return rgb(0x5A0F18);  // ON AIR (koyu kirmizi)
-  return rgb(0x122E1C);              // Musait (yesil)
+  return SIGN_PRESETS[m % 10].bg;
 }
 
 static void drawSign() {
   const uint8_t m = effectiveSignMode(*C);
-  uint16_t accent = C_CYAN;
-  const char* big = "DERİN ODAK";
-  const char* sub = "Kulaklık takılı · Odaklanıyorum";
-  if (m == 1) {
-    accent = C_AMBER;
-    big = "RENDER ALIYOR";
-    sub = "FİŞE DOKUNMA!";
-  } else if (m == 2) {
-    accent = C_RED;
-    big = "ON AIR";
-    sub = (g_state["mic"] | false) ? "MİKROFON AÇIK · SESSİZ" : "KAYITTA · SESSİZ OLUN";
-  } else if (m == 3) {
-    accent = C_GREEN;
-    big = "MÜSAİT";
-    sub = "Mola · Konuşabiliriz";
-  }
+  const SignPreset& sp = SIGN_PRESETS[m];
+  const char* sub = (m == 2 && (g_state["mic"] | false)) ? "MİKROFON AÇIK · SESSİZ OLUN!" : sp.sub;
 
-  topBar(L().signTitle, C_SOFT);
-  rrectLine(14, 40, 292, 144, 12, accent);
-  textC(160, 108, big, F_XXL, accent);
-  textC(160, 142, sub, F_MED, C_TEXT);
-  textC(160, 214, "Ortaya dokun: değiştir · Sağ: çık", F_SMALL, C_SOFT);
+  char hdr[28];
+  snprintf(hdr, sizeof(hdr), "%s %d/10", L().signTitle, m + 1);
+  topBar(hdr, C_SOFT);
+  rrectLine(14, 28, 292, 174, 12, sp.accent);
+  clawdDraw(133, 36, 54, sp.mood, C->frame, C_CLAY, sp.bg);
+  textC(160, 130, sp.title, F_XXL, sp.accent);
+  textC(160, 160, sub, F_BODY_B, C_TEXT);
+  textC(160, 218, "Ortaya dokun: değiştir · Sağ: sonraki", F_SMALL, C_SOFT);
 }
 
 // ---------------------------------------------------------------- RENDER
@@ -580,9 +671,10 @@ static void drawMessage() {
 // ----------------------------------------------------------------------
 static void drawCurrent() {
   switch (C->screen) {
-    case SCR_HOME:      drawHome(); break;
-    case SCR_PC:        drawPc(); break;
-    case SCR_AGENDA:    drawAgenda(); break;
+    case SCR_HOME:        drawHome(); break;
+    case SCR_PC:          drawPc(); break;
+    case SCR_ANTIGRAVITY: drawAntigravity(); break;
+    case SCR_AGENDA:      drawAgenda(); break;
     case SCR_LIMITS:    drawLimits(); break;
     case SCR_MUSIC:     musicDraw(C->clock, C->dotCount, C->dotActive, C->autoRotate); break;
     case SCR_MACROS:    drawMacros(); break;
