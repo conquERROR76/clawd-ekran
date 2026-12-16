@@ -375,9 +375,10 @@ static void handleRemoteCmd(const char* cmd) {
       go(SCR_FACE);
     }
   } else if (!strcmp(cmd, "mode")) {
-    displayMode = (DisplayMode)((displayMode + 1) % 3);
+    displayMode = (displayMode == MODE_FACE) ? MODE_NORMAL : MODE_FACE;
     prefs.putUChar("mode", displayMode);
-    customToast = nullptr;
+    buildRotation();
+    customToast = (displayMode == MODE_FACE) ? "Yüz Modu: Açık" : "Normal Mod";
     toastUntil = now + 1800;
     if (displayMode == MODE_FACE) go(SCR_FACE);
     else if (ui.screen == SCR_FACE) go(SCR_HOME);
@@ -490,7 +491,7 @@ static void fillCtx(uint32_t now) {
   else strlcpy(ui.status, "CLAWD DESK", sizeof(ui.status));
 
   ui.mood = homeMood();
-  ui.autoRotate = displayMode == MODE_AUTO;
+  ui.autoRotate = false;
   const char* names[] = {L().modeNormal, L().modeAuto, L().modeFace};
   ui.toast = now < toastUntil ? (customToast ? customToast : names[displayMode]) : nullptr;
   const int ri = rotIndex(ui.screen);
@@ -516,6 +517,10 @@ void setup() {
   wifiMode = prefs.getBool("wifi", false);  // Default: Saf USB modu (Wi-Fi kapalı)
   ledMode = prefs.getUChar("led", 0);
   displayMode = (DisplayMode)min<uint8_t>(prefs.getUChar("mode", DISPLAY_MODE_DEFAULT), MODE_FACE);
+  if (displayMode == MODE_AUTO) {
+    displayMode = MODE_NORMAL;
+    prefs.putUChar("mode", displayMode);
+  }
   tft.invertDisplay(invertColors);
   tft.fillScreen(C_BG);
   hwBegin();  // after tft.init(), so the backlight pin stays on PWM
@@ -558,16 +563,15 @@ void loop() {
   }
   const TouchEvent te = hwReadTouch();
   if (te.zone != ZONE_NONE && te.hold) {
-    // hold anywhere: next display mode (saved on the board)
-    displayMode = (DisplayMode)((displayMode + 1) % 3);
+    // hold anywhere: toggle Normal <-> Face mode (auto-rotate permanently disabled)
+    displayMode = (displayMode == MODE_FACE) ? MODE_NORMAL : MODE_FACE;
     prefs.putUChar("mode", displayMode);
     buildRotation();
-    customToast = nullptr;
+    customToast = (displayMode == MODE_FACE) ? "Yüz Modu: Açık" : "Normal Mod";
     toastUntil = now + 1800;
     lastTouch = now;
     if (displayMode == MODE_FACE) go(SCR_FACE);
     else if (ui.screen == SCR_FACE) go(SCR_HOME);
-    else lastRotate = now;
   } else if (te.zone != ZONE_NONE) {
     handleTap(te);
   }
@@ -586,8 +590,7 @@ void loop() {
   if (night && rotIndex(ui.screen) >= 0 && displayMode != MODE_FACE) go(SCR_NIGHT);
   if (!night && ui.screen == SCR_NIGHT) goHome();
 
-  const int ri = rotIndex(ui.screen);
-  if (displayMode == MODE_AUTO && ri >= 0 && now - lastRotate > ROTATE_MS) go(rot[(ri + 1) % rotN]);
+  // Automatic timed page rotation is disabled (manual tap/hotkey only).
 
   // No Wi-Fi yet: keep the setup instructions on screen until it's done.
   static char setupBody[200];
