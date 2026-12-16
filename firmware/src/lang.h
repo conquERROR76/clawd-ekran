@@ -39,6 +39,8 @@ struct Lang {
   const char* playing;
   const char* paused;
   const char* noMusic;
+  const char* agenda;
+  const char* noEvents;
   bool percentFirst;         // "%62" (tr) or "62%" (en)
 };
 

@@ -3,8 +3,8 @@
 #include "clawd.h"
 
 enum Screen : uint8_t {
-  SCR_HOME, SCR_LIMITS, SCR_MUSIC, SCR_LIVE,  // rotation + hotkey
-  SCR_ATTENTION, SCR_DONE,                    // events
+  SCR_HOME, SCR_AGENDA, SCR_LIMITS, SCR_MUSIC, SCR_LIVE,  // rotation + hotkey
+  SCR_ATTENTION, SCR_DONE,                                // events
   SCR_SESSIONS, SCR_DETAIL,                   // opened by touch
   SCR_NIGHT,                                  // light sensor
   SCR_FACE,                                   // face mode: Clawd's face only
