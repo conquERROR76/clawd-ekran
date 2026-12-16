@@ -4,7 +4,8 @@
 
 enum Screen : uint8_t {
   SCR_HOME, SCR_PC, SCR_ANTIGRAVITY, SCR_AGENDA, SCR_LIMITS, SCR_MUSIC,
-  SCR_MACROS, SCR_EXPORTS, SCR_CLIPBOARD, SCR_CHECKLIST, SCR_SIGN,
+  SCR_MACROS, SCR_VOICE, SCR_EXPORTS, SCR_CLIPBOARD, SCR_CHECKLIST, SCR_SIGN,
+  SCR_FACE_MENU,
   SCR_RENDER, SCR_LIVE,
   SCR_ATTENTION, SCR_DONE,                                // events
   SCR_SESSIONS, SCR_DETAIL,                               // opened by touch
@@ -28,6 +29,7 @@ struct UiCtx {
   const char* msgBody = "";
   uint8_t checkMask = 0;
   uint8_t signMode = 0;
+  uint8_t faceTheme = 0;
   int8_t macroFlash = -1;
 };
 

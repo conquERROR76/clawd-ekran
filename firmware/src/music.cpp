@@ -13,6 +13,11 @@ static bool g_hasArt = false;
 static float g_angle = 0.0f;       // radians
 static float g_armPos = 0.0f;      // 0 = parked, 1 = on record
 static uint32_t g_lastTick = 0;
+static bool g_showLyrics = false;
+
+void musicToggleLyrics() { g_showLyrics = !g_showLyrics; }
+void musicSetLyricsView(bool on) { g_showLyrics = on; }
+bool musicIsLyricsView() { return g_showLyrics; }
 
 // ------------------------------------------------------------ art upload
 void musicSetArt(const uint8_t* rgb565LE, size_t len) {
@@ -235,6 +240,40 @@ static void drawVinyl3D(int cx, int cy) {
   circle(tipX, tipY, 3, C_CLAY);
 }
 
+// ------------------------------------------------------------ lyrics panel
+static void drawLyricsScreen(const char* clockStr, const char* title, bool playing) {
+  char hdr[40];
+  snprintf(hdr, sizeof(hdr), "SÖZLER · %s", title && *title ? title : "-");
+  textFit(14, 21, hdr, F_LABEL, playing ? C_SPOTIFY : C_MUTED, 144);
+  textR(306, 21, clockStr, F_SMALL, C_MUTED);
+
+  JsonObjectConst lyr = g_state["music"]["lyrics"];
+  JsonArrayConst lines = lyr["lines"].as<JsonArrayConst>();
+  const int active = lyr["active"] | -1;
+
+  if (lines.isNull() || lines.size() == 0) {
+    rrect(12, 46, 296, 134, 8, C_PANEL);
+    textC(160, 114, "Şarkı sözü bulunamadı", F_BODY_B, C_MUTED);
+  } else {
+    int i = 0;
+    for (JsonVariantConst ln : lines) {
+      const int y = 32 + i * 39;
+      const bool cur = (i == active);
+      rrect(12, y, 296, 35, 7, cur ? C_ROW_SEL : C_PANEL);
+      if (cur) rect(12, y + 6, 4, 23, C_SPOTIFY);
+      textFit(22, y + 22, jstr(ln, ""), cur ? F_BODY_B : F_BODY, cur ? C_TEXT : C_MUTED, 276);
+      if (++i >= 4) break;
+    }
+  }
+
+  rrect(10, 194, 94, 34, 8, C_ROW);
+  textC(57, 216, "< Plak", F_LABEL, C_TEXT);
+  rrect(110, 194, 100, 34, 8, playing ? C_SPOTIFY : C_ROW_SEL);
+  textC(160, 216, playing ? "Duraklat" : "Oynat", F_LABEL, playing ? C_BG : C_TEXT);
+  rrect(216, 194, 94, 34, 8, C_ROW);
+  textC(263, 216, "Sonraki >", F_LABEL, C_TEXT);
+}
+
 // ------------------------------------------------------------ full screen
 void musicDraw(const char* clockStr, int dotCount, int dotActive, bool autoRotate) {
   JsonObjectConst m = g_state["music"];
@@ -242,10 +281,15 @@ void musicDraw(const char* clockStr, int dotCount, int dotActive, bool autoRotat
   const bool playing  = hasTrack && (m["playing"] | false);
   const char* app     = jstr(m["app"], L().music);
 
+  if (g_showLyrics) {
+    drawLyricsScreen(clockStr, jstr(m["title"], "-"), playing);
+    return;
+  }
+
   // Top bar
   circle(18, 17, 4, playing ? C_SPOTIFY : C_MUTED);
-  textFit(27, 21, app, F_LABEL, playing ? C_SPOTIFY : C_MUTED, 190);
-  textR(306, 21, clockStr, F_LABEL, C_MUTED);
+  textFit(27, 21, app, F_LABEL, playing ? C_SPOTIFY : C_MUTED, 118);
+  textR(306, 21, clockStr, F_SMALL, C_MUTED);
 
   // 3D Vinyl turntable on the left
   drawVinyl3D(82, 124);
@@ -293,6 +337,11 @@ void musicDraw(const char* clockStr, int dotCount, int dotActive, bool autoRotat
     text(rx, 184, tPos, F_MONO, C_SOFT);
     textR(rx + rw, 184, tDur, F_MONO, C_MUTED);
   }
+
+  // Easy-to-tap Lyrics toggle button at bottom-right
+  rrect(222, 195, 86, 27, 7, C_PANEL);
+  rrectLine(222, 195, 86, 27, 7, C_SPOTIFY);
+  textC(265, 213, "Sözler", F_LABEL, C_TEXT);
 
   // Page dots at bottom
   if (dotCount >= 2) {

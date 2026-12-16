@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clawd Ekran Studio</title>
+<title>ClawdPad Studio</title>
 <style>
   :root{
     --bg:#141413;--panel:#1F1E1C;--card:#272522;--track:#34322E;
@@ -90,7 +90,7 @@
   <div class="brand">
     <div class="logo">C</div>
     <div>
-      <h1>Clawd Ekran Studio</h1>
+      <h1>ClawdPad Studio</h1>
       <small>CYD 320×240 Makro, Antigravity Kota &amp; Masaüstü Kontrol Merkezi</small>
     </div>
   </div>
@@ -164,6 +164,9 @@
           <span class="chip" onclick="setExe('adobe premiere pro.exe')">Premiere Pro</span>
           <span class="chip" onclick="setExe('afterfx.exe')">After Effects</span>
           <span class="chip" onclick="setExe('resolve.exe')">DaVinci Resolve</span>
+          <span class="chip" onclick="setExe('photoshop.exe')">Photoshop</span>
+          <span class="chip" onclick="setExe('illustrator.exe')">Illustrator</span>
+          <span class="chip" onclick="setExe('capcut.exe')">CapCut</span>
           <span class="chip" onclick="setExe('code.exe')">VS Code</span>
           <span class="chip" onclick="setExe('chrome.exe')">Chrome</span>
           <span class="chip" onclick="setExe('')">Sabit / Genel</span>
@@ -260,13 +263,26 @@
       <h2>Yurt Odası Tabelaları — 10 Varyasyon <small style="font-weight:400;text-transform:none">(Tıkladığın an CYD ekranı + arka LED rengi değişir)</small></h2>
       <div class="sign-grid" id="signGrid"></div>
     </div>
+    <div class="box" style="margin-top:16px">
+      <h2>Tam Ekran Yüz Temaları (6 Tema) &amp; Takvim Senkronu</h2>
+      <div class="cmd-row" style="margin-bottom:12px">
+        <button class="btn sm" onclick="sendCmd('face_theme:0')">Klasik Clawd</button>
+        <button class="btn sm" style="border-color:#F9C6D0;color:#F9C6D0" onclick="sendCmd('face_theme:1')">Neko-chan</button>
+        <button class="btn sm" style="border-color:#9B87F5;color:#9B87F5" onclick="sendCmd('face_theme:2')">Hoshino</button>
+        <button class="btn sm" style="border-color:#E57A84;color:#E57A84" onclick="sendCmd('face_theme:3')">Akane</button>
+        <button class="btn sm" style="border-color:#63C5A8;color:#63C5A8" onclick="sendCmd('face_theme:4')">Retro B-MO</button>
+        <button class="btn sm" style="border-color:#38BDF8;color:#38BDF8" onclick="sendCmd('face_theme:5')">Cyber Visor</button>
+        <button class="btn sm green" onclick="syncCalendarNow()">Google Takvimi Şimdi Kontrol Et</button>
+      </div>
+    </div>
     <div class="row2" style="margin-top:16px">
       <div class="box">
         <h2>Arka RGB LED Modu</h2>
         <div class="led-row">
           <button class="btn" onclick="sendCmd('led_mode')">Sonraki LED Modu ↻</button>
           <button class="btn" onclick="sendCmd('wifi_toggle')">Saf USB ↔ Wi-Fi Geç</button>
-          <button class="btn" onclick="sendCmd('face')">Tam Ekran Clawd Yüz</button>
+          <button class="btn" onclick="sendCmd('face')">Tam Ekran Yüz Aç/Kapa</button>
+          <button class="btn" onclick="sendCmd('face_menu')">Yüz Tema Menüsü</button>
         </div>
       </div>
       <div class="box">
@@ -275,6 +291,7 @@
           <button class="btn sm" onclick="sendCmd('home')">Ana Ekran</button>
           <button class="btn sm" onclick="sendCmd('pc')">PC Durumu</button>
           <button class="btn sm" onclick="sendCmd('antigravity')">Antigravity</button>
+          <button class="btn sm" onclick="sendCmd('voice')">Sesli Fikirler (V)</button>
           <button class="btn sm" onclick="sendCmd('exports')">Telegram Export (E)</button>
           <button class="btn sm" onclick="sendCmd('clipboard')">Canlı Pano (B)</button>
           <button class="btn sm" onclick="sendCmd('agenda')">Ajanda</button>
@@ -296,6 +313,7 @@
       <table class="hk">
         <tr><th>Kısayol</th><th>Ekrandaki İşlev</th></tr>
         <tr><td><code>Sağ / Sol Ok</code></td><td>Sonraki / Önceki sayfa</td></tr>
+        <tr><td><code>Yukarı / Aşağı Ok</code></td><td>Alt sayfa değiştir / listeyi kaydır (Makro Seti, Export, Pano, Sesli Not, Sözler, Tabela)</td></tr>
         <tr><td><code>P</code></td><td>PC Durumu (CPU % &amp; °C, GPU % &amp; °C, VRAM, RAM, Ağ DL/UL, Disk C:)</td></tr>
         <tr><td><code>G</code></td><td>Antigravity 4'lü Kota Sayfası (Otomatik agy usage)</td></tr>
         <tr><td><code>E</code></td><td>Telegram Export Geçmişi &amp; Tekrar Gönder</td></tr>
@@ -400,6 +418,11 @@ async function toggleVoice(){
   loadState();
 }
 
+async function syncCalendarNow(){
+  await fetch("/api/agenda/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  showToast("Google Takvim kontrol ediliyor...");
+}
+
 function renderAll(){
   renderPages();
   renderPreview();
@@ -429,7 +452,7 @@ function selectPage(i){
 }
 
 function addMacroPage(){
-  if(cfg.macro_pages.length>=8){showToast("En fazla 8 makro sayfası eklenebilir");return;}
+  if(cfg.macro_pages.length>=12){showToast("En fazla 12 makro sayfası eklenebilir");return;}
   const n=cfg.macro_pages.length+1;
   cfg.macro_pages.push({
     name:"Sayfa "+n,match_exe:"",cols:3,rows:2,

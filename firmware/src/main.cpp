@@ -41,7 +41,7 @@ static DisplayMode displayMode = (DisplayMode)DISPLAY_MODE_DEFAULT;
 static uint32_t happyUntil = 0;
 static uint32_t toastUntil = 0;
 
-static Screen rot[16];
+static Screen rot[18];
 static int rotN = 0;
 
 static uint32_t seenVersion = 0;
@@ -63,10 +63,12 @@ static void buildRotation() {
   rot[rotN++] = SCR_LIMITS;
   rot[rotN++] = SCR_MUSIC;
   rot[rotN++] = SCR_MACROS;
+  rot[rotN++] = SCR_VOICE;
   rot[rotN++] = SCR_EXPORTS;
   rot[rotN++] = SCR_CLIPBOARD;
   rot[rotN++] = SCR_CHECKLIST;
   rot[rotN++] = SCR_SIGN;
+  rot[rotN++] = SCR_FACE_MENU;
   if (!g_state["render"].isNull() && (g_state["render"]["active"] | false)) rot[rotN++] = SCR_RENDER;
   if (!g_state["live"].isNull() && !strcmp(mode(), "working")) rot[rotN++] = SCR_LIVE;
   // Face mode is at the rightmost end ONLY when explicitly enabled via face mode
@@ -217,7 +219,8 @@ static void handleTap(const TouchEvent& te) {
   }
   if (ui.screen == SCR_DONE) { goHome(); return; }
   if (ui.screen == SCR_FACE) {
-    // Tapping anywhere on Full-Screen Face opens normal screens immediately
+    // Bottom-right corner ("Tema") opens Face Theme Selector; rest returns Home
+    if (x >= 230 && y >= 190) { go(SCR_FACE_MENU); return; }
     if (z == ZONE_LEFT) go(rot[(rotN >= 2 && rot[rotN - 1] == SCR_FACE) ? (rotN - 2) : (rotN - 1)]);
     else go(SCR_HOME);
     return;
@@ -226,10 +229,61 @@ static void handleTap(const TouchEvent& te) {
   const int ri = rotIndex(ui.screen);
   if (ri >= 0) {
     if (ui.screen == SCR_MUSIC) {
+      if (musicIsLyricsView()) {
+        if (y >= 190) {
+          if (x < 108) musicSetLyricsView(false);
+          else if (x < 212) Serial.println("{\"ev\":\"play_pause\"}");
+          else { musicSetLyricsView(false); go(rot[(ri + 1) % rotN]); }
+        } else {
+          Serial.printf("{\"ev\":\"lyrics_scroll\",\"dir\":%d}\n", y < 110 ? -1 : 1);
+        }
+        return;
+      }
+      if (x >= 216 && y >= 188) { musicToggleLyrics(); return; }
       if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
       Serial.println("{\"ev\":\"play_pause\"}");
       customToast = "Oynat / Duraklat";
       toastUntil = now + 1100;
+      return;
+    }
+    if (ui.screen == SCR_VOICE) {
+      if (y < 94) {
+        if (x < 160) {
+          Serial.println("{\"ev\":\"voice_start\"}");
+          customToast = "Kayıt Başladı";
+        } else {
+          Serial.println("{\"ev\":\"voice_stop\"}");
+          customToast = "Kaydediliyor...";
+        }
+        toastUntil = now + 1200;
+        return;
+      }
+      if (y >= 192) {
+        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+        else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      Serial.printf("{\"ev\":\"voice_scroll\",\"dir\":%d}\n", y < 150 ? -1 : 1);
+      return;
+    }
+    if (ui.screen == SCR_FACE_MENU) {
+      if (y >= 190) {
+        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+        else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      const int col = constrain((x - 10) / 102, 0, 2);
+      const int row = (y < 108) ? 0 : 1;
+      const uint8_t ti = static_cast<uint8_t>((row * 3 + col) % FACE_THEME_COUNT);
+      ui.faceTheme = ti;
+      faceSetTheme(ti);
+      prefs.putUChar("ftheme", ti);
+      displayMode = MODE_FACE;
+      prefs.putUChar("mode", displayMode);
+      buildRotation();
+      customToast = faceThemeName(ti);
+      toastUntil = now + 1300;
+      go(SCR_FACE);
       return;
     }
     if (ui.screen == SCR_MACROS) {
@@ -388,6 +442,50 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_AGENDA);
   } else if (!strcmp(cmd, "macros")) {
     go(SCR_MACROS);
+  } else if (!strcmp(cmd, "voice")) {
+    go(SCR_VOICE);
+  } else if (!strcmp(cmd, "face_menu")) {
+    go(SCR_FACE_MENU);
+  } else if (!strncmp(cmd, "face_theme:", 11)) {
+    const uint8_t ti = static_cast<uint8_t>(atoi(cmd + 11) % FACE_THEME_COUNT);
+    ui.faceTheme = ti;
+    faceSetTheme(ti);
+    prefs.putUChar("ftheme", ti);
+    displayMode = MODE_FACE;
+    prefs.putUChar("mode", displayMode);
+    buildRotation();
+    customToast = faceThemeName(ti);
+    toastUntil = now + 1400;
+    go(SCR_FACE);
+  } else if (!strcmp(cmd, "sub_up") || !strcmp(cmd, "sub_down")) {
+    const int dir = !strcmp(cmd, "sub_down") ? 1 : -1;
+    if (ui.screen == SCR_MACROS) {
+      Serial.printf("{\"ev\":\"macro_page\",\"dir\":%d}\n", dir);
+      customToast = "Makro Seti Değişti";
+      toastUntil = now + 900;
+    } else if (ui.screen == SCR_EXPORTS) {
+      Serial.printf("{\"ev\":\"exp_scroll\",\"dir\":%d}\n", dir);
+    } else if (ui.screen == SCR_CLIPBOARD) {
+      Serial.printf("{\"ev\":\"clip_scroll\",\"dir\":%d}\n", dir);
+    } else if (ui.screen == SCR_VOICE) {
+      Serial.printf("{\"ev\":\"voice_scroll\",\"dir\":%d}\n", dir);
+    } else if (ui.screen == SCR_MUSIC) {
+      if (musicIsLyricsView()) Serial.printf("{\"ev\":\"lyrics_scroll\",\"dir\":%d}\n", dir);
+      else musicToggleLyrics();
+    } else if (ui.screen == SCR_SIGN) {
+      ui.signMode = static_cast<uint8_t>((ui.signMode + (dir > 0 ? 1 : 9)) % 10);
+      micAutoSign = false;
+    } else if (ui.screen == SCR_FACE || ui.screen == SCR_FACE_MENU) {
+      const uint8_t ti = static_cast<uint8_t>((ui.faceTheme + (dir > 0 ? 1 : FACE_THEME_COUNT - 1)) % FACE_THEME_COUNT);
+      ui.faceTheme = ti;
+      faceSetTheme(ti);
+      prefs.putUChar("ftheme", ti);
+      customToast = faceThemeName(ti);
+      toastUntil = now + 1200;
+    } else {
+      const int ri = rotIndex(ui.screen);
+      if (ri >= 0) go(rot[(ri + (dir > 0 ? 1 : rotN - 1)) % rotN]);
+    }
   } else if (!strcmp(cmd, "exports")) {
     go(SCR_EXPORTS);
   } else if (!strcmp(cmd, "clipboard")) {
@@ -556,7 +654,10 @@ static void fillCtx(uint32_t now) {
 
   if (!g_haveLiveData) snprintf(ui.status, sizeof(ui.status), "DEMO · %s", netIp().c_str());
   else if (now - g_lastUpdateMs > STALE_MS) strlcpy(ui.status, L().noConnection, sizeof(ui.status));
-  else strlcpy(ui.status, "CLAWD DESK", sizeof(ui.status));
+  else {
+    const char* tm = jstr(g_state["time"], "--:--");
+    snprintf(ui.status, sizeof(ui.status), "CLAWDPAD · %s", tm);
+  }
 
   ui.mood = homeMood();
   ui.autoRotate = false;
@@ -584,6 +685,8 @@ void setup() {
   invertColors = prefs.getBool("invert", defaultInvert);
   wifiMode = prefs.getBool("wifi", false);  // Default: Saf USB modu (Wi-Fi kapalı)
   ledMode = prefs.getUChar("led", 0);
+  ui.faceTheme = prefs.getUChar("ftheme", 0) % FACE_THEME_COUNT;
+  faceSetTheme(ui.faceTheme);
   displayMode = (DisplayMode)min<uint8_t>(prefs.getUChar("mode", DISPLAY_MODE_DEFAULT), MODE_FACE);
   if (displayMode == MODE_AUTO) {
     displayMode = MODE_NORMAL;
