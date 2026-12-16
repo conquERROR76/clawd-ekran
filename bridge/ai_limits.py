@@ -250,7 +250,8 @@ class QuotaCache:
 
 def fetch_antigravity_usage() -> dict[str, Any] | None:
     """Query local `agy usage --json` for live Gemini + Claude/GPT 5h & weekly quotas."""
-    for exe in ("agy", "agy.exe", r"C:\Users\Kaan\AppData\Local\Programs\Antigravity\bin\agy.cmd"):
+    home_agy = str(Path.home() / "AppData" / "Local" / "Programs" / "Antigravity" / "bin" / "agy.cmd")
+    for exe in ("agy", "agy.exe", home_agy):
         try:
             res = subprocess.run(
                 [exe, "usage", "--json"],

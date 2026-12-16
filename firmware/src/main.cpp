@@ -1,5 +1,5 @@
-// Clawd Desk — a tiny desk buddy for Claude Code and Codex on the
-// ESP32-2432S028R ("Cheap Yellow Display").
+// ClawdPad — ESP32-2432S028R ("Cheap Yellow Display") Akıllı Kontrol Merkezi
+// Bu projeyi Kaan yaptı.
 //
 // The screen mostly runs itself:
 //   * it stays on Home; or auto-rotates; or shows only Clawd's face
@@ -13,6 +13,7 @@
 #include <TFT_eSPI.h>
 #include "config.h"
 #include "data.h"
+#include "extras.h"
 #include "face.h"
 #include "hw.h"
 #include "lang.h"
@@ -35,17 +36,26 @@ static bool prevMic = false;
 static bool micAutoSign = false;
 static int lastRenderDoneId = -1;
 static uint32_t renderDoneUntil = 0;
+static uint32_t pomoDoneUntil = 0;
+static uint32_t lastPomoTick = 0;
+static uint32_t lastLedMs = 0;
+static char lastStudioLedMode[16] = "";
+static char lastStudioLedCol[10] = "";
+static int lastStudioLedBr = -1;
+static char prevPcLang[4] = "";
 static uint32_t macroFlashUntil = 0;
 enum DisplayMode : uint8_t { MODE_NORMAL, MODE_AUTO, MODE_FACE };
 static DisplayMode displayMode = (DisplayMode)DISPLAY_MODE_DEFAULT;
 static uint32_t happyUntil = 0;
+static uint32_t aiDoneUntil = 0;
 static uint32_t toastUntil = 0;
 
-static Screen rot[20];
+static Screen rot[36];
 static int rotN = 0;
 
-static uint32_t seenVersion = 0;
-static uint32_t lastRotate = 0, lastTouch = 0, lastFrame = 0;
+static uint32_t seenVersion = 0, seenQrVersion = 0;
+static uint32_t lastRotate = 0, lastTouch = 0, lastFrame = 0, lastColorDraw = 0;
+static bool forceRender = false;
 static uint32_t doneUntil = 0, nightSince = 0, wakeUntil = 0, lastLdrLog = 0;
 static int lastDoneId = -1;
 static int prevP5[2] = {-1, -1};
@@ -54,27 +64,73 @@ static bool night = false;
 // ---------------------------------------------------------------- helpers
 static const char* mode() { return jstr(g_state["mode"], "idle"); }
 
+static bool screenFromId(const char* s, Screen& out) {
+  if (!s || !*s) return false;
+  if (!strcmp(s, "home")) { out = SCR_HOME; return true; }
+  if (!strcmp(s, "dash")) { out = SCR_DASH; return true; }
+  if (!strcmp(s, "pc")) { out = SCR_PC; return true; }
+  if (!strcmp(s, "antigravity")) { out = SCR_ANTIGRAVITY; return true; }
+  if (!strcmp(s, "agenda")) { out = SCR_AGENDA; return true; }
+  if (!strcmp(s, "limits")) { out = SCR_LIMITS; return true; }
+  if (!strcmp(s, "music")) { out = SCR_MUSIC; return true; }
+  if (!strcmp(s, "macros")) { out = SCR_MACROS; return true; }
+  if (!strcmp(s, "macros2")) { out = SCR_MACROS2; return true; }
+  if (!strcmp(s, "pomodoro")) { out = SCR_POMODORO; return true; }
+  if (!strcmp(s, "mixer")) { out = SCR_MIXER; return true; }
+  if (!strcmp(s, "scenes")) { out = SCR_SCENES; return true; }
+  if (!strcmp(s, "downloads")) { out = SCR_DOWNLOADS; return true; }
+  if (!strcmp(s, "pet")) { out = SCR_PET; return true; }
+  if (!strcmp(s, "games")) { out = SCR_GAMES; return true; }
+  if (!strcmp(s, "market")) { out = SCR_MARKET; return true; }
+  if (!strcmp(s, "sports")) { out = SCR_SPORTS; return true; }
+  if (!strcmp(s, "timer")) { out = SCR_TIMER; return true; }
+  if (!strcmp(s, "calc")) { out = SCR_CALC; return true; }
+  if (!strcmp(s, "voice")) { out = SCR_VOICE; return true; }
+  if (!strcmp(s, "capture")) { out = SCR_CAPTURE; return true; }
+  if (!strcmp(s, "exports")) { out = SCR_EXPORTS; return true; }
+  if (!strcmp(s, "clipboard")) { out = SCR_CLIPBOARD; return true; }
+  if (!strcmp(s, "color")) { out = SCR_COLOR; return true; }
+  if (!strcmp(s, "checklist")) { out = SCR_CHECKLIST; return true; }
+  if (!strcmp(s, "sign")) { out = SCR_SIGN; return true; }
+  return false;
+}
+
+static void addRotUnique(Screen s) {
+  if (rotN >= 32) return;
+  for (int i = 0; i < rotN; i++) if (rot[i] == s) return;
+  rot[rotN++] = s;
+}
+
+static int checkDoneMask() {
+  JsonArrayConst items = g_state["checklist"]["items"].as<JsonArrayConst>();
+  const int n = (!items.isNull() && items.size() > 0) ? min<int>(6, items.size()) : 6;
+  return (1 << n) - 1;
+}
+
 static void buildRotation() {
   rotN = 0;
-  rot[rotN++] = SCR_HOME;
-  rot[rotN++] = SCR_PC;
-  rot[rotN++] = SCR_ANTIGRAVITY;
-  rot[rotN++] = SCR_AGENDA;
-  rot[rotN++] = SCR_LIMITS;
-  rot[rotN++] = SCR_MUSIC;
-  rot[rotN++] = SCR_MACROS;
-  rot[rotN++] = SCR_TIMER;
-  rot[rotN++] = SCR_CALC;
-  rot[rotN++] = SCR_VOICE;
-  rot[rotN++] = SCR_EXPORTS;
-  rot[rotN++] = SCR_CLIPBOARD;
-  rot[rotN++] = SCR_CHECKLIST;
-  rot[rotN++] = SCR_SIGN;
-  rot[rotN++] = SCR_FACE_MENU;
+  JsonArrayConst order = g_state["screen_order"].as<JsonArrayConst>();
+  if (!order.isNull() && order.size() > 0) {
+    for (JsonVariantConst v : order) {
+      Screen sc;
+      if (screenFromId(v.as<const char*>(), sc)) addRotUnique(sc);
+    }
+  }
+  if (rotN == 0) {
+    static const Screen DEFAULTS[] = {
+      SCR_HOME, SCR_DASH, SCR_PC, SCR_ANTIGRAVITY, SCR_AGENDA, SCR_LIMITS,
+      SCR_MUSIC, SCR_MACROS, SCR_MACROS2, SCR_POMODORO, SCR_MIXER,
+      SCR_SCENES, SCR_DOWNLOADS, SCR_PET, SCR_GAMES, SCR_MARKET, SCR_SPORTS,
+      SCR_TIMER, SCR_CALC, SCR_VOICE, SCR_CAPTURE, SCR_EXPORTS,
+      SCR_CLIPBOARD, SCR_COLOR, SCR_CHECKLIST, SCR_SIGN
+    };
+    for (Screen s : DEFAULTS) addRotUnique(s);
+  }
   if (!g_state["render"].isNull() && (g_state["render"]["active"] | false)) rot[rotN++] = SCR_RENDER;
   if (!g_state["live"].isNull() && !strcmp(mode(), "working")) rot[rotN++] = SCR_LIVE;
-  // Face mode is at the rightmost end ONLY when explicitly enabled via face mode
-  if (displayMode == MODE_FACE) rot[rotN++] = SCR_FACE;
+  // Face Theme Selector is ALWAYS second-to-last, Full-Screen Face Mode is ALWAYS last
+  rot[rotN++] = SCR_FACE_MENU;
+  rot[rotN++] = SCR_FACE;
 }
 
 static int rotIndex(Screen s) {
@@ -84,8 +140,10 @@ static int rotIndex(Screen s) {
 }
 
 static void go(Screen s) {
+  if (s != SCR_CLIPBOARD) ui.clipStage = 0;
   ui.screen = s;
   lastRotate = millis();
+  forceRender = true;
 }
 
 // "Home" is the face in face mode.
@@ -108,7 +166,19 @@ static void showMessage(const char* title, const char* body) {
 
 // ------------------------------------------------------------ state input
 static void onStateChanged() {
+  const char* pcLang = jstr(g_state["lang"], "");
+  if (*pcLang && strcmp(pcLang, prevPcLang) != 0) {
+    strlcpy(prevPcLang, pcLang, sizeof(prevPcLang));
+    langSetOverride(pcLang);
+    prefs.putString("lang", pcLang);
+  }
   buildRotation();
+  if (strcmp(mode(), "working") == 0 || strcmp(mode(), "waiting") == 0) aiDoneUntil = 0;
+  if (ui.faceAuto) {
+    const uint8_t autoTh = faceThemeForApp(jstr(g_state["home"]["app"], "claude"));
+    ui.faceTheme = autoTh;
+    faceSetTheme(autoTh);
+  }
   if (ui.screen == SCR_LIVE && rotIndex(SCR_LIVE) < 0) goHome();
   if (ui.screen == SCR_RENDER && rotIndex(SCR_RENDER) < 0) goHome();
 
@@ -150,10 +220,17 @@ static void onStateChanged() {
     if (id != lastDoneId) {
       lastDoneId = id;
       happyUntil = millis() + DONE_SHOW_MS + HAPPY_FACE_MS;
-      if (ui.screen != SCR_ATTENTION) {
+      aiDoneUntil = millis() + 22000;
+      if (ui.screen == SCR_FACE && ui.faceAuto) {
+        const char* dapp = jstr(d["app"], jstr(g_state["home"]["app"], "claude"));
+        ui.faceTheme = faceThemeForApp(dapp);
+        faceSetTheme(ui.faceTheme);
+      }
+      if (ui.screen != SCR_ATTENTION && ui.screen != SCR_FACE) {
         go(SCR_DONE);
         doneUntil = millis() + DONE_SHOW_MS;
       }
+      forceRender = true;
     }
   }
 
@@ -179,7 +256,7 @@ static void onStateChanged() {
     if (*title && strcmp(title, lastTrackTitle) != 0) {
       strlcpy(lastTrackTitle, title, sizeof(lastTrackTitle));
       if (ui.screen != SCR_MUSIC && ui.screen != SCR_ATTENTION) {
-        snprintf(customToastBuf, sizeof(customToastBuf), "Müzik: %.34s", title);
+        snprintf(customToastBuf, sizeof(customToastBuf), "Medya: %.34s", title);
         customToast = customToastBuf;
         toastUntil = millis() + 3000;
       }
@@ -221,9 +298,8 @@ static void handleTap(const TouchEvent& te) {
   }
   if (ui.screen == SCR_DONE) { goHome(); return; }
   if (ui.screen == SCR_FACE) {
-    // Bottom-right corner ("Tema") opens Face Theme Selector; rest returns Home
-    if (x >= 230 && y >= 190) { go(SCR_FACE_MENU); return; }
-    if (z == ZONE_LEFT) go(rot[(rotN >= 2 && rot[rotN - 1] == SCR_FACE) ? (rotN - 2) : (rotN - 1)]);
+    // Pure full-screen face mode: Left returns to Face Menu, Mid/Right wraps to Home
+    if (z == ZONE_LEFT) go(rot[(rotN >= 2) ? (rotN - 2) : 0]);
     else go(SCR_HOME);
     return;
   }
@@ -268,6 +344,47 @@ static void handleTap(const TouchEvent& te) {
       Serial.printf("{\"ev\":\"voice_scroll\",\"dir\":%d}\n", y < 150 ? -1 : 1);
       return;
     }
+    if (ui.screen == SCR_CAPTURE) {
+      if (y >= 190) {
+        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < 214) {
+          Serial.println("{\"ev\":\"capture_mon\"}");
+          customToast = "Monitör Değişiyor...";
+          toastUntil = now + 1200;
+          forceRender = true;
+        } else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      if (x < 150 && y >= 26) {
+        Serial.println("{\"ev\":\"ss_tg\"}");
+        customToast = "SS Telegram'a Atılıyor...";
+        toastUntil = now + 1500;
+        forceRender = true;
+        return;
+      }
+      if (x >= 150 && y >= 26 && y < 107) {
+        Serial.println("{\"ev\":\"rec_start\"}");
+        customToast = "Tam Ekran Kayıt Başlıyor...";
+        toastUntil = now + 1500;
+        forceRender = true;
+        return;
+      }
+      if (x >= 150 && y >= 107 && x < 232) {
+        Serial.println("{\"ev\":\"rec_trash\"}");
+        customToast = "Kayıt Çöp Kutusuna...";
+        toastUntil = now + 1500;
+        forceRender = true;
+        return;
+      }
+      if (x >= 232 && y >= 107) {
+        Serial.println("{\"ev\":\"rec_stop_tg\"}");
+        customToast = "Bitirip Telegram'a Atılıyor...";
+        toastUntil = now + 1600;
+        forceRender = true;
+        return;
+      }
+      return;
+    }
     if (ui.screen == SCR_TIMER) {
       if (y >= 190) {
         if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
@@ -296,13 +413,41 @@ static void handleTap(const TouchEvent& te) {
     }
     if (ui.screen == SCR_FACE_MENU) {
       if (y >= 190) {
-        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
-        else go(rot[(ri + 1) % rotN]);
+        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < 214) {
+          const char* nxt = (!strcmp(langCode(), "tr")) ? "en" : "tr";
+          langSetOverride(nxt);
+          strlcpy(prevPcLang, nxt, sizeof(prevPcLang));
+          prefs.putString("lang", nxt);
+          Serial.printf("{\"ev\":\"set_lang\",\"lang\":\"%s\"}\n", nxt);
+          customToast = (!strcmp(nxt, "en")) ? "Language: English" : "Dil: Türkçe";
+          toastUntil = now + 1400;
+          forceRender = true;
+        } else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      if (y < 47) {
+        if (x < 160) {
+          ui.faceAuto = !ui.faceAuto;
+          prefs.putBool("fauto", ui.faceAuto);
+          if (ui.faceAuto) {
+            ui.faceTheme = faceThemeForApp(jstr(g_state["home"]["app"], "claude"));
+            faceSetTheme(ui.faceTheme);
+          }
+          customToast = ui.faceAuto ? "Oto Maskot: Açık" : "Oto Maskot: Kapalı";
+        } else {
+          ui.faceMenuPage = (ui.faceMenuPage + 1) % 2;
+          customToast = (ui.faceMenuPage == 0) ? "Sayfa 1: Uygulama" : "Sayfa 2: Eğlence";
+        }
+        toastUntil = now + 1100;
+        forceRender = true;
         return;
       }
       const int col = constrain((x - 10) / 102, 0, 2);
-      const int row = (y < 108) ? 0 : 1;
-      const uint8_t ti = static_cast<uint8_t>((row * 3 + col) % FACE_THEME_COUNT);
+      const int row = (y < 118) ? 0 : 1;
+      const uint8_t ti = static_cast<uint8_t>(((ui.faceMenuPage % 2) * 6 + row * 3 + col) % FACE_THEME_COUNT);
+      ui.faceAuto = false;
+      prefs.putBool("fauto", false);
       ui.faceTheme = ti;
       faceSetTheme(ti);
       prefs.putUChar("ftheme", ti);
@@ -314,17 +459,18 @@ static void handleTap(const TouchEvent& te) {
       go(SCR_FACE);
       return;
     }
-    if (ui.screen == SCR_MACROS) {
+    if (ui.screen == SCR_MACROS || ui.screen == SCR_MACROS2) {
+      const bool isM2 = (ui.screen == SCR_MACROS2);
       if (y >= 190) {
         if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
         else if (x < 214) {
-          Serial.println("{\"ev\":\"macro_page\",\"dir\":1}");
-          customToast = "Makro Seti Değişti";
+          Serial.printf("{\"ev\":\"%s\",\"dir\":1}\n", isM2 ? "macro2_page" : "macro_page");
+          customToast = isM2 ? "Makro 2 Seti Değişti" : "Makro Seti Değişti";
           toastUntil = now + 900;
         } else go(rot[(ri + 1) % rotN]);
         return;
       }
-      JsonObjectConst mac = g_state["macros"];
+      JsonObjectConst mac = g_state[isM2 ? "macros2" : "macros"];
       const int cols = constrain(mac["cols"] | 3, 2, 4);
       const int rows = constrain(mac["rows"] | 2, 2, 3);
       const int col = constrain((x - 10) * cols / 300, 0, cols - 1);
@@ -332,14 +478,126 @@ static void handleTap(const TouchEvent& te) {
       const int idx = row * cols + col;
       ui.macroFlash = static_cast<int8_t>(idx);
       macroFlashUntil = now + 260;
-      Serial.printf("{\"ev\":\"macro\",\"id\":%d}\n", idx);
+      Serial.printf("{\"ev\":\"%s\",\"id\":%d}\n", isM2 ? "macro2" : "macro", idx);
       return;
     }
-    if (ui.screen == SCR_EXPORTS || ui.screen == SCR_CLIPBOARD) {
-      const bool isExp = (ui.screen == SCR_EXPORTS);
+    if (ui.screen == SCR_POMODORO) {
+      if (y >= 190) {
+        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+        else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      if (x >= 170) {
+        if (y < 68) {
+          ui.pomoRunning = !ui.pomoRunning;
+          lastPomoTick = now;
+          customToast = ui.pomoRunning ? "Pomodoro Başladı" : "Pomodoro Duraklatıldı";
+        } else if (y < 108) {
+          ui.pomoPreset = (ui.pomoPreset + 1) % 2;
+          ui.pomoRunning = false;
+          ui.pomoBreak = false;
+          ui.pomoRemSec = (ui.pomoPreset == 0) ? 1500 : 3000;
+          customToast = (ui.pomoPreset == 0) ? "Mod: 25/5" : "Mod: 50/10";
+        } else if (y < 148) {
+          ui.pomoBreak = !ui.pomoBreak;
+          ui.pomoRemSec = ui.pomoBreak ? ((ui.pomoPreset == 0) ? 300 : 600) : ((ui.pomoPreset == 0) ? 1500 : 3000);
+          if (!ui.pomoBreak) ui.pomoRounds++;
+          customToast = ui.pomoBreak ? "Mola Başladı!" : "Odak Başladı!";
+        } else {
+          ui.pomoRunning = false;
+          ui.pomoBreak = false;
+          ui.pomoRemSec = (ui.pomoPreset == 0) ? 1500 : 3000;
+          customToast = "Sıfırlandı";
+        }
+        toastUntil = now + 1100;
+        forceRender = true;
+      } else {
+        ui.pomoRunning = !ui.pomoRunning;
+        lastPomoTick = now;
+        forceRender = true;
+      }
+      return;
+    }
+    if (ui.screen == SCR_MIXER) {
+      if (y >= 190) {
+        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+        else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      if (y >= 26 && y < 76) {
+        if (x < 52) Serial.println("{\"ev\":\"vol_step\",\"d\":-5}");
+        else if (x >= 268) Serial.println("{\"ev\":\"vol_step\",\"d\":5}");
+        else {
+          const int pct = constrain((x - 54) * 100 / 212, 0, 100);
+          Serial.printf("{\"ev\":\"vol_set\",\"v\":%d}\n", pct);
+        }
+      } else if (y >= 78 && y < 130) {
+        Serial.printf("{\"ev\":\"bright_step\",\"d\":%d}\n", (x < 160) ? -5 : 5);
+      } else if (y >= 132) {
+        if (x < 110) Serial.println("{\"ev\":\"audio_next\"}");
+        else if (x < 212) Serial.println("{\"ev\":\"mic_mute\"}");
+        else Serial.println("{\"ev\":\"dnd_toggle\"}");
+      }
+      forceRender = true;
+      return;
+    }
+    if (ui.screen == SCR_SCENES) {
+      if (y >= 190) {
+        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+        else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      const int col = (x < 160) ? 0 : 1;
+      const int row = (y < 108) ? 0 : 1;
+      static const char* IDS[4] = {"edit", "design", "focus", "night"};
+      const int idx = row * 2 + col;
+      Serial.printf("{\"ev\":\"scene\",\"id\":\"%s\"}\n", IDS[idx]);
+      customToast = "Sahne Aktif Ediliyor...";
+      toastUntil = now + 1200;
+      forceRender = true;
+      return;
+    }
+    if (ui.screen == SCR_DOWNLOADS) {
       if (x < 56) {
-        if (y < 108) Serial.printf("{\"ev\":\"%s\",\"dir\":-1}\n", isExp ? "exp_scroll" : "clip_scroll");
-        else if (y < 192) Serial.printf("{\"ev\":\"%s\",\"dir\":1}\n", isExp ? "exp_scroll" : "clip_scroll");
+        if (y < 108) Serial.println("{\"ev\":\"dl_scroll\",\"dir\":-1}");
+        else if (y < 192) Serial.println("{\"ev\":\"dl_scroll\",\"dir\":1}");
+        else go(rot[(ri - 1 + rotN) % rotN]);
+        return;
+      }
+      if (y >= 194) {
+        go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      if (y >= 26) {
+        const int row = constrain((y - 28) / 41, 0, 3);
+        if (x >= 265) {
+          Serial.printf("{\"ev\":\"dl_tg\",\"row\":%d}\n", row);
+          customToast = "Telegram'a Atılıyor...";
+        } else {
+          Serial.printf("{\"ev\":\"dl_open\",\"row\":%d}\n", row);
+          customToast = "Klasörde Açılıyor...";
+        }
+        toastUntil = now + 1300;
+      }
+      return;
+    }
+    if (ui.screen == SCR_PET || ui.screen == SCR_GAMES || ui.screen == SCR_MARKET || ui.screen == SCR_SPORTS) {
+      const char* tmsg = nullptr;
+      bool handled = false;
+      if (ui.screen == SCR_PET) handled = extrasTouchPet(x, y, now, prefs, tmsg);
+      else if (ui.screen == SCR_GAMES) handled = extrasTouchGames(x, y, now, prefs, tmsg);
+      else if (ui.screen == SCR_MARKET) handled = extrasTouchMarket(x, y, now, tmsg);
+      else if (ui.screen == SCR_SPORTS) handled = extrasTouchSports(x, y, now, tmsg);
+      if (tmsg) { customToast = tmsg; toastUntil = now + 1300; }
+      if (handled) { forceRender = true; return; }
+      if (x < 110) { go(rot[(ri - 1 + rotN) % rotN]); return; }
+      if (x >= 210) { go(rot[(ri + 1) % rotN]); return; }
+      return;
+    }
+    if (ui.screen == SCR_EXPORTS) {
+      if (x < 56) {
+        if (y < 108) Serial.println("{\"ev\":\"exp_scroll\",\"dir\":-1}");
+        else if (y < 192) Serial.println("{\"ev\":\"exp_scroll\",\"dir\":1}");
         else go(rot[(ri - 1 + rotN) % rotN]);
         return;
       }
@@ -355,9 +613,95 @@ static void handleTap(const TouchEvent& te) {
       }
       if (y >= 26) {
         const int row = constrain((y - 28) / 41, 0, 3);
-        Serial.printf("{\"ev\":\"%s\",\"row\":%d}\n", isExp ? "exp_send" : "clip_paste", row);
-        customToast = isExp ? "Telegram'a Atılıyor..." : "Yapıştırıldı!";
+        Serial.printf("{\"ev\":\"exp_send\",\"row\":%d}\n", row);
+        customToast = "Telegram'a Atılıyor...";
         toastUntil = now + 1400;
+      }
+      return;
+    }
+    if (ui.screen == SCR_CLIPBOARD) {
+      if (ui.clipStage == 1) {
+        if (x >= 224 && y >= 28 && y <= 58) {
+          Serial.printf("{\"ev\":\"clip_paste\",\"row\":%d}\n", ui.clipRow);
+          customToast = "Yapıştırıldı!";
+          toastUntil = now + 1200;
+          ui.clipStage = 0;
+          forceRender = true;
+          return;
+        }
+        if (y >= 150) {
+          if (x < 160) {
+            g_qrReady = false;
+            ui.clipStage = 2;
+            Serial.printf("{\"ev\":\"clip_qr\",\"row\":%d}\n", ui.clipRow);
+          } else {
+            ui.clipStage = 0;
+          }
+          forceRender = true;
+          return;
+        }
+        return;
+      }
+      if (ui.clipStage == 2) {
+        if ((x >= 208 && y >= 176) || x < 24) {
+          ui.clipStage = 0;
+          forceRender = true;
+        }
+        return;
+      }
+      if (x < 56) {
+        if (y < 108) Serial.println("{\"ev\":\"clip_scroll\",\"dir\":-1}");
+        else if (y < 192) Serial.println("{\"ev\":\"clip_scroll\",\"dir\":1}");
+        else go(rot[(ri - 1 + rotN) % rotN]);
+        return;
+      }
+      if (y >= 194) {
+        if (x >= 185) go(rot[(ri + 1) % rotN]);
+        else {
+          customToast = "QR için bir öğeye dokun";
+          toastUntil = now + 1300;
+          forceRender = true;
+        }
+        return;
+      }
+      if (y >= 26) {
+        JsonArrayConst items = g_state["clipboard"]["items"].as<JsonArrayConst>();
+        const int row = constrain((y - 28) / 41, 0, 3);
+        if (!items.isNull() && row < static_cast<int>(items.size())) {
+          ui.clipRow = static_cast<int8_t>(row);
+          const char* pv = jstr(items[row]["text"], jstr(items[row]["hex"], "-"));
+          strlcpy(ui.clipPreview, pv, sizeof(ui.clipPreview));
+          ui.clipStage = 1;
+          forceRender = true;
+        }
+      }
+      return;
+    }
+    if (ui.screen == SCR_COLOR) {
+      if (y >= 190) {
+        if (x < 106) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x >= 214) go(rot[(ri + 1) % rotN]);
+        else {
+          Serial.println("{\"ev\":\"color_lock\"}");
+          customToast = "Renk Kilit / Kopyala";
+          toastUntil = now + 1000;
+          forceRender = true;
+        }
+        return;
+      }
+      if (y >= 146) {
+        const int idx = constrain((x - 12) / 50, 0, 5);
+        Serial.printf("{\"ev\":\"color_hist\",\"idx\":%d}\n", idx);
+        customToast = "Renk Kopyalandı!";
+        toastUntil = now + 1100;
+        forceRender = true;
+        return;
+      }
+      if (y >= 26) {
+        Serial.println("{\"ev\":\"color_lock\"}");
+        customToast = "Renk Kilit / Kopyala";
+        toastUntil = now + 1000;
+        forceRender = true;
       }
       return;
     }
@@ -373,10 +717,11 @@ static void handleTap(const TouchEvent& te) {
         return;
       }
       if (y >= 26) {
+        const int dm = checkDoneMask();
         const int idx = constrain((y - 26) / 28, 0, 5);
         ui.checkMask ^= (1 << idx);
-        if (ui.checkMask == 0x3F) {
-          customToast = "Exporta Hazır! (6/6)";
+        if ((ui.checkMask & dm) == dm) {
+          customToast = "Kontrol Tamam! (Hazır)";
           toastUntil = now + 2200;
         }
       }
@@ -420,6 +765,16 @@ static void handleTap(const TouchEvent& te) {
         go(SCR_DETAIL);
       }
       break;
+    case SCR_RENDER:
+      if (y >= 176) {
+        Serial.println("{\"ev\":\"render_send_tg\"}");
+        customToast = "Son Export TG'ye Atılıyor...";
+        toastUntil = now + 1600;
+        forceRender = true;
+      } else {
+        goHome();
+      }
+      break;
     default:
       goHome();
   }
@@ -442,6 +797,7 @@ static void handleBoot() {
 static void handleRemoteCmd(const char* cmd) {
   const uint32_t now = millis();
   lastTouch = now;
+  forceRender = true;
   if (ui.screen == SCR_NIGHT) {
     night = false;
     nightSince = 0;
@@ -460,6 +816,10 @@ static void handleRemoteCmd(const char* cmd) {
     else go(SCR_MUSIC);
   } else if (!strcmp(cmd, "home")) {
     go(SCR_HOME);
+  } else if (!strcmp(cmd, "dash")) {
+    go(SCR_DASH);
+  } else if (!strcmp(cmd, "color")) {
+    go(SCR_COLOR);
   } else if (!strcmp(cmd, "pc")) {
     go(SCR_PC);
   } else if (!strcmp(cmd, "antigravity")) {
@@ -470,6 +830,41 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_AGENDA);
   } else if (!strcmp(cmd, "macros")) {
     go(SCR_MACROS);
+  } else if (!strcmp(cmd, "macros2")) {
+    go(SCR_MACROS2);
+  } else if (!strcmp(cmd, "pomodoro")) {
+    go(SCR_POMODORO);
+  } else if (!strcmp(cmd, "mixer")) {
+    go(SCR_MIXER);
+  } else if (!strcmp(cmd, "scenes")) {
+    go(SCR_SCENES);
+  } else if (!strcmp(cmd, "downloads")) {
+    go(SCR_DOWNLOADS);
+  } else if (!strcmp(cmd, "pet")) {
+    go(SCR_PET);
+  } else if (!strcmp(cmd, "games")) {
+    go(SCR_GAMES);
+  } else if (!strcmp(cmd, "market")) {
+    go(SCR_MARKET);
+  } else if (!strcmp(cmd, "sports")) {
+    go(SCR_SPORTS);
+  } else if (!strcmp(cmd, "pomo_start")) {
+    ui.pomoRunning = true;
+    lastPomoTick = now;
+    customToast = "Pomodoro Başladı";
+    toastUntil = now + 1300;
+    go(SCR_POMODORO);
+  } else if (!strcmp(cmd, "pomo_toggle")) {
+    ui.pomoRunning = !ui.pomoRunning;
+    lastPomoTick = now;
+    customToast = ui.pomoRunning ? "Pomodoro Başladı" : "Pomodoro Durdu";
+    toastUntil = now + 1300;
+    go(SCR_POMODORO);
+  } else if (!strncmp(cmd, "toast:", 6)) {
+    strlcpy(customToastBuf, cmd + 6, sizeof(customToastBuf));
+    customToast = customToastBuf;
+    toastUntil = now + 1500;
+    forceRender = true;
   } else if (!strcmp(cmd, "timer")) {
     go(SCR_TIMER);
   } else if (!strcmp(cmd, "calc")) {
@@ -479,10 +874,14 @@ static void handleRemoteCmd(const char* cmd) {
     toastUntil = now + 1600;
   } else if (!strcmp(cmd, "voice")) {
     go(SCR_VOICE);
+  } else if (!strcmp(cmd, "capture")) {
+    go(SCR_CAPTURE);
   } else if (!strcmp(cmd, "face_menu")) {
     go(SCR_FACE_MENU);
   } else if (!strncmp(cmd, "face_theme:", 11)) {
     const uint8_t ti = static_cast<uint8_t>(atoi(cmd + 11) % FACE_THEME_COUNT);
+    ui.faceAuto = false;
+    prefs.putBool("fauto", false);
     ui.faceTheme = ti;
     faceSetTheme(ti);
     prefs.putUChar("ftheme", ti);
@@ -494,12 +893,15 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_FACE);
   } else if (!strcmp(cmd, "sub_up") || !strcmp(cmd, "sub_down")) {
     const int dir = !strcmp(cmd, "sub_down") ? 1 : -1;
-    if (ui.screen == SCR_MACROS) {
-      Serial.printf("{\"ev\":\"macro_page\",\"dir\":%d}\n", dir);
-      customToast = "Makro Seti Değişti";
+    if (ui.screen == SCR_MACROS || ui.screen == SCR_MACROS2) {
+      const bool isM2 = (ui.screen == SCR_MACROS2);
+      Serial.printf("{\"ev\":\"%s\",\"dir\":%d}\n", isM2 ? "macro2_page" : "macro_page", dir);
+      customToast = isM2 ? "Makro 2 Seti Değişti" : "Makro Seti Değişti";
       toastUntil = now + 900;
     } else if (ui.screen == SCR_EXPORTS) {
       Serial.printf("{\"ev\":\"exp_scroll\",\"dir\":%d}\n", dir);
+    } else if (ui.screen == SCR_DOWNLOADS) {
+      Serial.printf("{\"ev\":\"dl_scroll\",\"dir\":%d}\n", dir);
     } else if (ui.screen == SCR_CLIPBOARD) {
       Serial.printf("{\"ev\":\"clip_scroll\",\"dir\":%d}\n", dir);
     } else if (ui.screen == SCR_VOICE) {
@@ -512,13 +914,19 @@ static void handleRemoteCmd(const char* cmd) {
     } else if (ui.screen == SCR_SIGN) {
       ui.signMode = static_cast<uint8_t>((ui.signMode + (dir > 0 ? 1 : 9)) % 10);
       micAutoSign = false;
-    } else if (ui.screen == SCR_FACE || ui.screen == SCR_FACE_MENU) {
+    } else if (ui.screen == SCR_FACE) {
+      ui.faceAuto = false;
+      prefs.putBool("fauto", false);
       const uint8_t ti = static_cast<uint8_t>((ui.faceTheme + (dir > 0 ? 1 : FACE_THEME_COUNT - 1)) % FACE_THEME_COUNT);
       ui.faceTheme = ti;
       faceSetTheme(ti);
       prefs.putUChar("ftheme", ti);
       customToast = faceThemeName(ti);
       toastUntil = now + 1200;
+    } else if (ui.screen == SCR_FACE_MENU) {
+      ui.faceMenuPage = (ui.faceMenuPage + 1) % 2;
+      customToast = (ui.faceMenuPage == 0) ? "Sayfa 1: Uygulama" : "Sayfa 2: Eğlence";
+      toastUntil = now + 1000;
     } else {
       const int ri = rotIndex(ui.screen);
       if (ri >= 0) go(rot[(ri + (dir > 0 ? 1 : rotN - 1)) % rotN]);
@@ -571,9 +979,12 @@ static void handleRemoteCmd(const char* cmd) {
     toastUntil = now + 2200;
     if (!wifiMode && ui.screen == SCR_MESSAGE) goHome();
   } else if (!strcmp(cmd, "led_mode")) {
-    ledMode = (ledMode + 1) % 7;
+    ledMode = (ledMode + 1) % 8;
     prefs.putUChar("led", ledMode);
-    static const char* LED_NAMES[] = {"LED: Otomatik", "LED: Kapalı", "LED: D65 6500K", "LED: Turuncu", "LED: Yeşil", "LED: Mavi", "LED: Mor"};
+    static const char* LED_NAMES[] = {
+      "LED: Sistem (Oto)", "LED: Kapalı", "LED: Sabit Renk", "LED: Gökkuşağı RGB",
+      "LED: Nefes Alma", "LED: 2700K Lamba", "LED: Stüdyo D65", "LED: Siber Nabız"
+    };
     customToast = LED_NAMES[ledMode];
     toastUntil = now + 1800;
   }
@@ -598,20 +1009,96 @@ static void updateNight(uint32_t now) {
 }
 
 // ------------------------------------------------------------------- LED
+static uint8_t ledModeFromStr(const char* m) {
+  if (!m || !*m) return 0;
+  if (!strcmp(m, "off")) return 1;
+  if (!strcmp(m, "solid")) return 2;
+  if (!strcmp(m, "rainbow")) return 3;
+  if (!strcmp(m, "breath")) return 4;
+  if (!strcmp(m, "warm")) return 5;
+  if (!strcmp(m, "d65")) return 6;
+  if (!strcmp(m, "cyber")) return 7;
+  return 0;
+}
+
+static void parseHexRgb(const char* hex, uint8_t& r, uint8_t& g, uint8_t& b) {
+  if (!hex || hex[0] != '#' || strlen(hex) != 7) {
+    r = 217; g = 119; b = 87;
+    return;
+  }
+  uint32_t v = strtoul(hex + 1, nullptr, 16);
+  r = (v >> 16) & 0xFF;
+  g = (v >> 8) & 0xFF;
+  b = v & 0xFF;
+}
+
+static void hsvToRgb(uint16_t h, uint8_t& r, uint8_t& g, uint8_t& b) {
+  uint8_t sec = (h / 60) % 6;
+  uint8_t f = ((h % 60) * 255) / 60;
+  uint8_t q = 255 - f;
+  switch (sec) {
+    case 0: r = 255; g = f;   b = 0;   break;
+    case 1: r = q;   g = 255; b = 0;   break;
+    case 2: r = 0;   g = 255; b = f;   break;
+    case 3: r = 0;   g = q;   b = 255; break;
+    case 4: r = f;   g = 0;   b = 255; break;
+    default:r = 255; g = 0;   b = q;   break;
+  }
+}
+
 static void updateLed(uint32_t now) {
-  if (ledMode == 1) { hwLed(0, 0, 0); return; }
-  if (ledMode == 2) { hwLed(LED_MAX, LED_MAX * 92 / 100, LED_MAX * 85 / 100); return; } // D65 6500K
-  if (ledMode == 3) { hwLed(LED_MAX, LED_MAX * 32 / 100, 0); return; }                   // Turuncu
-  if (ledMode == 4) { hwLed(0, LED_MAX, LED_MAX * 20 / 100); return; }                   // Yeşil
-  if (ledMode == 5) { hwLed(0, LED_MAX * 45 / 100, LED_MAX); return; }                   // Mavi
-  if (ledMode == 6) { hwLed(LED_MAX * 65 / 100, 0, LED_MAX); return; }                   // Mor
+  JsonObjectConst lc = g_state["led"];
+  int bright = 80;
+  uint8_t cr = 217, cg = 119, cb = 87;
+  if (!lc.isNull()) {
+    const char* lm = jstr(lc["mode"], "auto");
+    const char* lcol = jstr(lc["color"], "#D97757");
+    const int lbr = constrain(lc["brightness"] | 80, 10, 100);
+    bright = lbr;
+    parseHexRgb(lcol, cr, cg, cb);
+    if (strcmp(lm, lastStudioLedMode) != 0 || strcmp(lcol, lastStudioLedCol) != 0 || lbr != lastStudioLedBr) {
+      strlcpy(lastStudioLedMode, lm, sizeof(lastStudioLedMode));
+      strlcpy(lastStudioLedCol, lcol, sizeof(lastStudioLedCol));
+      lastStudioLedBr = lbr;
+      ledMode = ledModeFromStr(lm);
+      prefs.putUChar("led", ledMode);
+    }
+  }
+  const int scale = (LED_MAX * bright) / 100;
+
+  if (ledMode == 1) { hwLed(0, 0, 0); return; }                                         // Kapalı
+  if (ledMode == 2) { hwLed((cr * scale) / 255, (cg * scale) / 255, (cb * scale) / 255); return; } // Sabit Özel
+  if (ledMode == 3) {                                                                   // Gökkuşağı RGB
+    uint8_t rr, gg, bb;
+    hsvToRgb(static_cast<uint16_t>((now / 25) % 360), rr, gg, bb);
+    hwLed((rr * scale) / 255, (gg * scale) / 255, (bb * scale) / 255);
+    return;
+  }
+  if (ledMode == 4) {                                                                   // Nefes Alma
+    const float v = 0.14f + 0.86f * (0.5f + 0.5f * sinf(now / 650.0f));
+    hwLed(static_cast<uint8_t>((cr * scale * v) / 255),
+          static_cast<uint8_t>((cg * scale * v) / 255),
+          static_cast<uint8_t>((cb * scale * v) / 255));
+    return;
+  }
+  if (ledMode == 5) { hwLed(scale, (scale * 168) / 255, (scale * 76) / 255); return; }  // 2700K Sıcak Lamba
+  if (ledMode == 6) { hwLed(scale, (scale * 92) / 100, (scale * 85) / 100); return; }   // Stüdyo D65 6500K
+  if (ledMode == 7) {                                                                   // Siber Nabız (Cyan <-> Mor)
+    const float t = 0.5f + 0.5f * sinf(now / 550.0f);
+    const uint8_t rr = static_cast<uint8_t>(180 * t);
+    const uint8_t gg = static_cast<uint8_t>(220 * (1.0f - t));
+    const uint8_t bb = 255;
+    hwLed((rr * scale) / 255, (gg * scale) / 255, (bb * scale) / 255);
+    return;
+  }
 
   const bool stale = g_haveLiveData && now - g_lastUpdateMs > STALE_MS;
   if (ui.screen == SCR_NIGHT || (ui.screen == SCR_FACE && night) || stale) { hwLed(0, 0, 0); return; }
 
   const bool micNow = g_state["mic"] | false;
   const char* vst = jstr(g_state["voice"]["state"]);
-  if (!strcmp(vst, "rec")) {
+  const char* cst = jstr(g_state["capture"]["state"]);
+  if (!strcmp(vst, "rec") || !strcmp(cst, "rec")) {
     if ((now / 250) % 2) hwLed(LED_MAX, 0, 0);
     else hwLed(0, 0, 0);
     return;
@@ -625,7 +1112,9 @@ static void updateLed(uint32_t now) {
     else hwLed(0, 0, 0);
     return;
   }
-  if (ui.screen == SCR_DONE || now < renderDoneUntil || (ui.screen == SCR_CHECKLIST && ui.checkMask == 0x3F)) {
+  if (ui.screen == SCR_DONE || now < renderDoneUntil || now < pomoDoneUntil ||
+      (ui.screen == SCR_FACE && now < aiDoneUntil && faceIsAiTheme(ui.faceTheme)) ||
+      (ui.screen == SCR_CHECKLIST && (ui.checkMask & checkDoneMask()) == checkDoneMask())) {
     hwLed(0, LED_MAX, 0);
     return;
   }
@@ -648,6 +1137,16 @@ static void updateLed(uint32_t now) {
   if (!g_state["render"].isNull() && (g_state["render"]["active"] | false)) {
     const float v = 0.25f + 0.75f * (0.5f + 0.5f * sinf(now / 700.0f));
     hwLed(LED_MAX * v, LED_MAX * v * 0.45f, 0);  // Render breathing amber
+    return;
+  }
+  if (ui.screen == SCR_COLOR) {
+    JsonObjectConst col = g_state["color"];
+    const bool locked = col["locked"] | false;
+    const bool useLive = !locked && g_liveColorValid && (now - g_liveColorMs < 3500);
+    const int r = useLive ? g_liveColorR : (col["r"] | 217);
+    const int g = useLive ? g_liveColorG : (col["g"] | 119);
+    const int b = useLive ? g_liveColorB : (col["b"] | 87);
+    hwLed((r * LED_MAX) / 255, (g * LED_MAX) / 255, (b * LED_MAX) / 255);
     return;
   }
   // Beat-reactive LED ONLY on the 3D Vinyl Music screen (SCR_MUSIC)
@@ -722,8 +1221,14 @@ void setup() {
   invertColors = prefs.getBool("invert", defaultInvert);
   wifiMode = prefs.getBool("wifi", false);  // Default: Saf USB modu (Wi-Fi kapalı)
   ledMode = prefs.getUChar("led", 0);
+  ui.faceAuto = prefs.getBool("fauto", true);
   ui.faceTheme = prefs.getUChar("ftheme", 0) % FACE_THEME_COUNT;
   faceSetTheme(ui.faceTheme);
+  String savedLang = prefs.getString("lang", "");
+  if (savedLang.length() > 0) {
+    langSetOverride(savedLang.c_str());
+    strlcpy(prevPcLang, savedLang.c_str(), sizeof(prevPcLang));
+  }
   displayMode = (DisplayMode)min<uint8_t>(prefs.getUChar("mode", DISPLAY_MODE_DEFAULT), MODE_FACE);
   if (displayMode == MODE_AUTO) {
     displayMode = MODE_NORMAL;
@@ -732,6 +1237,7 @@ void setup() {
   tft.invertDisplay(invertColors);
   tft.fillScreen(C_BG);
   hwBegin();  // after tft.init(), so the backlight pin stays on PWM
+  extrasBegin(prefs);
   uiBegin(tft);
   loadDemoState();
 
@@ -751,9 +1257,13 @@ void loop() {
     seenVersion = g_stateVersion;
     onStateChanged();
   }
+  if (g_qrVersion != seenQrVersion) {
+    seenQrVersion = g_qrVersion;
+    forceRender = true;
+  }
 
   char rcmd[32];
-  if (consumeRemoteCmd(rcmd, sizeof(rcmd))) {
+  while (consumeRemoteCmd(rcmd, sizeof(rcmd))) {
     handleRemoteCmd(rcmd);
   }
 
@@ -785,6 +1295,26 @@ void loop() {
   }
   if (ui.macroFlash >= 0 && now > macroFlashUntil) ui.macroFlash = -1;
 
+  extrasTickPet(now, prefs);
+  extrasTickGames(now, prefs, forceRender);
+
+  if (ui.pomoRunning && (now - lastPomoTick >= 1000)) {
+    lastPomoTick += 1000;
+    if (now - lastPomoTick >= 3000) lastPomoTick = now;
+    if (ui.pomoRemSec > 0) {
+      ui.pomoRemSec--;
+    }
+    if (ui.pomoRemSec == 0) {
+      pomoDoneUntil = now + 6000;
+      ui.pomoBreak = !ui.pomoBreak;
+      if (!ui.pomoBreak) ui.pomoRounds++;
+      ui.pomoRemSec = ui.pomoBreak ? ((ui.pomoPreset == 0) ? 300 : 600) : ((ui.pomoPreset == 0) ? 1500 : 3000);
+      customToast = ui.pomoBreak ? "Odak Bitti! Mola Zamanı" : "Mola Bitti! Odak Zamanı";
+      toastUntil = now + 3500;
+    }
+    if (ui.screen == SCR_POMODORO || ui.screen == SCR_MACROS2) forceRender = true;
+  }
+
   updateNight(now);
 
   // events and timeouts
@@ -811,17 +1341,33 @@ void loop() {
     goHome();
   }
 
-  const uint32_t frameMs = (ui.screen == SCR_MUSIC) ? MUSIC_ANIM_MS : ANIM_MS;
-  if (now - lastFrame >= frameMs) {
+  if (ui.screen == SCR_COLOR && g_liveColorValid && (now - g_liveColorMs < 400) && (now - lastColorDraw >= 65)) {
+    lastColorDraw = now;
+    forceRender = true;
+  }
+
+  const uint32_t frameMs = (ui.screen == SCR_MUSIC || extrasNeedsFastAnim(ui.screen)) ? MUSIC_ANIM_MS : ANIM_MS;
+  if (forceRender || (now - lastFrame >= frameMs)) {
+    forceRender = false;
     lastFrame = now;
     ui.frame++;
     fillCtx(now);
-    if (ui.screen == SCR_FACE) faceUpdate(homeMood(), now < happyUntil, night, now);
+    if (ui.screen == SCR_FACE) {
+      if (ui.faceAuto) {
+        ui.faceTheme = faceThemeForApp(jstr(g_state["home"]["app"], "claude"));
+        faceSetTheme(ui.faceTheme);
+      }
+      faceUpdate(homeMood(), now < happyUntil, now < aiDoneUntil, night, now);
+    }
     if (ui.screen == SCR_MUSIC) musicTick(now);
     const bool dim = ui.screen == SCR_NIGHT || (ui.screen == SCR_FACE && night);
     hwBacklight(dim ? BL_NIGHT : BL_DAY);
     uiRender(ui);
     updateLed(now);
+    lastLedMs = now;
+  } else if ((ledMode == 3 || ledMode == 4 || ledMode == 7) && (now - lastLedMs >= 25)) {
+    lastLedMs = now;
+    updateLed(now);
   }
-  delay(2);
+  if (!forceRender && !Serial.available()) delay(1);
 }

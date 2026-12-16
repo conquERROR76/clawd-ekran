@@ -6,6 +6,7 @@
 #include <time.h>
 #include "config.h"
 #include "data.h"
+#include "extras.h"
 #include "music.h"
 
 static WebServer server(80);
@@ -58,8 +59,34 @@ static void handleArt() {
   }
 }
 
+static void handleQr() {
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  const String& body = server.arg("plain");
+  if (qrEncodeText(body.c_str())) {
+    server.send(200, "application/json", "{\"ok\":true}");
+  } else {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad qr\"}");
+  }
+}
+
+static void handleLogo(uint8_t slot) {
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  const String& body = server.arg("plain");
+  if (extrasSetLogoBase64(slot, body.c_str(), body.length())) {
+    server.send(200, "application/json", "{\"ok\":true}");
+  } else {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad logo\"}");
+  }
+}
+
 static void handleRoot() {
-  String s = "Clawd Desk\nip: " + WiFi.localIP().toString() +
+  String s = "ClawdPad\nip: " + WiFi.localIP().toString() +
              "\nstate updates: " + String(g_stateVersion) +
              "\nlive data: " + (g_haveLiveData ? "yes" : "no (demo)") + "\n";
   server.send(200, "text/plain; charset=utf-8", s);
@@ -74,6 +101,9 @@ static void startServices() {
   server.on("/state", HTTP_POST, handleState);
   server.on("/cmd", HTTP_POST, handleCmd);
   server.on("/art", HTTP_POST, handleArt);
+  server.on("/logo1", HTTP_POST, []() { handleLogo(0); });
+  server.on("/logo2", HTTP_POST, []() { handleLogo(1); });
+  server.on("/qr", HTTP_POST, handleQr);
   server.begin();
   servicesUp = true;
 }
@@ -105,6 +135,7 @@ void netSetWifiEnabled(bool enable) {
 bool netWifiEnabled() { return wifiEnabled; }
 
 void netBegin(bool enableWifi) {
+  serialBuf.reserve(12288);
   netSetWifiEnabled(enableWifi);
 }
 
@@ -129,9 +160,28 @@ void netLoop() {
         if (musicSetArtBase64(serialBuf.c_str() + 4, serialBuf.length() - 4)) {
           Serial.println("{\"ok\":true,\"art\":true}");
         }
+      } else if (serialBuf.startsWith("LOGO1:")) {
+        if (extrasSetLogoBase64(0, serialBuf.c_str() + 6, serialBuf.length() - 6)) {
+          Serial.println("{\"ok\":true,\"logo\":1}");
+        }
+      } else if (serialBuf.startsWith("LOGO2:")) {
+        if (extrasSetLogoBase64(1, serialBuf.c_str() + 6, serialBuf.length() - 6)) {
+          Serial.println("{\"ok\":true,\"logo\":2}");
+        }
       } else if (serialBuf.startsWith("BEAT:")) {
         g_audioBeat = static_cast<uint8_t>(constrain(atoi(serialBuf.c_str() + 5), 0, 100));
         g_audioBeatMs = millis();
+      } else if (serialBuf.startsWith("COL:") && serialBuf.length() >= 10) {
+        const uint32_t hex = strtoul(serialBuf.c_str() + 4, nullptr, 16);
+        g_liveColorR = (hex >> 16) & 0xFF;
+        g_liveColorG = (hex >> 8) & 0xFF;
+        g_liveColorB = hex & 0xFF;
+        g_liveColorValid = true;
+        g_liveColorMs = millis();
+      } else if (serialBuf.startsWith("QRT:")) {
+        if (qrEncodeText(serialBuf.c_str() + 4)) {
+          Serial.println("{\"ok\":true,\"qr\":true}");
+        }
       }
       serialBuf = "";
     } else if (serialBuf.length() < 24576) {

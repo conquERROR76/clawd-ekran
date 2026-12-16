@@ -1,9 +1,7 @@
-"""Telegram Export History & One-Tap Resend Manager for Clawd Desk.
+"""Telegram Export History & One-Tap Resend Manager for ClawdPad.
 
-Reads C:\\Users\\Kaan\\Desktop\\claudelocal\\telegram_bildirim\\gonderilenler.log,
-collects all exports delivered since Windows boot (plus recent fallback up to 20),
-renders 4-row scrollable windows, and resends via gonder.py with
-`[Antigravity] Clawd Desk üzerinden tekrar atıldı · <name>`.
+Reads configurable Telegram notification log (CLAWDPAD_TG_LOG or ~/.clawdpad/telegram),
+collects recent exports delivered since Windows boot, and resends via gonder.py if present.
 """
 from __future__ import annotations
 
@@ -11,14 +9,17 @@ import ctypes
 from datetime import datetime
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import threading
 import time
 from typing import Any
 
-DEFAULT_LOG = Path(r"C:\Users\Kaan\Desktop\claudelocal\telegram_bildirim\gonderilenler.log")
-GONDER_PY = Path(r"C:\Users\Kaan\Desktop\claudelocal\telegram_bildirim\gonder.py")
+_TG_LOG_ENV = os.environ.get("CLAWDPAD_TG_LOG", "").strip()
+_TG_SENDER_ENV = os.environ.get("CLAWDPAD_TG_SENDER", "").strip()
+DEFAULT_LOG = Path(_TG_LOG_ENV) if _TG_LOG_ENV else (Path.home() / ".clawdpad" / "telegram" / "gonderilenler.log")
+GONDER_PY = Path(_TG_SENDER_ENV) if _TG_SENDER_ENV else (Path.home() / ".clawdpad" / "telegram" / "gonder.py")
 CREATE_NO_WINDOW = 0x08000000
 
 EXT_BADGE = {
@@ -141,9 +142,14 @@ class ExportsManager:
         def _worker() -> None:
             try:
                 if GONDER_PY.exists():
+                    py_exe = sys.executable
+                    if Path(py_exe).name.lower().startswith("clawdpad"):
+                        py_exe = shutil.which("python") or shutil.which("py") or ""
+                    if not py_exe:
+                        return
                     baslik = f"ClawdPad üzerinden tekrar atıldı · {item['name']}"
                     cmd = [
-                        sys.executable, "-I", str(GONDER_PY),
+                        py_exe, "-I", str(GONDER_PY),
                         item["path"],
                         "--kaynak", "Antigravity",
                         "--baslik", baslik,

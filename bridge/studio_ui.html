@@ -95,6 +95,8 @@
     </div>
   </div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <a id="verPill" href="https://github.com/conquERROR76/clawd-ekran/releases" target="_blank" class="status-pill" style="text-decoration:none;color:var(--soft)">v1.0.0</a>
+    <button class="btn sm" id="langBtn" onclick="toggleLang()" title="CYD Ekran Dili">TR / EN</button>
     <div class="status-pill"><span class="dot" id="connDot"></span><span id="connText">Köprü aranıyor...</span></div>
     <button class="btn green" onclick="sendSsTg()">SS → Telegram (X)</button>
     <button class="btn danger" id="voiceBtn" onclick="toggleVoice()">Sesli Not (V)</button>
@@ -106,6 +108,9 @@
   <button class="tab active" onclick="openTab('macros',this)">Makro Stüdyosu</button>
   <button class="tab" onclick="openTab('agy',this)">Antigravity Kota (4 Halka)</button>
   <button class="tab" onclick="openTab('signs',this)">Oda Tabelaları (10) &amp; LED</button>
+  <button class="tab" onclick="openTab('screens',this)">Ekranlar &amp; Kontrol</button>
+  <button class="tab" onclick="openTab('extras',this)">Piyasa, Maç &amp; Eğlence</button>
+  <button class="tab" onclick="openTab('setup',this)">Kurulum, Takvim &amp; Hava</button>
   <button class="tab" onclick="openTab('sys',this)">Canlı PC &amp; Kısayollar</button>
 </nav>
 
@@ -116,6 +121,16 @@
       <div class="box">
         <h2>Makro Sayfaları <button class="btn sm primary" onclick="addMacroPage()">+ Yeni Sayfa</button></h2>
         <div id="pageList"></div>
+        <div style="margin:10px 0 6px">
+          <div style="font-size:11px;color:var(--muted);text-transform:uppercase;margin-bottom:4px">Hazır Şablon Ekle</div>
+          <div class="chips" style="margin-top:0">
+            <span class="chip" onclick="addPresetMacro('resolve')">+ DaVinci Resolve</span>
+            <span class="chip" onclick="addPresetMacro('blender')">+ Blender 3D</span>
+            <span class="chip" onclick="addPresetMacro('figma')">+ Figma</span>
+            <span class="chip" onclick="addPresetMacro('obs')">+ OBS Studio</span>
+            <span class="chip" onclick="addPresetMacro('vscode')">+ VS Code</span>
+          </div>
+        </div>
         <label class="fld"><input type="checkbox" id="autoSwitch" onchange="cfg.auto_switch_macros=this.checked;saveConfig(false)"> Aktif uygulamaya göre sayfayı otomatik değiştir</label>
         <label class="fld">Sesli Not Kayıt Klasörü (Whisper → İkinci Beyin)</label>
         <input type="text" id="voiceDir" oninput="cfg.voice_dir=this.value">
@@ -128,7 +143,12 @@
       </div>
 
       <div class="box">
-        <h2>320×240 Canlı Önizleme <button class="btn sm green" onclick="sendToScreen()">Ekranda Aç</button></h2>
+        <h2>320×240 Canlı Önizleme
+          <span style="display:flex;gap:6px">
+            <button class="btn sm green" onclick="sendToScreen(1)">Makro 1'de Aç</button>
+            <button class="btn sm primary" onclick="sendToScreen(2)">Makro 2'de Aç</button>
+          </span>
+        </h2>
         <div class="cyd-shell">
           <div class="cyd-screen">
             <div class="cyd-top">
@@ -185,6 +205,7 @@
         <label class="fld">Aksiyon Türü</label>
         <select id="btnType" onchange="onTypeChange(this.value)">
           <option value="hotkey">Klavye Kısayolu (Hotkey)</option>
+          <option value="sys">Sistem &amp; Ses Kontrolü (Win11)</option>
           <option value="media">Medya Kontrolü</option>
           <option value="open">Uygulama / Klasör / Web Linki Aç</option>
           <option value="text">Kısa Metin Yazdır</option>
@@ -209,6 +230,23 @@
           </div>
         </div>
 
+        <div id="sysArea" style="display:none">
+          <label class="fld">Sistem / Ses / Parlaklık Komutu</label>
+          <select id="btnValSys" onchange="curBtn().value=this.value">
+            <option value="audio_next">Ses Çıkış Aygıtını Değiştir (Hoparlör ↔ Kulaklık)</option>
+            <option value="mic_mute">Mikrofonu Hızlı Sustur / Aç</option>
+            <option value="dnd_toggle">Windows Odak / Rahatsız Etmeyin (DND)</option>
+            <option value="night_light">Windows Gece Işığı (Night Light)</option>
+            <option value="pomo_toggle">Pomodoro Başlat / Durdur</option>
+            <option value="vol_up_5">Sesi %5 Artır</option>
+            <option value="vol_down_5">Sesi %5 Azalt</option>
+            <option value="bright_up_5">Ekran Parlaklığını %5 Artır</option>
+            <option value="bright_down_5">Ekran Parlaklığını %5 Azalt</option>
+            <option value="lock_pc">Bilgisayarı Kilitle (Win+L)</option>
+            <option value="capture_mon">Ekran Yakalama Monitörünü Değiştir</option>
+          </select>
+        </div>
+
         <div id="mediaArea" style="display:none">
           <label class="fld">Medya Komutu</label>
           <select id="btnValMedia" onchange="curBtn().value=this.value">
@@ -223,17 +261,17 @@
 
         <div id="openArea" style="display:none">
           <label class="fld">URL, Klasör veya .exe Yolu</label>
-          <input type="text" id="btnValOpen" placeholder="https://... veya C:\isler\clawd" oninput="curBtn().value=this.value">
+          <input type="text" id="btnValOpen" placeholder="https://... veya C:\Projeler" oninput="curBtn().value=this.value">
           <div class="chips">
             <span class="chip" onclick="setVal('https://open.spotify.com')">Spotify Web</span>
-            <span class="chip" onclick="setVal('C:\\\\isler\\\\clawd')">Clawd Klasörü</span>
-            <span class="chip" onclick="setVal('C:\\\\ikincibeyin')">İkinci Beyin</span>
+            <span class="chip" onclick="setVal('%USERPROFILE%\\\\Documents')">Belgeler</span>
+            <span class="chip" onclick="setVal('%USERPROFILE%\\\\Desktop')">Masaüstü</span>
           </div>
         </div>
 
         <div id="textArea" style="display:none">
           <label class="fld">Aktif Pencereye Yazılacak Metin</label>
-          <input type="text" id="btnValText" placeholder="ör. Selam Kaan, revize hazır" oninput="curBtn().value=this.value">
+          <input type="text" id="btnValText" placeholder="ör. Merhaba, revize hazır" oninput="curBtn().value=this.value">
         </div>
 
         <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
@@ -279,31 +317,248 @@
     </div>
     <div class="row2" style="margin-top:16px">
       <div class="box">
-        <h2>Arka RGB LED Modu</h2>
-        <div class="led-row">
-          <button class="btn" onclick="sendCmd('led_mode')">Sonraki LED Modu ↻</button>
-          <button class="btn" onclick="sendCmd('wifi_toggle')">Saf USB ↔ Wi-Fi Geç</button>
-          <button class="btn" onclick="sendCmd('face')">Tam Ekran Yüz Aç/Kapa</button>
-          <button class="btn" onclick="sendCmd('face_menu')">Yüz Tema Menüsü</button>
+        <h2>Arka RGB LED Stüdyosu <button class="btn sm primary" onclick="saveConfig(true)">Uygula</button></h2>
+        <p style="color:var(--muted);font-size:12px;margin-bottom:10px">Sistem modu müziğe/mikrofona/kurguna göre ışığı otomatik yönetir; dilersen sabit renk veya RGB efekt seçebilirsin.</p>
+        <div class="cmd-row" id="ledModeBtns"></div>
+        <div style="display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap">
+          <div>
+            <label class="fld" style="margin-top:0">Özel Renk</label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <input type="color" id="ledColorPicker" style="width:46px;height:36px;padding:2px;cursor:pointer" onchange="setLedColor(this.value)">
+              <input type="text" id="ledHexInput" maxlength="7" style="width:94px;font-family:var(--mono)" oninput="if(/^#[0-9A-Fa-f]{6}$/.test(this.value))setLedColor(this.value)">
+            </div>
+          </div>
+          <div style="flex:1;min-width:160px">
+            <label class="fld" style="margin-top:0">Parlaklık: <b id="ledBrightLbl">%80</b></label>
+            <input type="range" id="ledBrightRange" min="10" max="100" step="5" oninput="setLedBright(this.value)">
+          </div>
+        </div>
+        <div class="chips" style="margin-top:10px">
+          <span class="chip" onclick="setLedColor('#D97757')">Clawd Turuncu</span>
+          <span class="chip" onclick="setLedColor('#38BDF8')">Cyber Mavi</span>
+          <span class="chip" onclick="setLedColor('#8FC27A')">Zümrüt</span>
+          <span class="chip" onclick="setLedColor('#A78BFA')">Mor</span>
+          <span class="chip" onclick="setLedColor('#E63946')">Kırmızı</span>
+          <span class="chip" onclick="setLedColor('#FFF3D6')">2700K Lamba</span>
         </div>
       </div>
       <div class="box">
         <h2>Ekranda Doğrudan Sayfa Aç</h2>
         <div class="cmd-row">
           <button class="btn sm" onclick="sendCmd('home')">Ana Ekran</button>
+          <button class="btn sm" onclick="sendCmd('dash')">Ana Ekran 2 (Saat/Hava)</button>
           <button class="btn sm" onclick="sendCmd('pc')">PC Durumu</button>
           <button class="btn sm" onclick="sendCmd('antigravity')">Antigravity</button>
           <button class="btn sm" onclick="sendCmd('timer')">Kurgu Süresi (T)</button>
           <button class="btn sm" onclick="sendCmd('calc')">Kurgu Hesap (H)</button>
           <button class="btn sm" onclick="sendCmd('voice')">Sesli Fikirler (V)</button>
+          <button class="btn sm" onclick="sendCmd('capture')">Yakala &amp; Kayıt (Y)</button>
           <button class="btn sm" onclick="sendCmd('exports')">Telegram Export (E)</button>
-          <button class="btn sm" onclick="sendCmd('clipboard')">Canlı Pano (B)</button>
+          <button class="btn sm" onclick="sendCmd('clipboard')">Canlı Pano + QR (B)</button>
+          <button class="btn sm" onclick="sendCmd('color')">Canlı Renk (R)</button>
           <button class="btn sm" onclick="sendCmd('agenda')">Ajanda</button>
           <button class="btn sm" onclick="sendCmd('limits')">AI Limitler</button>
           <button class="btn sm" onclick="sendCmd('music')">3D Plak</button>
-          <button class="btn sm" onclick="sendCmd('macros')">Makrolar</button>
+          <button class="btn sm" onclick="sendCmd('macros')">Makro 1 (K)</button>
+          <button class="btn sm" onclick="sendCmd('macros2')">Makro 2 (J)</button>
+          <button class="btn sm" onclick="sendCmd('pomodoro')">Pomodoro (O)</button>
+          <button class="btn sm" onclick="sendCmd('mixer')">Ses Mikseri (U)</button>
+          <button class="btn sm" onclick="sendCmd('scenes')">Sahneler (Z)</button>
+          <button class="btn sm" onclick="sendCmd('downloads')">İndirilenler (N)</button>
+          <button class="btn sm" onclick="sendCmd('pet')">Tamagotchi (I)</button>
+          <button class="btn sm" onclick="sendCmd('games')">Mini Oyunlar (Q)</button>
+          <button class="btn sm" onclick="sendCmd('market')">Canlı Piyasa (1)</button>
+          <button class="btn sm" onclick="sendCmd('sports')">Maç Skoru (2)</button>
           <button class="btn sm" onclick="sendCmd('checklist')">Pre-Flight</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:12px 0">
+        <h2>Tek Tık Çalışma Sahneleri (4 Mod)</h2>
+        <div class="cmd-row">
+          <button class="btn sm" style="border-color:#F2C14E;color:#F2C14E" onclick="runScene('edit')">Kurgu Modu</button>
+          <button class="btn sm" style="border-color:#38BDF8;color:#38BDF8" onclick="runScene('design')">Tasarım Modu</button>
+          <button class="btn sm" style="border-color:#A78BFA;color:#A78BFA" onclick="runScene('focus')">Odak + Pomodoro</button>
+          <button class="btn sm" style="border-color:#D97757;color:#D97757" onclick="runScene('night')">Gece &amp; Mola</button>
+        </div>
+        <div class="cmd-row" style="margin-top:8px">
           <button class="btn sm" onclick="sendCmd('sign')">Oda Tabelası</button>
+          <button class="btn sm" onclick="sendCmd('face')">Yüz Modu (F)</button>
+          <button class="btn sm" onclick="sendCmd('wifi_toggle')">Saf USB ↔ Wi-Fi</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREENS & CHECKLIST -->
+  <section id="pane-screens" class="pane">
+    <div class="row2">
+      <div class="box">
+        <h2>Ekranları Aç / Kapat &amp; Sırala <button class="btn sm primary" onclick="saveConfig(true)">Kaydet &amp; Uygula</button></h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">İstemediğin ekranları (ör. Kurgu Süresi veya Kurgu Hesap) kapatabilir, oklarla sırasını değiştirebilirsin. <b>Yüz Teması Seçimi</b> ve <b>Tam Ekran Yüz Modu</b> her zaman en sonda kalır.</p>
+        <div id="screenOrderList" style="display:grid;gap:6px"></div>
+        <div class="page-item" style="margin-top:8px;opacity:.75;cursor:default">
+          <div><b>Clawd Yüz Teması Seçimi</b><small>Sondan bir önceki ekran (sabit konum)</small></div>
+          <span class="btn sm">Sabit</span>
+        </div>
+        <div class="page-item" style="opacity:.75;cursor:default">
+          <div><b>Tam Ekran Clawd Yüz Modu</b><small>En son ekran (sabit konum)</small></div>
+          <span class="btn sm">Sabit</span>
+        </div>
+      </div>
+      <div class="box">
+        <h2>Export Kontrol Listesi (Özelleştirilebilir) <button class="btn sm green" onclick="saveChecklistAndOpen()">Kaydet &amp; Ekranda Aç</button></h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Kurgu öncesi veya kendi iş akışına göre kontrol listesi başlığını ve 6 maddeyi düzenle:</p>
+        <label class="fld">Liste Başlığı</label>
+        <input type="text" id="chkTitle" maxlength="24" oninput="cfg.checklist.title=this.value">
+        <div id="chkItemsEdit" style="display:grid;gap:6px;margin-top:6px"></div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn sm" onclick="resetChecklistDefaults()">Kurgu Varsayılanı</button>
+          <button class="btn sm primary" onclick="saveConfig(true)">Kaydet</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:16px 0">
+        <h2>Maskot Canlı Test (CYD Ekranında Gör)</h2>
+        <p style="color:var(--muted);font-size:12px;margin-bottom:8px">Bir maskot seç; CYD ekranında 15 saniye boyunca canlı önizleme açılır:</p>
+        <div class="cmd-row">
+          <button class="btn sm" onclick="testMascot('antigravity')">Google 4 Renk (AGY / Gemini)</button>
+          <button class="btn sm" onclick="testMascot('codex')">Codex (Uçan Bot)</button>
+          <button class="btn sm" onclick="testMascot('t3code')">T3 Code</button>
+          <button class="btn sm" onclick="testMascot('video')">Video Kurgu</button>
+          <button class="btn sm" onclick="testMascot('design')">Grafik Tasarım</button>
+          <button class="btn sm" onclick="testMascot('browser')">Tarayıcı</button>
+          <button class="btn sm" onclick="testMascot('claude')">Klasik Clawd</button>
+          <button class="btn sm" onclick="testMascot('cursor')">Cursor</button>
+          <button class="btn sm" onclick="testMascot('chatgpt')">ChatGPT</button>
+          <button class="btn sm green" onclick="testMascot('')">Canlı Moda Dön</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:16px 0">
+        <h2>Sabitlenmiş Pano Kalıpları (CYD Pano Üstünde Sabit)</h2>
+        <p style="color:var(--muted);font-size:12px;margin-bottom:8px">Sık kullandığın mesaj veya promptları kilitle; kopyalama geçmişin değişse bile CYD Pano ekranının tepesinde kalır:</p>
+        <div id="pinnedSnippetsEdit" style="display:grid;gap:6px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- EXTRAS: MARKET, SPORTS & WHEEL -->
+  <section id="pane-extras" class="pane">
+    <div class="row2">
+      <div class="box">
+        <h2>Canlı Piyasa Ekranı (1) <button class="btn sm primary" onclick="saveConfig(true)">Kaydet &amp; Uygula</button></h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Üst %60'ta grafikli ana kur + 5 zaman dilimi (Saatlik/Günlük/Haftalık/Aylık/Yıllık), sol altta değer odaklı 2. kur, sağ altta ise 4 düz metin kur görünür.</p>
+        <div class="row2">
+          <div>
+            <label class="fld">Üst %60 Ana Kur (Grafikli)</label>
+            <select id="mkMain" onchange="cfg.market.main=this.value"></select>
+          </div>
+          <div>
+            <label class="fld">Varsayılan Grafik Aralığı</label>
+            <select id="mkTf" onchange="cfg.market.tf=this.value">
+              <option value="1h">Saatlik</option>
+              <option value="1d">Günlük</option>
+              <option value="1w">Haftalık</option>
+              <option value="1m">Aylık</option>
+              <option value="1y">Yıllık</option>
+            </select>
+          </div>
+        </div>
+        <label class="fld">Sol Alt Kur (Sadece Değer)</label>
+        <select id="mkLeft" onchange="cfg.market.left=this.value"></select>
+        <label class="fld">Sağ Alt 4 Kur (Düz Yazı Sıralı)</label>
+        <div class="row2">
+          <select id="mkR0" onchange="updateMarketRight(0,this.value)"></select>
+          <select id="mkR1" onchange="updateMarketRight(1,this.value)"></select>
+          <select id="mkR2" onchange="updateMarketRight(2,this.value)"></select>
+          <select id="mkR3" onchange="updateMarketRight(3,this.value)"></select>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="btn sm primary" onclick="saveConfig(true)">Piyasayı Kaydet</button>
+          <button class="btn sm" onclick="sendCmd('market')">Ekranda Aç (1)</button>
+        </div>
+      </div>
+
+      <div class="box">
+        <h2>Maç Skoru &amp; Kulüp Ekranı (2) <button class="btn sm green" onclick="sendCmd('sports')">Ekranda Aç (2)</button></h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Maç yokken kulüp logosu, lig sırası, puanı, son 3 &amp; gelecek 3 maç; maç başladığında ise kuş bakışı yeşil sahada canlı skor ve iki takım logosu görünür.</p>
+        <div class="row2">
+          <div>
+            <label class="fld">Lig Seçimi</label>
+            <select id="spLeague" onchange="onLeagueChange(this.value)"></select>
+          </div>
+          <div>
+            <label class="fld">Tuttuğun Takım</label>
+            <select id="spTeam" onchange="onTeamChange(this.value)"></select>
+          </div>
+        </div>
+        <label class="fld" style="margin-top:10px">
+          <input type="checkbox" id="spDemoLive" onchange="cfg.sports.demo_live=this.checked;saveConfig(true)">
+          Canlı Maç Sahası Önizleme Modu (Kuş bakışı yeşil saha demo)
+        </label>
+        <hr style="border:none;border-top:1px solid var(--track);margin:14px 0">
+        <h2>Karar Çarkı &amp; Mini Oyunlar (Q)</h2>
+        <p style="color:var(--muted);font-size:12px;margin-bottom:8px">Mini Oyunlar ekranındaki Karar Çarkı dilimlerini virgülle ayırarak (2-8 seçenek) düzenle:</p>
+        <input type="text" id="wheelOptsInput" placeholder="Pizza, Burger, Tavuk, Makarna, Suşi, Ev Yemeği" oninput="updateWheelOpts(this.value)">
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+          <button class="btn sm primary" onclick="saveConfig(true)">Kaydet &amp; Uygula</button>
+          <button class="btn sm" onclick="sendCmd('games')">Mini Oyunlar (Q)</button>
+          <button class="btn sm" onclick="sendCmd('pet')">Tamagotchi (I)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETUP & WEATHER -->
+  <section id="pane-setup" class="pane">
+    <div class="row2">
+      <div class="box">
+        <h2>Şehir &amp; Hava Durumu (Ana Ekran 2)</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Açık kaynak Open-Meteo üzerinden API anahtarı gerekmeden anlık sıcaklık, hava kalitesi (AQI) ve yağmur ihtimali çekilir.</p>
+        <div style="display:flex;gap:8px">
+          <input type="text" id="citySearchInput" placeholder="Şehir ara (ör. İstanbul, Ankara, Berlin)..." onkeydown="if(event.key==='Enter')searchWeatherCity()">
+          <button class="btn primary" onclick="searchWeatherCity()">Ara</button>
+        </div>
+        <div class="chips" style="margin-top:10px">
+          <span class="chip" onclick="pickCity('İstanbul',41.0082,28.9784)">İstanbul</span>
+          <span class="chip" onclick="pickCity('Ankara',39.9334,32.8597)">Ankara</span>
+          <span class="chip" onclick="pickCity('İzmir',38.4237,27.1428)">İzmir</span>
+          <span class="chip" onclick="pickCity('Bursa',40.1885,29.0610)">Bursa</span>
+          <span class="chip" onclick="pickCity('Antalya',36.8969,30.7133)">Antalya</span>
+          <span class="chip" onclick="pickCity('London',51.5074,-0.1278)">London</span>
+          <span class="chip" onclick="pickCity('Berlin',52.5200,13.4050)">Berlin</span>
+          <span class="chip" onclick="pickCity('New York',40.7128,-74.0060)">New York</span>
+          <span class="chip" onclick="pickCity('Tokyo',35.6762,139.6503)">Tokyo</span>
+        </div>
+        <div id="cityResults" style="margin-top:12px;display:grid;gap:6px"></div>
+        <div id="weatherPreviewBox" style="margin-top:14px;padding:12px;border-radius:10px;background:var(--card);border:1px solid var(--track);font-size:13px">
+          Yükleniyor...
+        </div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:16px 0">
+        <h2>Google Takvim / Ajanda (.ics URL)</h2>
+        <p style="color:var(--muted);font-size:12px;margin-bottom:8px">Google Takvim → Ayarlar → Takvimi entegre et → <b>iCal biçimindeki gizli adres</b> bağlantısını satır satır yapıştır. Yalnızca kendi bilgisayarındaki <code>calendar_config.json</code> dosyasına kaydedilir.</p>
+        <textarea id="icsUrlsInput" rows="3" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn primary sm" onclick="saveCalendarIcs()">Takvimi Kaydet &amp; Senkronla</button>
+          <button class="btn sm" onclick="syncCalendarNow()">Şimdi Yenile</button>
+        </div>
+        <div id="icsStatus" style="font-size:12px;color:var(--soft);margin-top:6px"></div>
+      </div>
+      <div class="box">
+        <h2>Çift Ekran / Yakalama Monitörü</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:8px">Ekran Görüntüsü (X) ve Windows Ekran Kaydı (Y) hangi monitörü yakalasın?</p>
+        <select id="capMonitorSel" onchange="cfg.capture_monitor=this.value;saveConfig(true)"></select>
+        <hr style="border:none;border-top:1px solid var(--track);margin:16px 0">
+        <h2>Antigravity Oturum Takibi &amp; Hook Kurulumu</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:12px">Antigravity açıkken ana ekranda maskotunun görünmesi, adım takibi ve yazışma bitince uyarı verilmesi için hook kurabilirsin.</p>
+        <button class="btn green" onclick="installAgyHooks()">Antigravity Hook'unu Kur (Tek Tık)</button>
+        <div id="agyHookStatus" style="margin-top:10px;font-size:12px;color:var(--soft)"></div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:16px 0">
+        <h2>GitHub / Taşınabilir Kurulum &amp; Windows Başlangıcı</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Başlangıç açıldığında <b>Görev Yöneticisi</b>'nde <code>ClawdPad_Studio.exe</code> adıyla görünür (USB takılı değilken ~0% CPU harcar). İstediğin zaman Görev Yöneticisi'nden, sistem tepsisi ikonundan veya buradan kapatabilirsin.</p>
+        <label class="fld" style="margin-bottom:10px"><input type="checkbox" id="autostartChk" onchange="toggleAutostart(this.checked)"> Windows açılışında arka planda otomatik başlat</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn sm" onclick="exportJson()">config_user.json İndir</button>
+          <button class="btn sm" onclick="sendCmd('dash')">Ana Ekran 2'yi Aç</button>
+          <button class="btn sm" onclick="sendCmd('macros2')">Makro Pedi 2 (J)</button>
+          <button class="btn sm" onclick="sendCmd('color')">Canlı Renk Ekranını Aç</button>
+          <button class="btn sm" onclick="sendCmd('capture')">Yakala &amp; Kayıt (Y)</button>
+          <button class="btn sm danger" onclick="quitClawdPad()">ClawdPad'i Kapat</button>
         </div>
       </div>
     </div>
@@ -318,17 +573,29 @@
         <tr><th>Kısayol</th><th>Ekrandaki İşlev</th></tr>
         <tr><td><code>Sağ / Sol Ok</code></td><td>Sonraki / Önceki sayfa</td></tr>
         <tr><td><code>Yukarı / Aşağı Ok</code></td><td>Alt sayfa değiştir / listeyi kaydır (Makro Seti, Export, Pano, Sesli Not, Sözler, Tabela)</td></tr>
+        <tr><td><code>D</code></td><td>Ana Ekran 2 (Analog + Dijital Saat, 30 Gün Takvim, Hava Durumu &amp; 6'lı Kota)</td></tr>
         <tr><td><code>P</code></td><td>PC Durumu (CPU % &amp; °C, GPU % &amp; °C, VRAM, RAM, Ağ DL/UL, Disk C:)</td></tr>
         <tr><td><code>G</code></td><td>Antigravity 4'lü Kota Sayfası (Otomatik agy usage)</td></tr>
         <tr><td><code>E</code></td><td>Telegram Export Geçmişi &amp; Tekrar Gönder</td></tr>
-        <tr><td><code>B</code></td><td>Canlı Windows Pano &amp; Tek Dokunuş Yapıştır</td></tr>
+        <tr><td><code>B</code></td><td>Canlı Windows Pano &amp; QR Oluşturucu</td></tr>
+        <tr><td><code>R</code></td><td>Canlı Ekran Renk Seçici (HEX / RGB / CMYK / HSL + LED)</td></tr>
         <tr><td><code>T</code></td><td>Otomatik Proje Kurgu Kronometresi</td></tr>
         <tr><td><code>H</code></td><td>Kurgu Bitrate &amp; Kare Hesaplayıcı</td></tr>
         <tr><td><code>X</code></td><td>Tek Tık Orijinal Kalite Ekran Görüntüsü → Telegram</td></tr>
+        <tr><td><code>Y</code></td><td>SS &amp; Windows Tam Ekran Video Kaydı → Telegram / Çöp</td></tr>
         <tr><td><code>V</code></td><td>Sesli Not Başlat / Durdur → Yerel Whisper</td></tr>
         <tr><td><code>A</code></td><td>Google Takvim Ajanda</td></tr>
         <tr><td><code>M</code></td><td>3D Dönen Plak Müzik Çalar</td></tr>
-        <tr><td><code>K</code></td><td>Çoklu Sayfa / Izgara Makro Pedi</td></tr>
+        <tr><td><code>K</code></td><td>Çoklu Sayfa / Izgara Makro Pedi 1</td></tr>
+        <tr><td><code>J</code></td><td>Bağımsız Makro Pedi 2 (Sistem &amp; Ses / Çift Makro)</td></tr>
+        <tr><td><code>O</code></td><td>Pomodoro &amp; Mola Zamanlayıcı (25/5 veya 50/10)</td></tr>
+        <tr><td><code>U</code></td><td>Mini Sistem Ses Mikseri (Ses, Parlaklık, Çıkış, Mik, DND)</td></tr>
+        <tr><td><code>Z</code></td><td>Çalışma Sahneleri (Kurgu / Tasarım / Odak / Gece)</td></tr>
+        <tr><td><code>N</code></td><td>Son İndirilenler (Klasörde Aç veya Telegram'a At)</td></tr>
+        <tr><td><code>I</code></td><td>Tamagotchi Sanal Arkadaş Modu (9 Maskot Seçimi · Besle / Oyna / Uyu / Sev)</td></tr>
+        <tr><td><code>Q</code></td><td>Mini Oyunlar Hub (1/2 Zar, D4..D100, Yazı-Tura, Karar Çarkı, Refleks)</td></tr>
+        <tr><td><code>1</code></td><td>Canlı Piyasa Ekranı (Üst %60 Grafik + 5 Aralık / Alt %40 Kurlar)</td></tr>
+        <tr><td><code>2</code></td><td>Maç Skoru Bantı (Sıra, Puan, Son 3/Gelecek 3 &amp; Canlı Yeşil Saha)</td></tr>
         <tr><td><code>C</code></td><td>Export Pre-Flight Kontrol Listesi</td></tr>
         <tr><td><code>S</code></td><td>Yurt Odası Tabelası (10 varyasyon)</td></tr>
         <tr><td><code>F</code></td><td>Tam Ekran Clawd Yüz Modu Aç/Kapa</td></tr>
@@ -384,9 +651,16 @@ async function loadState(){
       selPage=cfg.active_macro_page||0;
       document.getElementById("autoSwitch").checked=!!cfg.auto_switch_macros;
       document.getElementById("voiceDir").value=cfg.voice_dir||"";
+      const icsEl=document.getElementById("icsUrlsInput");
+      if(icsEl && Array.isArray(d.calendar_ics_urls)) icsEl.value=d.calendar_ics_urls.join("\n");
+      renderMonitors(d.monitors||[]);
       renderAll();
+    }else{
+      renderMonitors(d.monitors||[]);
     }
     updateLive(d.live,d.antigravity_live);
+    const achk=document.getElementById("autostartChk");
+    if(achk && typeof d.autostart==="boolean") achk.checked=d.autostart;
   }catch(e){
     document.getElementById("connText").textContent="Bağlantı yok";
   }
@@ -395,7 +669,13 @@ async function loadState(){
 function updateLive(live,ag){
   const dot=document.getElementById("connDot"),txt=document.getElementById("connText");
   dot.classList.toggle("on",!!live.connected);
-  txt.textContent=live.connected?`USB Bağlı (${live.port||"COM"}) · Aktif: ${live.fg_app||"-"}`:"CYD USB bekleniyor";
+  txt.textContent=live.connected?`USB Bağlı (${live.port||"COM"}) · AI: ${live.active_ai||"-"} · Aktif: ${live.fg_app||"-"}`:"CYD USB bekleniyor";
+  const wp=document.getElementById("weatherPreviewBox");
+  if(wp){
+    const w=live.weather||{};
+    const wc=cfg?.weather||{};
+    wp.innerHTML=`<b>Seçili Şehir:</b> ${esc(w.city||wc.city||"İstanbul")} (${wc.lat??""}, ${wc.lon??""})<br><b>Anlık:</b> ${w.temp??"--"}°C · ${esc(w.desc||"-")} · <b>AQI:</b> ${w.aqi>=0?w.aqi+" ("+esc(w.aqi_lbl)+")":"--"} · <b>Yağmur:</b> %${w.rain??0}`;
+  }
   const now=new Date();
   document.getElementById("prevClock").textContent=now.toTimeString().slice(0,5);
   const pc=live.pc||{};
@@ -422,8 +702,74 @@ async function toggleVoice(){
   const r=await fetch("/api/voice/toggle",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
   const d=await r.json();
   showToast(d.status==="started"?"Mikrofon kaydı başladı! Bitirmek için tekrar bas":(d.status==="stopping"?"Whisper yazıya döküyor...":"Durum: "+d.status));
+}
+
+async function searchWeatherCity(){
+  const q=document.getElementById("citySearchInput").value.trim();
+  if(q.length<2){showToast("En az 2 harf yaz");return;}
+  const resEl=document.getElementById("cityResults");
+  resEl.innerHTML='<span style="color:var(--muted);font-size:12px">Aranıyor...</span>';
+  const r=await fetch("/api/weather/search?q="+encodeURIComponent(q));
+  const d=await r.json();
+  const list=d.results||[];
+  if(!list.length){resEl.innerHTML='<span style="color:var(--muted);font-size:12px">Sonuç bulunamadı.</span>';return;}
+  resEl.innerHTML=list.map(it=>`
+    <div class="page-item" style="margin:0" onclick="pickCity('${esc(it.name)}',${it.lat},${it.lon})">
+      <div><b>${esc(it.name)}</b><small>${esc([it.admin1,it.country].filter(Boolean).join(" · "))}</small></div>
+      <span class="btn sm primary">Seç</span>
+    </div>`).join("");
+}
+
+async function pickCity(name,lat,lon){
+  if(!cfg)return;
+  cfg.weather={city:name,lat:Number(lat),lon:Number(lon)};
+  await saveConfig(true);
+  document.getElementById("cityResults").innerHTML="";
   loadState();
 }
+
+async function installAgyHooks(){
+  const st=document.getElementById("agyHookStatus");
+  const r=await fetch("/api/setup/install-agy-hook",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  const d=await r.json();
+  if(d.ok){
+    st.textContent="Kuruldu: "+(d.path||"~/.gemini/config/hooks.json");
+    showToast("Antigravity hook kuruldu!");
+  }else{
+    st.textContent="Hata: "+(d.error||"bilinmiyor");
+  }
+}
+
+async function toggleAutostart(en){
+  const r=await fetch("/api/setup/autostart",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:!!en})});
+  const d=await r.json();
+  showToast(d.enabled?"Windows açılışına eklendi":"Windows açılışından kaldırıldı");
+}
+
+async function quitClawdPad(){
+  await fetch("/api/setup/quit",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  showToast("ClawdPad kapatılıyor...");
+}
+
+async function saveCalendarIcs(){
+  const txt=document.getElementById("icsUrlsInput").value||"";
+  const r=await fetch("/api/setup/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ics_text:txt})});
+  const d=await r.json();
+  document.getElementById("icsStatus").textContent=d.ok?`Kaydedildi (${(d.ics_urls||[]).length} takvim URL)`:"Hata: "+(d.error||"");
+  showToast(d.ok?"Google Takvim bağlandı!":"Takvim kaydedilemedi");
+}
+
+function renderMonitors(mons){
+  const sel=document.getElementById("capMonitorSel");
+  if(!sel||!cfg)return;
+  const cur=cfg.capture_monitor||"1";
+  const opts=(mons.length?mons:[{id:"1",label:"Ekran 1 - Ana"}]).map(m=>`<option value="${esc(m.id)}">${esc(m.label)}</option>`);
+  if(mons.length>1) opts.push(`<option value="all">Tüm Ekranlar (${mons.length} monitör birleşik)</option>`);
+  sel.innerHTML=opts.join("");
+  sel.value=cur;
+}
+
+loadState();
 
 async function syncCalendarNow(){
   await fetch("/api/agenda/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
@@ -441,14 +787,314 @@ function renderAll(){
   renderBtnEditor();
   renderAgy();
   renderSigns();
+  renderLedStudio();
+  renderScreens();
+  renderChecklist();
+  renderPinnedSnippets();
+  renderLangBtn();
+  renderExtras();
+}
+
+let _marketCatalog=null, _leaguesList=null, _teamsCache={};
+async function renderExtras(){
+  if(!cfg)return;
+  cfg.market=cfg.market||{main:"USD",left:"GRAM",right:["EUR","CEYREK","YARIM","CHF"],tf:"1d"};
+  cfg.sports=cfg.sports||{league:"tur.1",team_id:"1895",team_name:"Beşiktaş",demo_live:false};
+  if(!Array.isArray(cfg.wheel)) cfg.wheel=["Pizza","Burger","Tavuk","Makarna","Suşi","Ev Yemeği"];
+
+  if(!_marketCatalog){
+    try{
+      const r=await fetch("/api/market/assets");
+      const d=await r.json();
+      _marketCatalog=d.assets||[];
+    }catch(e){_marketCatalog=[{id:"USD",label:"Dolar (USD)"},{id:"GRAM",label:"Gram Altın"}];}
+  }
+  const optsHtml=_marketCatalog.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join("");
+  ["mkMain","mkLeft","mkR0","mkR1","mkR2","mkR3"].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.innerHTML=optsHtml;
+  });
+  document.getElementById("mkMain").value=cfg.market.main||"USD";
+  document.getElementById("mkTf").value=cfg.market.tf||"1d";
+  document.getElementById("mkLeft").value=cfg.market.left||"GRAM";
+  const rArr=cfg.market.right||["EUR","CEYREK","YARIM","CHF"];
+  for(let i=0;i<4;i++){
+    const el=document.getElementById("mkR"+i);
+    if(el) el.value=rArr[i]||"EUR";
+  }
+
+  document.getElementById("spDemoLive").checked=!!cfg.sports.demo_live;
+  document.getElementById("wheelOptsInput").value=(cfg.wheel||[]).join(", ");
+  await loadLeagueTeams(cfg.sports.league||"tur.1");
+}
+
+async function loadLeagueTeams(lg){
+  try{
+    let teams=_teamsCache[lg];
+    if(!teams || !_leaguesList){
+      const r=await fetch("/api/sports/teams?league="+encodeURIComponent(lg));
+      const d=await r.json();
+      _leaguesList=d.leagues||[{id:"tur.1",name:"Süper Lig"}];
+      teams=d.teams||[];
+      _teamsCache[lg]=teams;
+    }
+    const lgSel=document.getElementById("spLeague");
+    lgSel.innerHTML=(_leaguesList||[]).map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
+    lgSel.value=lg;
+    const tmSel=document.getElementById("spTeam");
+    tmSel.innerHTML=teams.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+    if(cfg?.sports?.team_id && teams.some(t=>t.id===cfg.sports.team_id)){
+      tmSel.value=cfg.sports.team_id;
+    }else if(teams.length){
+      tmSel.value=teams[0].id;
+      cfg.sports.team_id=teams[0].id;
+      cfg.sports.team_name=teams[0].name;
+    }
+  }catch(e){}
+}
+
+function updateMarketRight(i,val){
+  cfg.market=cfg.market||{main:"USD",left:"GRAM",right:["EUR","CEYREK","YARIM","CHF"],tf:"1d"};
+  if(!Array.isArray(cfg.market.right)) cfg.market.right=["EUR","CEYREK","YARIM","CHF"];
+  cfg.market.right[i]=val;
+}
+
+function onLeagueChange(lg){
+  cfg.sports=cfg.sports||{league:lg,team_id:"",team_name:"",demo_live:false};
+  cfg.sports.league=lg;
+  cfg.sports.team_id="";
+  loadLeagueTeams(lg).then(()=>saveConfig(true));
+}
+
+function onTeamChange(tid){
+  const list=_teamsCache[cfg?.sports?.league||"tur.1"]||[];
+  const found=list.find(t=>t.id===tid);
+  cfg.sports.team_id=tid;
+  if(found) cfg.sports.team_name=found.name;
+  saveConfig(true);
+}
+
+function updateWheelOpts(raw){
+  const arr=String(raw||"").split(",").map(s=>s.trim()).filter(Boolean).slice(0,8);
+  if(arr.length>=2) cfg.wheel=arr;
+}
+
+function renderLangBtn(){
+  const b=document.getElementById("langBtn");
+  if(!b||!cfg)return;
+  const isEn=(cfg.lang||"tr")==="en";
+  b.textContent=isEn?"CYD Dil: EN":"CYD Dil: TR";
+}
+
+function toggleLang(){
+  if(!cfg)return;
+  cfg.lang=(cfg.lang==="en")?"tr":"en";
+  renderLangBtn();
+  saveConfig(true);
+}
+
+function renderPinnedSnippets(){
+  const box=document.getElementById("pinnedSnippetsEdit");
+  if(!box||!cfg)return;
+  if(!Array.isArray(cfg.pinned_snippets)) cfg.pinned_snippets=[];
+  const arr=[cfg.pinned_snippets[0]||"",cfg.pinned_snippets[1]||"",cfg.pinned_snippets[2]||"",cfg.pinned_snippets[3]||""];
+  box.innerHTML=arr.map((txt,i)=>`
+    <input type="text" maxlength="160" value="${esc(txt)}" placeholder="Sabit Kalıp ${i+1}" oninput="updatePinned(${i},this.value)">`).join("");
+}
+
+function updatePinned(i,val){
+  if(!Array.isArray(cfg.pinned_snippets)) cfg.pinned_snippets=["","","",""];
+  while(cfg.pinned_snippets.length<4) cfg.pinned_snippets.push("");
+  cfg.pinned_snippets[i]=val;
+}
+
+async function runScene(id){
+  await fetch("/api/scene",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});
+  showToast("Sahne çalıştırılıyor: "+id);
+}
+
+const LED_MODES=[
+  {id:"auto",label:"Sistem (Otomatik)"},
+  {id:"solid",label:"Sabit Özel Renk"},
+  {id:"rainbow",label:"Gökkuşağı RGB"},
+  {id:"breath",label:"Nefes Alma"},
+  {id:"warm",label:"Sıcak Lamba (2700K)"},
+  {id:"d65",label:"Stüdyo D65 (6500K)"},
+  {id:"cyber",label:"Siber Nabız"},
+  {id:"off",label:"Kapalı"},
+];
+
+function renderLedStudio(){
+  const box=document.getElementById("ledModeBtns");
+  if(!box||!cfg)return;
+  if(!cfg.led) cfg.led={mode:"auto",color:"#D97757",brightness:80};
+  const l=cfg.led;
+  box.innerHTML=LED_MODES.map(m=>`
+    <button class="btn sm ${l.mode===m.id?"primary":""}" onclick="setLedMode('${m.id}')">${m.label}</button>`).join("");
+  document.getElementById("ledColorPicker").value=l.color||"#D97757";
+  document.getElementById("ledHexInput").value=l.color||"#D97757";
+  document.getElementById("ledBrightRange").value=l.brightness??80;
+  document.getElementById("ledBrightLbl").textContent="%"+(l.brightness??80);
+}
+
+function setLedMode(m){
+  if(!cfg.led) cfg.led={mode:"auto",color:"#D97757",brightness:80};
+  cfg.led.mode=m;
+  renderLedStudio();
+  saveConfig(true);
+}
+function setLedColor(hex){
+  if(!cfg.led) cfg.led={mode:"solid",color:"#D97757",brightness:80};
+  cfg.led.color=hex;
+  if(cfg.led.mode==="auto"||cfg.led.mode==="off") cfg.led.mode="solid";
+  renderLedStudio();
+  saveConfig(false);
+}
+function setLedBright(val){
+  if(!cfg.led) cfg.led={mode:"auto",color:"#D97757",brightness:80};
+  cfg.led.brightness=Number(val);
+  document.getElementById("ledBrightLbl").textContent="%"+val;
+  saveConfig(false);
+}
+
+const MACRO_PRESETS={
+  resolve:{name:"DaVinci Resolve",match_exe:"resolve.exe",cols:3,rows:2,buttons:[
+    {label:"Kaydet",color:"#D97757",type:"hotkey",value:"ctrl+s"},
+    {label:"Böl (Ctrl+B)",color:"#38BDF8",type:"hotkey",value:"ctrl+b"},
+    {label:"Marker (M)",color:"#F2C14E",type:"hotkey",value:"m"},
+    {label:"Oynat",color:"#8FC27A",type:"hotkey",value:"space"},
+    {label:"Color Sayfa",color:"#A78BFA",type:"hotkey",value:"shift+6"},
+    {label:"Geri Al",color:"#A8A49C",type:"hotkey",value:"ctrl+z"},
+  ]},
+  blender:{name:"Blender 3D",match_exe:"blender.exe",cols:3,rows:2,buttons:[
+    {label:"Kaydet",color:"#D97757",type:"hotkey",value:"ctrl+s"},
+    {label:"Render F12",color:"#E63946",type:"hotkey",value:"f12"},
+    {label:"Taşı (G)",color:"#38BDF8",type:"hotkey",value:"g"},
+    {label:"Döndür (R)",color:"#F2C14E",type:"hotkey",value:"r"},
+    {label:"Ölçek (S)",color:"#8FC27A",type:"hotkey",value:"s"},
+    {label:"Geri Al",color:"#A78BFA",type:"hotkey",value:"ctrl+z"},
+  ]},
+  figma:{name:"Figma",match_exe:"figma.exe",cols:3,rows:2,buttons:[
+    {label:"Frame (F)",color:"#38BDF8",type:"hotkey",value:"f"},
+    {label:"Auto Layout",color:"#A78BFA",type:"hotkey",value:"shift+a"},
+    {label:"Component",color:"#8FC27A",type:"hotkey",value:"ctrl+alt+k"},
+    {label:"Zoom Fit",color:"#F2C14E",type:"hotkey",value:"shift+1"},
+    {label:"Grup",color:"#D97757",type:"hotkey",value:"ctrl+g"},
+    {label:"Geri Al",color:"#A8A49C",type:"hotkey",value:"ctrl+z"},
+  ]},
+  obs:{name:"OBS Studio",match_exe:"obs64.exe",cols:3,rows:2,buttons:[
+    {label:"Kayıt Aç/Kapa",color:"#E63946",type:"hotkey",value:"ctrl+shift+f9"},
+    {label:"Yayın Aç/Kapa",color:"#A78BFA",type:"hotkey",value:"ctrl+shift+f10"},
+    {label:"Mik Sustur",color:"#F2C14E",type:"sys",value:"mic_mute"},
+    {label:"Replay Kaydet",color:"#8FC27A",type:"hotkey",value:"ctrl+shift+f11"},
+    {label:"Sahne 1",color:"#38BDF8",type:"hotkey",value:"ctrl+alt+1"},
+    {label:"Sahne 2",color:"#D97757",type:"hotkey",value:"ctrl+alt+2"},
+  ]},
+  vscode:{name:"VS Code",match_exe:"code.exe",cols:3,rows:2,buttons:[
+    {label:"Kaydet",color:"#D97757",type:"hotkey",value:"ctrl+s"},
+    {label:"Terminal",color:"#8FC27A",type:"hotkey",value:"ctrl+`"},
+    {label:"Komut Paleti",color:"#38BDF8",type:"hotkey",value:"ctrl+shift+p"},
+    {label:"Formatla",color:"#F2C14E",type:"hotkey",value:"shift+alt+f"},
+    {label:"Bul (Ctrl+F)",color:"#A78BFA",type:"hotkey",value:"ctrl+f"},
+    {label:"Geri Al",color:"#A8A49C",type:"hotkey",value:"ctrl+z"},
+  ]},
+};
+
+function addPresetMacro(key){
+  const tpl=MACRO_PRESETS[key];
+  if(!tpl)return;
+  if(cfg.macro_pages.length>=12){showToast("En fazla 12 makro sayfası eklenebilir");return;}
+  cfg.macro_pages.push(JSON.parse(JSON.stringify(tpl)));
+  selectPage(cfg.macro_pages.length-1);
+  showToast(tpl.name+" şablonu eklendi!");
+}
+
+async function testMascot(app){
+  await fetch("/api/mascot/test",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({app})});
+  showToast(app?`Maskot önizleme: ${app} (15s)`:"Canlı AI maskot moduna dönüldü");
+}
+
+async function checkVersion(){
+  try{
+    const r=await fetch("/api/version/check",{cache:"no-store"});
+    const d=await r.json();
+    const el=document.getElementById("verPill");
+    if(!el)return;
+    if(d.has_update){
+      el.textContent="Yeni Sürüm: "+d.latest+" ↗";
+      el.href=d.url||el.href;
+      el.style.borderColor="#8FC27A";
+      el.style.color="#8FC27A";
+    }else{
+      el.textContent=(d.current||"v1.5.0")+" · Güncel";
+    }
+  }catch{}
+}
+
+function renderScreens(){
+  const box=document.getElementById("screenOrderList");
+  if(!box||!cfg||!Array.isArray(cfg.screens))return;
+  box.innerHTML=cfg.screens.map((s,i)=>`
+    <div class="page-item" style="margin:0;cursor:default">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1">
+        <input type="checkbox" ${s.enabled?"checked":""} onchange="toggleScreen(${i},this.checked)">
+        <span><b>${esc(s.label)}</b><small>${esc(s.id)}</small></span>
+      </label>
+      <div style="display:flex;gap:4px">
+        <button class="btn sm" onclick="moveScreen(${i},-1)" ${i===0?"disabled":""}>▲</button>
+        <button class="btn sm" onclick="moveScreen(${i},1)" ${i===cfg.screens.length-1?"disabled":""}>▼</button>
+        <button class="btn sm green" onclick="sendCmd('${esc(s.id)}')">Aç</button>
+      </div>
+    </div>`).join("");
+}
+
+function toggleScreen(i,val){
+  cfg.screens[i].enabled=!!val;
+  if(!cfg.screens.some(s=>s.enabled)){cfg.screens[i].enabled=true;showToast("En az 1 ekran açık kalmalı");}
+  renderScreens();
+}
+
+function moveScreen(i,dir){
+  const j=i+dir;
+  if(j<0||j>=cfg.screens.length)return;
+  const tmp=cfg.screens[i]; cfg.screens[i]=cfg.screens[j]; cfg.screens[j]=tmp;
+  renderScreens();
+}
+
+function renderChecklist(){
+  const tEl=document.getElementById("chkTitle");
+  const listEl=document.getElementById("chkItemsEdit");
+  if(!tEl||!listEl||!cfg)return;
+  if(!cfg.checklist) cfg.checklist={title:"EXPORT KONTROL",items:[]};
+  while(cfg.checklist.items.length<6) cfg.checklist.items.push("");
+  tEl.value=cfg.checklist.title||"EXPORT KONTROL";
+  listEl.innerHTML=cfg.checklist.items.slice(0,6).map((txt,i)=>`
+    <input type="text" maxlength="48" value="${esc(txt)}" placeholder="Madde ${i+1}" oninput="cfg.checklist.items[${i}]=this.value">`).join("");
+}
+
+function resetChecklistDefaults(){
+  cfg.checklist={title:"EXPORT KONTROL",items:[
+    "Ses -14 LUFS kontrol edildi",
+    "4K / H.264 25+ Mbps render",
+    "Alt yazılar & güvenli alan",
+    "Renk ve luma (0-100 IRE)",
+    "İlk 3 sn kanca ve ritim",
+    "Dosya adı & sürüm kontrol"
+  ]};
+  renderChecklist();
+}
+
+function saveChecklistAndOpen(){
+  saveConfig(true).then(()=>sendCmd("checklist"));
 }
 
 function renderPages(){
   const list=document.getElementById("pageList");
+  const p2=cfg.active_macro_page_2??-1;
   list.innerHTML=cfg.macro_pages.map((p,i)=>`
     <div class="page-item ${i===selPage?"active":""}" onclick="selectPage(${i})">
       <div>
-        <b>${esc(p.name)}</b>
+        <b>${esc(p.name)} ${i===p2?'<span style="color:var(--accent);font-size:11px">[M2]</span>':""}</b>
         <small>${p.cols}×${p.rows} · ${p.match_exe?esc(p.match_exe):"Sabit"}</small>
       </div>
       <div style="display:flex;gap:4px">
@@ -513,9 +1159,15 @@ function cyclePreviewPage(){
   fetch("/api/macro/page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})});
 }
 
-function sendToScreen(){
-  cfg.active_macro_page=selPage;
-  saveConfig(true).then(()=>fetch("/api/macro/page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})}));
+function sendToScreen(target=1){
+  if(target===2){
+    cfg.active_macro_page_2=selPage;
+    saveConfig(true).then(()=>fetch("/api/macro/page2",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})}));
+    renderPages();
+  }else{
+    cfg.active_macro_page=selPage;
+    saveConfig(true).then(()=>fetch("/api/macro/page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})}));
+  }
 }
 
 function renderBtnEditor(){
@@ -525,6 +1177,7 @@ function renderBtnEditor(){
   document.getElementById("btnType").value=b.type||"hotkey";
   onTypeChange(b.type||"hotkey",true);
   document.getElementById("btnValHotkey").value=b.value||"";
+  document.getElementById("btnValSys").value=b.value||"audio_next";
   document.getElementById("btnValMedia").value=b.value||"play_pause";
   document.getElementById("btnValOpen").value=b.value||"";
   document.getElementById("btnValText").value=b.value||"";
@@ -534,9 +1187,10 @@ function renderBtnEditor(){
 
 function onTypeChange(t,keepVal){
   curBtn().type=t;
-  ["hotkey","media","open","text"].forEach(k=>document.getElementById(k+"Area").style.display=(k===t?"block":"none"));
+  ["hotkey","sys","media","open","text"].forEach(k=>document.getElementById(k+"Area").style.display=(k===t?"block":"none"));
   if(!keepVal){
     if(t==="media") curBtn().value=document.getElementById("btnValMedia").value;
+    else if(t==="sys") curBtn().value=document.getElementById("btnValSys").value;
     else if(t==="ss_tg") curBtn().value="ss_tg";
     else curBtn().value="";
     renderBtnEditor();
@@ -681,7 +1335,55 @@ function importJson(ev){
   rd.readAsText(f);
 }
 
+async function searchWeatherCity(){
+  const q=document.getElementById("citySearchInput").value.trim();
+  if(q.length<2){showToast("En az 2 harf yaz");return;}
+  const resEl=document.getElementById("cityResults");
+  resEl.innerHTML='<span style="color:var(--muted);font-size:12px">Aranıyor...</span>';
+  const r=await fetch("/api/weather/search?q="+encodeURIComponent(q));
+  const d=await r.json();
+  const list=d.results||[];
+  if(!list.length){resEl.innerHTML='<span style="color:var(--muted);font-size:12px">Sonuç bulunamadı.</span>';return;}
+  resEl.innerHTML=list.map(it=>`
+    <div class="page-item" style="margin:0" onclick="pickCity('${esc(it.name)}',${it.lat},${it.lon})">
+      <div><b>${esc(it.name)}</b><small>${esc([it.admin1,it.country].filter(Boolean).join(" · "))}</small></div>
+      <span class="btn sm primary">Seç</span>
+    </div>`).join("");
+}
+
+async function pickCity(name,lat,lon){
+  if(!cfg)return;
+  cfg.weather={city:name,lat:Number(lat),lon:Number(lon)};
+  await saveConfig(true);
+  document.getElementById("cityResults").innerHTML="";
+  loadState();
+}
+
+async function installAgyHooks(){
+  const st=document.getElementById("agyHookStatus");
+  const r=await fetch("/api/setup/install-agy-hook",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  const d=await r.json();
+  if(d.ok){
+    st.textContent="Kuruldu: "+(d.path||"~/.gemini/config/hooks.json");
+    showToast("Antigravity hook kuruldu!");
+  }else{
+    st.textContent="Hata: "+(d.error||"bilinmiyor");
+  }
+}
+
+async function toggleAutostart(en){
+  const r=await fetch("/api/setup/autostart",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:!!en})});
+  const d=await r.json();
+  showToast(d.enabled?"Windows açılışına eklendi":"Windows açılışından kaldırıldı");
+}
+
+async function quitClawdPad(){
+  await fetch("/api/setup/quit",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  showToast("ClawdPad kapatılıyor...");
+}
+
 loadState();
+checkVersion();
 setInterval(loadState,2000);
 </script>
 </body>

@@ -16,4 +16,10 @@ struct ClawdGear {
 void clawdDraw(int x, int y, int size, Mood mood, uint32_t frame,
                uint16_t body, uint16_t eye, const ClawdGear* gear = nullptr);
 
+// Draws app-specific mascot (antigravity, codex/chatgpt, cursor, gemini, or claude).
+void mascotDraw(int x, int y, int size, const char* app, Mood mood, uint32_t frame,
+                uint16_t eyeBg, const ClawdGear* gear = nullptr);
+
+uint16_t mascotAccent(const char* app);
+
 inline int clawdHeight(int size) { return size * 15 / 16; }

@@ -15,7 +15,7 @@ static const Lang EN = {
   "Normal mode", "Auto-rotate", "Face mode",
   "NOW PLAYING", "PLAYING", "PAUSED", "Nothing playing",
   "AGENDA", "No upcoming events",
-  "PC MONITOR", "MACROS", "PRE-FLIGHT", "RENDER GUARD", "DORM SIGN", "ANTIGRAVITY", "EXPORTS", "CLIPBOARD", "VOICE IDEAS", "FACE THEMES", "EDIT TIMER", "EDIT CALC",
+  "PC MONITOR", "MACROS 1", "MACROS 2", "POMODORO", "AUDIO MIXER", "SCENES", "DOWNLOADS", "TAMAGOTCHI", "MINI GAMES", "MARKETS", "MATCH SCORE", "PRE-FLIGHT", "RENDER GUARD", "DORM SIGN", "ANTIGRAVITY", "EXPORTS", "CLIPBOARD", "VOICE IDEAS", "FACE THEMES", "EDIT TIMER", "EDIT CALC", "DASHBOARD", "LIVE COLOR", "CAPTURE",
   false,
 };
 
@@ -29,16 +29,30 @@ static const Lang TR = {
   "Wi-Fi kurulumu", "Telefonundan \"%s\" ağına bağlan ve açılan sayfadan evdeki Wi-Fi'yi seç.",
   "Wi-Fi sıfırlanıyor", "Cihaz yeniden başlayıp kurulum ağını açacak.",
   "Normal mod", "Otomatik geçiş", "Yüz modu",
-  "ŞİMDİ ÇALIYOR", "ÇALIYOR", "DURAKLATILDI", "Şarkı çalmıyor",
+  "ŞİMDİ ÇALIYOR", "ÇALIYOR", "DURAKLATILDI", "Medya çalmıyor",
   "AJANDA", "Yaklaşan etkinlik yok",
-  "PC DURUMU", "MAKRO", "EXPORT KONTROL", "RENDER NÖBETÇİSİ", "ODA TABELASI", "ANTIGRAVITY KOTA", "TELEGRAM EXPORT", "CANLI PANO", "SESLİ FİKİRLER", "YÜZ TEMALARI", "KURGU SÜRESİ", "KURGU HESAP",
+  "PC DURUMU", "MAKRO 1", "MAKRO 2", "POMODORO", "SES MİKSERİ", "SAHNELER", "İNDİRİLENLER", "TAMAGOTCHİ", "MİNİ OYUNLAR", "CANLI PİYASA", "MAÇ SKORU", "EXPORT KONTROL", "RENDER NÖBETÇİSİ", "ODA TABELASI", "ANTIGRAVITY KOTA", "TELEGRAM EXPORT", "CANLI PANO", "SESLİ FİKİRLER", "YÜZ TEMALARI", "KURGU SÜRESİ", "KURGU HESAP", "ANA EKRAN 2", "CANLI RENK", "YAKALA & KAYIT",
   true,
 };
 
-const Lang& L() {
+static char s_langOverride[4] = "";
+
+void langSetOverride(const char* code) {
+  if (!code || !*code) {
+    s_langOverride[0] = '\0';
+    return;
+  }
+  strlcpy(s_langOverride, !strcmp(code, "en") ? "en" : "tr", sizeof(s_langOverride));
+}
+
+const char* langCode() {
+  if (s_langOverride[0]) return s_langOverride;
   const char* code = jstr(g_state["lang"], CLAWD_LANG);
-  if (!strcmp(code, "tr")) return TR;
-  return EN;
+  return (!strcmp(code, "tr")) ? "tr" : "en";
+}
+
+const Lang& L() {
+  return (!strcmp(langCode(), "tr")) ? TR : EN;
 }
 
 void fmtPct(char* out, int n, int value) {

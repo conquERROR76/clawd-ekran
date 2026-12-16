@@ -1,8 +1,8 @@
 """Portable GUI-less launcher for ClawdPad_Studio.exe.
 
 Starts the USB auto-bridge + ClawdPad Studio web server (http://127.0.0.1:8765)
-and opens it in the browser without popping up a terminal window or using .bat/.vbs.
-If Studio is already running, just brings up http://127.0.0.1:8765 cleanly.
+and System Tray icon without popping up a terminal window or using .bat/.vbs.
+Pass `--background` (used by Windows Startup) to skip opening the browser tab.
 """
 from __future__ import annotations
 
@@ -29,8 +29,10 @@ def _studio_already_running() -> bool:
 
 
 def main() -> int:
+    bg_mode = "--background" in sys.argv[1:]
     if _studio_already_running():
-        webbrowser.open(f"http://{STUDIO_HOST}:{STUDIO_PORT}")
+        if not bg_mode:
+            webbrowser.open(f"http://{STUDIO_HOST}:{STUDIO_PORT}")
         return 0
 
     log_dir = _HERE / "logs"
@@ -43,7 +45,10 @@ def main() -> int:
 
     # Keep user config & caches alongside the portable EXE folder
     os.chdir(str(_HERE))
-    sys.argv = [sys.argv[0], "--auto", "--open-studio"]
+    argv = [sys.argv[0], "--auto"]
+    if not bg_mode:
+        argv.append("--open-studio")
+    sys.argv = argv
     return kopru_main()
 
 

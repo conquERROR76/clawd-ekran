@@ -7,11 +7,13 @@ Bindings:
   Ctrl + Shift + Alt + Right -> "next"        (next screen)
   Ctrl + Shift + Alt + Left  -> "prev"        (previous screen)
   Ctrl + Shift + Alt + A     -> "agenda"      (Agenda screen)
-  Ctrl + Shift + Alt + B     -> "clipboard"   (Live Clipboard History screen)
+  Ctrl + Shift + Alt + B     -> "clipboard"   (Live Clipboard History + QR screen)
+  Ctrl + Shift + Alt + D     -> "dash"        (Home Page 2: Clock, Calendar, Weather & Quotas)
   Ctrl + Shift + Alt + E     -> "exports"     (Telegram Export Resend screen)
   Ctrl + Shift + Alt + G     -> "antigravity" (Antigravity 4-Quota screen)
   Ctrl + Shift + Alt + H     -> "calc"        (Edit Bitrate / Frame Calculator)
   Ctrl + Shift + Alt + P     -> "pc"          (PC Monitor screen)
+  Ctrl + Shift + Alt + R     -> "color"       (Live Screen Color Eyedropper)
   Ctrl + Shift + Alt + T     -> "timer"       (Auto Project Edit Timer screen)
   Ctrl + Shift + Alt + X     -> "ss_tg"       (Lossless Screenshot -> Telegram)
   Ctrl + Shift + Alt + M     -> "music"       (3D Vinyl Music Player)
@@ -22,6 +24,7 @@ Bindings:
   Ctrl + Shift + Alt + L     -> "led_mode"    (cycle back RGB LED mode)
   Ctrl + Shift + Alt + V     -> "voice"       (open Voice Ideas screen / toggle rec)
   Ctrl + Shift + Alt + W     -> "wifi_toggle" (toggle Safe USB <-> Wi-Fi mode)
+  Ctrl + Shift + Alt + Y     -> "capture"     (SS & Full-Screen Recording screen)
   Ctrl + Shift + Alt + Up    -> "sub_up"      (previous sub-page / scroll up)
   Ctrl + Shift + Alt + Down  -> "sub_down"    (next sub-page / scroll down)
 """
@@ -47,19 +50,31 @@ VK_DOWN = 0x28
 VK_A = 0x41
 VK_B = 0x42
 VK_C = 0x43
+VK_D = 0x44
 VK_E = 0x45
 VK_F = 0x46
 VK_G = 0x47
 VK_H = 0x48
+VK_I = 0x49
+VK_J = 0x4A
 VK_K = 0x4B
 VK_L = 0x4C
 VK_M = 0x4D
+VK_N = 0x4E
+VK_O = 0x4F
 VK_P = 0x50
+VK_Q = 0x51
+VK_R = 0x52
 VK_S = 0x53
 VK_T = 0x54
+VK_U = 0x55
 VK_V = 0x56
 VK_W = 0x57
 VK_X = 0x58
+VK_Y = 0x59
+VK_Z = 0x5A
+VK_1 = 0x31
+VK_2 = 0x32
 
 HOTKEY_MAP = {
     1: (COMBO, VK_RIGHT, "next", "Ctrl+Shift+Alt+Sağ"),
@@ -82,6 +97,18 @@ HOTKEY_MAP = {
     18: (COMBO, VK_T, "timer", "Ctrl+Shift+Alt+T"),
     19: (COMBO, VK_H, "calc", "Ctrl+Shift+Alt+H"),
     20: (COMBO, VK_X, "ss_tg", "Ctrl+Shift+Alt+X"),
+    21: (COMBO, VK_R, "color", "Ctrl+Shift+Alt+R"),
+    22: (COMBO, VK_D, "dash", "Ctrl+Shift+Alt+D"),
+    23: (COMBO, VK_Y, "capture", "Ctrl+Shift+Alt+Y"),
+    24: (COMBO, VK_J, "macros2", "Ctrl+Shift+Alt+J"),
+    25: (COMBO, VK_O, "pomodoro", "Ctrl+Shift+Alt+O"),
+    26: (COMBO, VK_U, "mixer", "Ctrl+Shift+Alt+U"),
+    27: (COMBO, VK_Z, "scenes", "Ctrl+Shift+Alt+Z"),
+    28: (COMBO, VK_N, "downloads", "Ctrl+Shift+Alt+N"),
+    29: (COMBO, VK_I, "pet", "Ctrl+Shift+Alt+I"),
+    30: (COMBO, VK_Q, "games", "Ctrl+Shift+Alt+Q"),
+    31: (COMBO, VK_1, "market", "Ctrl+Shift+Alt+1"),
+    32: (COMBO, VK_2, "sports", "Ctrl+Shift+Alt+2"),
 }
 
 

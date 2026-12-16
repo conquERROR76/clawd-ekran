@@ -15,4 +15,6 @@ bridge/agenda_cache.json
 bridge/calendar_config.json
 bridge/config_user.json
 bridge/__pycache__/
+*.pyc
 bridge/edit_timer.json
+bridge/limits_manual.json

@@ -1,4 +1,5 @@
-"""Clawd Ekran Studio — Pure stdlib local web app (http://127.0.0.1:8765).
+"""ClawdPad Studio — Pure stdlib local web app (http://127.0.0.1:8765).
+# Bu projeyi Kaan yaptı.
 
 Allows configuring multi-page variable-grid macros (2x2..4x3),
 Antigravity 4-quota gauges, 10 dorm sign modes, RGB LED and screen navigation
@@ -15,13 +16,63 @@ import sys
 import threading
 import time
 from typing import Any, Callable
+import urllib.parse
+import urllib.request
 import webbrowser
 
+from agy_hook import install_agy_hooks
+from autostart import is_autostart_enabled, set_autostart
 from macros import execute_button_spec
+from market_mgr import MARKET_CATALOG
+from monitors import list_monitors
+from sports_mgr import SPORTS_LEAGUES
 from user_config import UserConfig
+from weather import search_cities
 
 STUDIO_HOST = "127.0.0.1"
 STUDIO_PORT = 8765
+LOCAL_VERSION = "v1.0.0"
+_REL_URL = "https://github.com/conquERROR76/clawd-ekran/releases"
+_VER_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
+
+
+def _parse_ver_tuple(tag: str) -> tuple[int, ...]:
+    nums = []
+    for part in str(tag or "").lstrip("vV").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        if digits:
+            nums.append(int(digits))
+    return tuple(nums) or (0,)
+
+
+def check_latest_github_version() -> dict[str, Any]:
+    now = time.time()
+    if _VER_CACHE["data"] and (now - _VER_CACHE["ts"]) < 1800:
+        return dict(_VER_CACHE["data"])
+    out: dict[str, Any] = {
+        "ok": True,
+        "current": LOCAL_VERSION,
+        "latest": LOCAL_VERSION,
+        "has_update": False,
+        "url": _REL_URL,
+    }
+    try:
+        req = urllib.request.Request(
+            "https://api.github.com/repos/conquERROR76/clawd-ekran/releases/latest",
+            headers={"User-Agent": "ClawdPad-Studio"},
+        )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            rel = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            tag = str(rel.get("tag_name") or "").strip()
+            if tag:
+                out["latest"] = tag
+                out["url"] = str(rel.get("html_url") or _REL_URL)
+                out["has_update"] = _parse_ver_tuple(tag) > _parse_ver_tuple(LOCAL_VERSION)
+    except Exception:
+        pass
+    _VER_CACHE["ts"] = now
+    _VER_CACHE["data"] = dict(out)
+    return out
 
 
 class StudioState:
@@ -36,6 +87,10 @@ class StudioState:
         self.active_macro_page = 0
         self.voice: dict[str, Any] = {"state": "idle"}
         self.antigravity: dict[str, Any] = {}
+        self.weather: dict[str, Any] = {}
+        self.active_ai = "claude"
+        self.color: dict[str, Any] = {}
+        self.active_macro_page_2 = 0
 
     def update(
         self,
@@ -46,6 +101,10 @@ class StudioState:
         active_macro_page: int,
         voice: dict[str, Any] | None = None,
         antigravity: dict[str, Any] | None = None,
+        weather: dict[str, Any] | None = None,
+        active_ai: str | None = None,
+        color: dict[str, Any] | None = None,
+        active_macro_page_2: int | None = None,
     ) -> None:
         with self._lock:
             self.connected = connected
@@ -53,10 +112,18 @@ class StudioState:
             self.fg_app = fg_app
             self.pc = dict(pc)
             self.active_macro_page = active_macro_page
+            if active_macro_page_2 is not None:
+                self.active_macro_page_2 = active_macro_page_2
             if voice is not None:
                 self.voice = dict(voice)
             if antigravity is not None:
                 self.antigravity = dict(antigravity)
+            if weather is not None:
+                self.weather = dict(weather)
+            if active_ai is not None:
+                self.active_ai = active_ai
+            if color is not None:
+                self.color = dict(color)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -66,8 +133,12 @@ class StudioState:
                 "fg_app": self.fg_app,
                 "pc": dict(self.pc),
                 "active_macro_page": self.active_macro_page,
+                "active_macro_page_2": self.active_macro_page_2,
                 "voice": dict(self.voice),
                 "antigravity": dict(self.antigravity),
+                "weather": dict(self.weather),
+                "active_ai": self.active_ai,
+                "color": dict(self.color),
             }
 
 
@@ -80,9 +151,19 @@ class _StudioHandler(BaseHTTPRequestHandler):
         on_cmd: Callable[[str], None] | None,
         on_wake: Callable[[], None] | None,
         on_macro_page: Callable[[int], None] | None,
+        on_macro_page2: Callable[[int], None] | None,
         on_voice_toggle: Callable[[], str] | None,
         on_agenda_sync: Callable[[], None] | None,
         on_ss_tg: Callable[[], bool] | None,
+        on_weather_change: Callable[[str, float, float], None] | None,
+        on_capture: Callable[[str], str] | None,
+        on_sys_action: Callable[[str], str] | None,
+        on_mascot_preview: Callable[[str], str] | None,
+        on_scene: Callable[[str], str] | None,
+        agenda_loader: Any,
+        market_mgr: Any,
+        sports_mgr: Any,
+        on_quit: Callable[[], None] | None,
         ui_path: Path,
         **kwargs: Any,
     ):
@@ -91,18 +172,39 @@ class _StudioHandler(BaseHTTPRequestHandler):
         self.on_cmd = on_cmd
         self.on_wake = on_wake
         self.on_macro_page = on_macro_page
+        self.on_macro_page2 = on_macro_page2
         self.on_voice_toggle = on_voice_toggle
         self.on_agenda_sync = on_agenda_sync
         self.on_ss_tg = on_ss_tg
+        self.on_weather_change = on_weather_change
+        self.on_capture = on_capture
+        self.on_sys_action = on_sys_action
+        self.on_mascot_preview = on_mascot_preview
+        self.on_scene = on_scene
+        self.agenda_loader = agenda_loader
+        self.market_mgr = market_mgr
+        self.sports_mgr = sports_mgr
+        self.on_quit = on_quit
         self.ui_path = ui_path
         super().__init__(*args, **kwargs)
 
     def log_message(self, format: str, *args: Any) -> None:
         return
 
+    def _cors_headers(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self._cors_headers()
+        self.end_headers()
+
     def _send_json(self, code: int, obj: Any) -> None:
         raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
+        self._cors_headers()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
@@ -135,13 +237,41 @@ class _StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/state":
             snap = self.live_state.snapshot()
             ag_live = snap.get("antigravity") or self.user_cfg.get_antigravity_payload()
+            ics_urls = self.agenda_loader.get_ics_urls() if self.agenda_loader else []
             self._send_json(HTTPStatus.OK, {
                 "ok": True,
                 "config": self.user_cfg.get_copy(),
                 "antigravity_live": ag_live,
                 "live": snap,
+                "monitors": list_monitors(),
+                "calendar_ics_urls": ics_urls,
+                "autostart": is_autostart_enabled(),
                 "now": int(time.time()),
             })
+            return
+
+        if path == "/api/weather/search":
+            qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            q = (qs.get("q") or [""])[0]
+            self._send_json(HTTPStatus.OK, {"ok": True, "results": search_cities(q)})
+            return
+
+        if path == "/api/market/assets":
+            self._send_json(HTTPStatus.OK, {
+                "ok": True,
+                "assets": [{"id": a["id"], "label": a["label"], "short": a["short"], "unit": a["unit"]} for a in MARKET_CATALOG],
+            })
+            return
+
+        if path == "/api/sports/teams":
+            qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            lg = (qs.get("league") or ["tur.1"])[0]
+            teams = self.sports_mgr.list_teams(lg) if self.sports_mgr else []
+            self._send_json(HTTPStatus.OK, {"ok": True, "leagues": SPORTS_LEAGUES, "teams": teams})
+            return
+
+        if path == "/api/version/check":
+            self._send_json(HTTPStatus.OK, check_latest_github_version())
             return
 
         self.send_error(HTTPStatus.NOT_FOUND)
@@ -156,7 +286,19 @@ class _StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/config":
             new_cfg = body.get("config") if isinstance(body.get("config"), dict) else body
+            prev = self.user_cfg.get_copy()
+            if "weather" in new_cfg and len(new_cfg) == 1:
+                merged = dict(prev)
+                merged["weather"] = new_cfg["weather"]
+                new_cfg = merged
             saved = self.user_cfg.update(new_cfg)
+            if self.on_weather_change:
+                w = saved.get("weather") or {}
+                self.on_weather_change(str(w.get("city") or "Istanbul"), float(w.get("lat", 41.0082)), float(w.get("lon", 28.9784)))
+            if self.market_mgr and "market" in saved:
+                self.market_mgr.update_config(saved["market"])
+            if self.sports_mgr and "sports" in saved:
+                self.sports_mgr.update_config(saved["sports"])
             if self.on_wake:
                 self.on_wake()
             self._send_json(HTTPStatus.OK, {
@@ -164,6 +306,46 @@ class _StudioHandler(BaseHTTPRequestHandler):
                 "config": saved,
                 "antigravity_live": self.user_cfg.get_antigravity_payload(),
             })
+            return
+
+        if path == "/api/setup/calendar":
+            if not self.agenda_loader:
+                self._send_json(HTTPStatus.OK, {"ok": False, "error": "agenda_loader unavailable"})
+                return
+            urls = body.get("ics_urls")
+            if not isinstance(urls, list):
+                raw_txt = str(body.get("ics_text") or "")
+                urls = [ln.strip() for ln in raw_txt.replace(",", "\n").splitlines() if ln.strip()]
+            saved_urls = self.agenda_loader.set_ics_urls(urls)
+            if self.on_wake:
+                self.on_wake()
+            self._send_json(HTTPStatus.OK, {"ok": True, "ics_urls": saved_urls})
+            return
+
+        if path == "/api/setup/install-agy-hook":
+            try:
+                out_path = install_agy_hooks()
+                self._send_json(HTTPStatus.OK, {"ok": True, "path": str(out_path)})
+            except Exception as e:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(e)})
+            return
+
+        if path == "/api/setup/autostart":
+            en = bool(body.get("enabled"))
+            cur, detail = set_autostart(en)
+            self._send_json(HTTPStatus.OK, {"ok": True, "enabled": cur, "cmd": detail})
+            return
+
+        if path == "/api/setup/quit":
+            self._send_json(HTTPStatus.OK, {"ok": True})
+            if self.on_quit:
+                threading.Timer(0.15, self.on_quit).start()
+            return
+
+        if path == "/api/capture":
+            act = str(body.get("action") or "").strip()
+            res = self.on_capture(act) if self.on_capture else "unavailable"
+            self._send_json(HTTPStatus.OK, {"ok": res != "unavailable", "status": res})
             return
 
         if path == "/api/cmd":
@@ -189,9 +371,34 @@ class _StudioHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"ok": True, "page": idx})
             return
 
+        if path == "/api/macro/page2":
+            idx = int(body.get("page", 0))
+            if self.on_macro_page2:
+                self.on_macro_page2(idx)
+            else:
+                self.user_cfg.set_active_page_2(idx)
+            if self.on_cmd:
+                self.on_cmd("macros2")
+            if self.on_wake:
+                self.on_wake()
+            self._send_json(HTTPStatus.OK, {"ok": True, "page": idx})
+            return
+
         if path == "/api/macro/test":
-            lbl = execute_button_spec(body, on_ss_tg=self.on_ss_tg)
+            lbl = execute_button_spec(body, on_ss_tg=self.on_ss_tg, on_sys_action=self.on_sys_action)
             self._send_json(HTTPStatus.OK, {"ok": bool(lbl), "label": lbl})
+            return
+
+        if path == "/api/mascot/test":
+            app = str(body.get("app") or "").strip().lower()
+            res = self.on_mascot_preview(app) if self.on_mascot_preview else app
+            self._send_json(HTTPStatus.OK, {"ok": True, "app": res})
+            return
+
+        if path == "/api/scene":
+            sid = str(body.get("id") or "").strip().lower()
+            res = self.on_scene(sid) if self.on_scene else sid
+            self._send_json(HTTPStatus.OK, {"ok": bool(res), "scene": res})
             return
 
         if path == "/api/ss-tg":
@@ -228,9 +435,19 @@ def start_studio_server(
     on_cmd: Callable[[str], None] | None = None,
     on_wake: Callable[[], None] | None = None,
     on_macro_page: Callable[[int], None] | None = None,
+    on_macro_page2: Callable[[int], None] | None = None,
     on_voice_toggle: Callable[[], str] | None = None,
     on_agenda_sync: Callable[[], None] | None = None,
     on_ss_tg: Callable[[], bool] | None = None,
+    on_weather_change: Callable[[str, float, float], None] | None = None,
+    on_capture: Callable[[str], str] | None = None,
+    on_sys_action: Callable[[str], str] | None = None,
+    on_mascot_preview: Callable[[str], str] | None = None,
+    on_scene: Callable[[str], str] | None = None,
+    agenda_loader: Any = None,
+    market_mgr: Any = None,
+    sports_mgr: Any = None,
+    on_quit: Callable[[], None] | None = None,
     port: int = STUDIO_PORT,
 ) -> ThreadingHTTPServer | None:
     ui_path = _find_ui_html()
@@ -241,9 +458,19 @@ def start_studio_server(
         on_cmd=on_cmd,
         on_wake=on_wake,
         on_macro_page=on_macro_page,
+        on_macro_page2=on_macro_page2,
         on_voice_toggle=on_voice_toggle,
         on_agenda_sync=on_agenda_sync,
         on_ss_tg=on_ss_tg,
+        on_weather_change=on_weather_change,
+        on_capture=on_capture,
+        on_sys_action=on_sys_action,
+        on_mascot_preview=on_mascot_preview,
+        on_scene=on_scene,
+        agenda_loader=agenda_loader,
+        market_mgr=market_mgr,
+        sports_mgr=sports_mgr,
+        on_quit=on_quit,
         ui_path=ui_path,
     )
     try:

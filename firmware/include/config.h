@@ -1,6 +1,6 @@
 #pragma once
 // ---------------------------------------------------------------------------
-//  Clawd Desk — settings you are most likely to tweak live here.
+//  ClawdPad — settings you are most likely to tweak live here.
 // ---------------------------------------------------------------------------
 #include <Arduino.h>
 
@@ -8,8 +8,8 @@
 #define CLAWD_LANG       "tr"
 
 // Network
-#define CLAWD_HOSTNAME   "clawd-desk"          // -> http://clawd-desk.local
-#define CLAWD_AP_NAME    "ClawdDesk-Setup"     // Wi-Fi setup hotspot name
+#define CLAWD_HOSTNAME   "clawdpad"            // -> http://clawdpad.local
+#define CLAWD_AP_NAME    "ClawdPad-Setup"      // Wi-Fi setup hotspot name
 // Your time zone as a POSIX TZ string, used for the clock.
 // Examples: "<+03>-3" Türkiye, "CET-1CEST,M3.5.0,M10.5.0/3" Central Europe,
 // "GMT0BST,M3.5.0/1,M10.5.0" UK, "EST5EDT,M3.2.0,M11.1.0" US East,

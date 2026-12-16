@@ -20,8 +20,14 @@ import uuid
 
 from PIL import ImageGrab
 
-SECRET = Path(os.environ.get("USERPROFILE", "")) / ".claude" / "telegram" / "gizli.json"
-TG_LOG = Path(r"C:\Users\Kaan\Desktop\claudelocal\telegram_bildirim\gonderilenler.log")
+try:
+    from monitors import resolve_capture_rect
+except ImportError:
+    resolve_capture_rect = None  # type: ignore
+
+SECRET = Path.home() / ".claude" / "telegram" / "gizli.json"
+TG_LOG_ENV = os.environ.get("CLAWDPAD_TG_LOG", "").strip()
+TG_LOG = Path(TG_LOG_ENV) if TG_LOG_ENV else (Path.home() / ".clawdpad" / "telegram" / "gonderilenler.log")
 
 
 def _enable_dpi_aware() -> None:
@@ -49,11 +55,16 @@ def _active_window_title() -> str:
         return "Masaüstü"
 
 
-def capture_lossless_png(out_dir: Path) -> tuple[Path, int, int, str]:
+def capture_lossless_png(out_dir: Path, monitor_sel: str | int = "1") -> tuple[Path, int, int, str]:
     _enable_dpi_aware()
     out_dir.mkdir(parents=True, exist_ok=True)
     title = _active_window_title()
-    img = ImageGrab.grab(all_screens=False)
+    if resolve_capture_rect is not None:
+        rect = resolve_capture_rect(monitor_sel)
+        bbox = (rect["left"], rect["top"], rect["right"], rect["bottom"])
+        img = ImageGrab.grab(bbox=bbox, all_screens=True)
+    else:
+        img = ImageGrab.grab(all_screens=(str(monitor_sel).lower() == "all"))
     w, h = img.size
     out_path = out_dir / f"ClawdPad_SS_{datetime.now():%Y-%m-%d_%H-%M-%S}.png"
     img.save(out_path, format="PNG", compress_level=6)
@@ -84,8 +95,8 @@ def _send_telegram_document(token: str, chat_id: str, file_path: Path, caption_t
             raise RuntimeError(res.get("description") or "Telegram sendDocument failed")
 
 
-def capture_and_send(out_dir: Path, dry: bool = False) -> dict[str, Any]:
-    png_path, w, h, win_title = capture_lossless_png(out_dir)
+def capture_and_send(out_dir: Path, dry: bool = False, monitor_sel: str | int = "1") -> dict[str, Any]:
+    png_path, w, h, win_title = capture_lossless_png(out_dir, monitor_sel=monitor_sel)
     kb = max(1, png_path.stat().st_size // 1024)
     caption_txt = (
         f"📸 [ClawdPad] Ekran Görüntüsü (Orijinal Kalite · {w}x{h} · {kb} KB)\n"
@@ -105,8 +116,9 @@ def capture_and_send(out_dir: Path, dry: bool = False) -> dict[str, Any]:
 
     _send_telegram_document(token, str(chat_id), png_path, caption_txt)
     try:
-        with TG_LOG.open("a", encoding="utf-8") as fh:
-            fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}\tgönderildi\t{png_path}\n")
+        if TG_LOG.parent.exists():
+            with TG_LOG.open("a", encoding="utf-8") as fh:
+                fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}\tgönderildi\t{png_path}\n")
     except Exception:
         pass
     return {"ok": True, "path": str(png_path), "size": f"{w}x{h}", "kb": kb, "win": win_title}
@@ -120,7 +132,7 @@ class ScreenshotSender:
         self.busy = False
         self.last_msg = ""
 
-    def trigger(self) -> bool:
+    def trigger(self, monitor_sel: str | int = "1") -> bool:
         with self._lock:
             if self.busy:
                 return False
@@ -133,7 +145,7 @@ class ScreenshotSender:
 
         def _worker() -> None:
             try:
-                res = capture_and_send(self.out_dir, dry=False)
+                res = capture_and_send(self.out_dir, dry=False, monitor_sel=monitor_sel)
                 self.last_msg = f"SS atıldı ({res['size']})"
                 print(f"[ss] Orijinal kalite Telegram'a gonderildi -> {Path(res['path']).name} ({res['size']}, {res['kb']} KB)")
             except Exception as e:
@@ -155,9 +167,10 @@ class ScreenshotSender:
 def main() -> int:
     ap = argparse.ArgumentParser(description="ClawdPad Lossless Screenshot -> Telegram")
     ap.add_argument("--dry", action="store_true", help="Only capture PNG, do not upload")
-    ap.add_argument("--out-dir", default=r"c:\isler\clawd\clawd_ekran\screenshots")
+    ap.add_argument("--monitor", default="1", help="Monitor selection (1, 2, all)")
+    ap.add_argument("--out-dir", default=str(Path(__file__).resolve().parent.parent / "screenshots"))
     args = ap.parse_args()
-    res = capture_and_send(Path(args.out_dir), dry=args.dry)
+    res = capture_and_send(Path(args.out_dir), dry=args.dry, monitor_sel=args.monitor)
     print(json.dumps(res, ensure_ascii=False))
     return 0
 

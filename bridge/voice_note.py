@@ -17,12 +17,8 @@ import time
 from typing import Any
 import wave
 
-DEFAULT_VOICE_DIR = Path(r"C:\ikincibeyin\📥 000-Inbox\Sesli-Notlar")
-MODEL_CANDIDATES = [
-    Path(r"C:\AI_Modelleri\whisper_claudelocal\tr-turbo-rsgoksel"),
-    Path(r"C:\AI_Modelleri\whisper_claudelocal\large-v3-turbo"),
-    Path(r"C:\AI_Modelleri\whisper_claudelocal\large-v3"),
-]
+DEFAULT_VOICE_DIR = Path.home() / "Documents" / "ClawdPad_Sesli_Notlar"
+_WHISPER_ENV = os.environ.get("CLAWDPAD_WHISPER_DIR", "").strip()
 
 _winmm = ctypes.windll.winmm
 _mci_lock = threading.Lock()
@@ -48,9 +44,22 @@ def _add_cuda_dlls() -> None:
 
 
 def find_local_whisper_model() -> Path | None:
-    for p in MODEL_CANDIDATES:
-        if (p / "model.bin").exists():
-            return p
+    if _WHISPER_ENV:
+        ep = Path(_WHISPER_ENV)
+        if (ep / "model.bin").exists():
+            return ep
+    ai_root = Path(r"C:\AI_Modelleri")
+    if ai_root.is_dir():
+        for wdir in sorted(ai_root.glob("whisper*")):
+            for sub in ("tr-turbo-rsgoksel", "large-v3-turbo", "large-v3", "medium", "small"):
+                cand = wdir / sub
+                if (cand / "model.bin").exists():
+                    return cand
+    cache_w = Path.home() / ".cache" / "clawdpad" / "whisper"
+    if cache_w.is_dir():
+        for child in cache_w.iterdir():
+            if (child / "model.bin").exists():
+                return child
     hub = Path(r"C:\AI_Modelleri\huggingface\hub")
     if hub.is_dir():
         for pat in ("models--Systran--faster-whisper-small", "models--mobiuslabsgmbh--faster-whisper-large-v3-turbo"):

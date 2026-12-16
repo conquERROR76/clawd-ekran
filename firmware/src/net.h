@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 // Wi-Fi (via WiFiManager captive portal), HTTP endpoint POST /state,
-// mDNS name clawd-desk.local, NTP clock, and the same JSON over USB serial.
+// mDNS name clawdpad.local, NTP clock, and the same JSON over USB serial.
 void netBegin(bool enableWifi);
 void netSetWifiEnabled(bool enable);
 bool netWifiEnabled();
