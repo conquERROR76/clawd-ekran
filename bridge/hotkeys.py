@@ -5,6 +5,7 @@ Default bindings:
   Ctrl + Alt + Left Arrow  -> "prev"   (previous screen)
   Ctrl + Alt + M           -> "music"  (toggle 3D Vinyl Music Player)
   Ctrl + Alt + F           -> "face"   (Clawd Face Mode)
+  Ctrl + Alt + W           -> "wifi_toggle" (toggle Safe USB <-> Wi-Fi mode)
 """
 from __future__ import annotations
 
@@ -22,12 +23,14 @@ VK_LEFT = 0x25
 VK_RIGHT = 0x27
 VK_M = 0x4D
 VK_F = 0x46
+VK_W = 0x57
 
 HOTKEY_MAP = {
     1: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_RIGHT, "next"),
     2: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_LEFT, "prev"),
     3: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_M, "music"),
     4: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F, "face"),
+    5: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_W, "wifi_toggle"),
 }
 
 

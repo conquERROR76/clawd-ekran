@@ -3,7 +3,9 @@
 
 // Wi-Fi (via WiFiManager captive portal), HTTP endpoint POST /state,
 // mDNS name clawd-desk.local, NTP clock, and the same JSON over USB serial.
-void netBegin();
+void netBegin(bool enableWifi);
+void netSetWifiEnabled(bool enable);
+bool netWifiEnabled();
 void netLoop();
 bool netConnected();
 bool netSetupOpen();                  // setup hotspot is waiting for Wi-Fi details
