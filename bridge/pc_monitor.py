@@ -47,6 +47,173 @@ _prev_cpu: tuple[int, int, int] | None = None
 _last_cpu_pct: int = 0
 
 
+class _PDH_FMT_COUNTERVALUE(ctypes.Structure):
+    _fields_ = [
+        ("CStatus", wintypes.DWORD),
+        ("pad", wintypes.DWORD),
+        ("doubleValue", ctypes.c_double),
+    ]
+
+
+class _PDH_FMT_COUNTERVALUE_ITEM_W(ctypes.Structure):
+    _fields_ = [
+        ("szName", wintypes.LPWSTR),
+        ("FmtValue", _PDH_FMT_COUNTERVALUE),
+    ]
+
+
+class CpuTempReader:
+    """Reads highest valid ACPI/Thermal Zone temperature in Celsius via persistent PDH handle."""
+
+    def __init__(self):
+        self._pdh = None
+        self._query = wintypes.HANDLE()
+        self._counter = wintypes.HANDLE()
+        self._ok = False
+        self._last_temp = -1
+        self._last_poll = 0.0
+        try:
+            pdh = ctypes.windll.pdh
+            if pdh.PdhOpenQueryW(None, 0, ctypes.byref(self._query)) == 0:
+                if pdh.PdhAddEnglishCounterW(
+                    self._query,
+                    r"\Thermal Zone Information(*)\Temperature",
+                    0,
+                    ctypes.byref(self._counter),
+                ) == 0:
+                    self._pdh = pdh
+                    self._ok = True
+        except Exception:
+            self._ok = False
+
+    def read_celsius(self) -> int:
+        if not self._ok or not self._pdh:
+            return -1
+        now = time.time()
+        if self._last_poll > 0 and (now - self._last_poll) < 1.5:
+            return self._last_temp
+        self._last_poll = now
+        try:
+            if self._pdh.PdhCollectQueryData(self._query) != 0:
+                return self._last_temp
+            buf_sz = wintypes.DWORD(0)
+            cnt = wintypes.DWORD(0)
+            self._pdh.PdhGetFormattedCounterArrayW(
+                self._counter, 0x00000200, ctypes.byref(buf_sz), ctypes.byref(cnt), None
+            )
+            if buf_sz.value == 0 or cnt.value == 0:
+                return self._last_temp
+            raw = (ctypes.c_byte * buf_sz.value)()
+            if (
+                self._pdh.PdhGetFormattedCounterArrayW(
+                    self._counter, 0x00000200, ctypes.byref(buf_sz), ctypes.byref(cnt), raw
+                )
+                != 0
+            ):
+                return self._last_temp
+            items = ctypes.cast(raw, ctypes.POINTER(_PDH_FMT_COUNTERVALUE_ITEM_W))
+            best_c = -1
+            for i in range(cnt.value):
+                item = items[i]
+                if item.FmtValue.CStatus != 0:
+                    continue
+                k = item.FmtValue.doubleValue
+                if 274.0 <= k <= 395.0:
+                    c = int(round(k - 273.15))
+                    if c > best_c:
+                        best_c = c
+            if best_c > 0:
+                self._last_temp = best_c
+        except Exception:
+            pass
+        return self._last_temp
+
+
+class _MIB_IFROW(ctypes.Structure):
+    _fields_ = [
+        ("wszName", ctypes.c_wchar * 256),
+        ("dwIndex", wintypes.DWORD),
+        ("dwType", wintypes.DWORD),
+        ("dwMtu", wintypes.DWORD),
+        ("dwSpeed", wintypes.DWORD),
+        ("dwPhysAddrLen", wintypes.DWORD),
+        ("bPhysAddr", ctypes.c_ubyte * 8),
+        ("dwAdminStatus", wintypes.DWORD),
+        ("dwOperStatus", wintypes.DWORD),
+        ("dwLastChange", wintypes.DWORD),
+        ("dwInOctets", wintypes.DWORD),
+        ("dwInUcastPkts", wintypes.DWORD),
+        ("dwInNUcastPkts", wintypes.DWORD),
+        ("dwInDiscards", wintypes.DWORD),
+        ("dwInErrors", wintypes.DWORD),
+        ("dwInUnknownProtos", wintypes.DWORD),
+        ("dwOutOctets", wintypes.DWORD),
+        ("dwOutUcastPkts", wintypes.DWORD),
+        ("dwOutNUcastPkts", wintypes.DWORD),
+        ("dwOutDiscards", wintypes.DWORD),
+        ("dwOutErrors", wintypes.DWORD),
+        ("dwOutQLen", wintypes.DWORD),
+        ("dwDescrLen", wintypes.DWORD),
+        ("bDescr", ctypes.c_char * 256),
+    ]
+
+
+def _fmt_net(kbps: float) -> str:
+    if kbps >= 1024.0:
+        return f"{kbps / 1024.0:.1f} MB/s"
+    if kbps >= 1.0:
+        return f"{int(round(kbps))} KB/s"
+    return "0 KB/s"
+
+
+class NetSpeedMonitor:
+    """Measures live Ethernet + Wi-Fi download/upload rates via iphlpapi GetIfTable."""
+
+    def __init__(self):
+        self._iphlp = ctypes.windll.iphlpapi
+        self._prev: tuple[float, int, int] | None = None
+        self.poll()
+
+    def _read_totals(self) -> tuple[int, int]:
+        sz = wintypes.DWORD(0)
+        self._iphlp.GetIfTable(None, ctypes.byref(sz), False)
+        if sz.value == 0:
+            return 0, 0
+        buf = (ctypes.c_ubyte * sz.value)()
+        if self._iphlp.GetIfTable(buf, ctypes.byref(sz), False) != 0:
+            return 0, 0
+        num = ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0]
+        rows = ctypes.cast(ctypes.byref(buf, 4), ctypes.POINTER(_MIB_IFROW))
+        rx, tx = 0, 0
+        for i in range(num):
+            r = rows[i]
+            if r.dwType not in (6, 71):  # Ethernet (6) or Wi-Fi (71)
+                continue
+            desc = bytes(r.bDescr[: r.dwDescrLen]).decode("ascii", errors="ignore")
+            if any(tag in desc for tag in ("Filter", "QoS", "WFP", "Miniport")):
+                continue
+            rx += int(r.dwInOctets)
+            tx += int(r.dwOutOctets)
+        return rx, tx
+
+    def poll(self) -> tuple[float, float]:
+        now = time.time()
+        rx, tx = self._read_totals()
+        dl_kbps, ul_kbps = 0.0, 0.0
+        if self._prev is not None:
+            p_ts, p_rx, p_tx = self._prev
+            dt = max(0.05, now - p_ts)
+            d_rx = (rx - p_rx) & 0xFFFFFFFF
+            d_tx = (tx - p_tx) & 0xFFFFFFFF
+            # Guard against multi-interface reset noise
+            if d_rx < 2_000_000_000:
+                dl_kbps = (d_rx / 1024.0) / dt
+            if d_tx < 2_000_000_000:
+                ul_kbps = (d_tx / 1024.0) / dt
+        self._prev = (now, rx, tx)
+        return dl_kbps, ul_kbps
+
+
 def get_cpu_percent() -> int:
     global _prev_cpu, _last_cpu_pct
     idle, kernel, user = _FILETIME(), _FILETIME(), _FILETIME()
@@ -310,13 +477,18 @@ class RenderGuard:
 class PCMonitor:
     def __init__(self):
         self.render_guard = RenderGuard()
+        self.cpu_temp = CpuTempReader()
+        self.net_mon = NetSpeedMonitor()
         get_cpu_percent()  # prime CPU delta
+        self.cpu_temp.read_celsius()
 
     def snapshot(self) -> dict[str, Any]:
         cpu_pct = get_cpu_percent()
+        cpu_temp = self.cpu_temp.read_celsius()
         ram_used, ram_tot, ram_pct = get_ram_info()
         disk_free, disk_tot, disk_pct = get_disk_info("C:\\")
         gpu = get_gpu_info()
+        dl_kbps, ul_kbps = self.net_mon.poll()
         fg_app = get_foreground_app()
         mic = is_mic_active()
         render_obj, render_done, _has_ed = self.render_guard.poll(cpu_pct, gpu)
@@ -327,6 +499,7 @@ class PCMonitor:
         return {
             "pc": {
                 "cpu_pct": cpu_pct,
+                "cpu_temp": cpu_temp,
                 "ram_used": ram_used,
                 "ram_total": ram_tot,
                 "ram_pct": ram_pct,
@@ -339,6 +512,10 @@ class PCMonitor:
                 "vram_used": gpu["vram_used_gb"],
                 "vram_total": gpu["vram_total_gb"],
                 "vram_pct": gpu["vram_pct"],
+                "net_dl": _fmt_net(dl_kbps),
+                "net_ul": _fmt_net(ul_kbps),
+                "net_dl_kbps": round(dl_kbps, 1),
+                "net_ul_kbps": round(ul_kbps, 1),
                 "fg": fg_clean,
             },
             "render": render_obj,

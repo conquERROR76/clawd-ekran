@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clawd Ekran Studio</title>
+<style>
+  :root{
+    --bg:#141413;--panel:#1F1E1C;--card:#272522;--track:#34322E;
+    --text:#FAF9F5;--soft:#CFCBC2;--muted:#A8A49C;--accent:#D97757;
+    --green:#8FC27A;--amber:#F2C14E;--red:#E63946;--cyan:#38BDF8;--purple:#A78BFA;
+    --sans:"Segoe UI","Inter",system-ui,-apple-system,sans-serif;
+    --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--track);background:#181715;position:sticky;top:0;z-index:20}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:34px;height:34px;border-radius:10px;background:var(--accent);display:grid;place-items:center;font-weight:800;color:#141413;font-size:16px}
+  .brand h1{font-size:17px;font-weight:700;letter-spacing:.2px}
+  .brand small{color:var(--muted);font-size:12px;display:block}
+  .status-pill{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--track);font-size:12px;color:var(--soft)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red)}
+  .dot.on{background:var(--green);box-shadow:0 0 8px rgba(143,194,122,.5)}
+  nav.tabs{display:flex;gap:8px;padding:12px 24px;border-bottom:1px solid var(--track);background:var(--bg);flex-wrap:wrap}
+  .tab{padding:8px 16px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;font-weight:600;font-size:13px;transition:.15s}
+  .tab:hover{color:var(--text);background:var(--panel)}
+  .tab.active{background:var(--panel);color:var(--text);border-color:var(--accent)}
+  main{max-width:1360px;margin:0 auto;padding:20px 24px}
+  .pane{display:none}.pane.active{display:block}
+  .studio-grid{display:grid;grid-template-columns:270px 360px 1fr;gap:18px;align-items:start}
+  @media(max-width:1100px){.studio-grid{grid-template-columns:1fr}}
+  .box{background:var(--panel);border:1px solid var(--track);border-radius:14px;padding:16px}
+  .box h2{font-size:14px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+  .btn{border:none;border-radius:8px;padding:8px 13px;font-weight:600;cursor:pointer;font-size:13px;background:var(--card);color:var(--text);border:1px solid var(--track);transition:.15s;display:inline-flex;align-items:center;gap:6px}
+  .btn:hover{border-color:var(--soft)}
+  .btn.primary{background:var(--accent);color:#141413;border-color:var(--accent)}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .btn.green{background:#1D3824;color:var(--green);border-color:#2D5938}
+  .btn.danger{background:#3A161B;color:var(--red);border-color:#5A232B}
+  .btn.sm{padding:5px 9px;font-size:12px}
+  .page-item{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--track);margin-bottom:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .page-item.active{border-color:var(--accent);background:#2C2623}
+  .page-item small{color:var(--muted);font-size:11px;display:block}
+  label.fld{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:600}
+  input[type=text],input[type=number],select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--track);background:#161513;color:var(--text);font-size:13px;font-family:inherit}
+  input:focus,select:focus{outline:none;border-color:var(--accent)}
+  .cyd-shell{background:#0B0B0A;border:2px solid #3C3934;border-radius:16px;padding:12px;box-shadow:0 16px 40px rgba(0,0,0,.45)}
+  .cyd-screen{width:320px;height:240px;margin:0 auto;background:#141413;border-radius:8px;border:1px solid #2A2825;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;user-select:none}
+  .cyd-top{display:flex;justify-content:space-between;font-size:10px;font-weight:700;color:var(--muted)}
+  .cyd-keys{display:grid;gap:6px;flex:1;margin:8px 0}
+  .cyd-key{background:#1F1E1C;border:1px solid #34322E;border-radius:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;position:relative;overflow:hidden;cursor:pointer;padding:4px;transition:.12s}
+  .cyd-key:hover{border-color:var(--soft)}
+  .cyd-key.selected{border-color:var(--text);box-shadow:0 0 0 2px var(--accent)}
+  .cyd-key .stripe{position:absolute;top:0;left:0;right:0;height:4px}
+  .cyd-key span{font-size:11px;font-weight:700;text-align:center;line-height:1.15;word-break:break-word}
+  .cyd-foot{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;height:28px}
+  .cyd-foot div{background:#1A1917;border-radius:6px;display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--soft)}
+  .swatches{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+  .swatch{width:26px;height:26px;border-radius:7px;cursor:pointer;border:2px solid transparent}
+  .swatch.active{border-color:#fff;transform:scale(1.08)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{padding:4px 9px;border-radius:6px;background:var(--card);border:1px solid var(--track);font-size:11px;color:var(--soft);cursor:pointer}
+  .chip:hover{border-color:var(--accent);color:var(--text)}
+  .agy-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:800px){.agy-grid{grid-template-columns:1fr}}
+  .agy-card{background:var(--panel);border:1px solid var(--track);border-radius:14px;padding:18px}
+  .agy-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+  .gauge{background:var(--card);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+  .ring-wrap{display:flex;align-items:center;gap:12px}
+  .sign-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:12px}
+  .sign-card{border-radius:12px;padding:14px;border:2px solid var(--track);cursor:pointer;transition:.15s}
+  .sign-card:hover{transform:translateY(-2px);border-color:var(--soft)}
+  .led-row,.cmd-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .toast{position:fixed;bottom:20px;right:20px;background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:50}
+  .toast.show{opacity:1}
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+  .stat{background:var(--panel);border:1px solid var(--track);border-radius:12px;padding:14px}
+  .stat small{color:var(--muted);font-size:11px;text-transform:uppercase}
+  .stat b{display:block;font-size:22px;margin-top:4px;font-family:var(--mono)}
+  table.hk{width:100%;border-collapse:collapse;margin-top:10px}
+  table.hk td,table.hk th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--track);font-size:13px}
+  table.hk code{background:var(--card);padding:2px 6px;border-radius:5px;font-family:var(--mono);color:var(--cyan)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">C</div>
+    <div>
+      <h1>Clawd Ekran Studio</h1>
+      <small>CYD 320×240 Makro, Antigravity Kota &amp; Masaüstü Kontrol Merkezi</small>
+    </div>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <div class="status-pill"><span class="dot" id="connDot"></span><span id="connText">Köprü aranıyor...</span></div>
+    <button class="btn primary" onclick="saveConfig(true)">Kaydet &amp; Ekrana Gönder</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" onclick="openTab('macros',this)">Makro Stüdyosu</button>
+  <button class="tab" onclick="openTab('agy',this)">Antigravity Kota (4 Halka)</button>
+  <button class="tab" onclick="openTab('signs',this)">Oda Tabelaları (10) &amp; LED</button>
+  <button class="tab" onclick="openTab('sys',this)">Canlı PC &amp; Kısayollar</button>
+</nav>
+
+<main>
+  <!-- MAKRO STUDIO -->
+  <section id="pane-macros" class="pane active">
+    <div class="studio-grid">
+      <div class="box">
+        <h2>Makro Sayfaları <button class="btn sm primary" onclick="addMacroPage()">+ Yeni Sayfa</button></h2>
+        <div id="pageList"></div>
+        <label class="fld"><input type="checkbox" id="autoSwitch" onchange="cfg.auto_switch_macros=this.checked;saveConfig(false)"> Aktif uygulamaya göre sayfayı otomatik değiştir</label>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn sm" onclick="exportJson()">JSON İndir</button>
+          <button class="btn sm" onclick="document.getElementById('importFile').click()">JSON Yükle</button>
+          <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJson(event)">
+        </div>
+      </div>
+
+      <div class="box">
+        <h2>320×240 Canlı Önizleme <button class="btn sm green" onclick="sendToScreen()">Ekranda Aç</button></h2>
+        <div class="cyd-shell">
+          <div class="cyd-screen">
+            <div class="cyd-top">
+              <span id="prevTitle">MAKRO 1/3 · Premiere Pro</span>
+              <span id="prevClock">19:10</span>
+            </div>
+            <div class="cyd-keys" id="prevKeys"></div>
+            <div class="cyd-foot">
+              <div>&lt; Önceki</div>
+              <div onclick="cyclePreviewPage()" style="cursor:pointer;color:var(--accent)" id="prevSetBtn">Set 1/3 ↻</div>
+              <div>Sonraki &gt;</div>
+            </div>
+          </div>
+        </div>
+        <div class="row2" style="margin-top:12px">
+          <div>
+            <label class="fld">Sayfa Adı</label>
+            <input type="text" id="pgName" maxlength="18" oninput="curPage().name=this.value;renderPages();renderPreview()">
+          </div>
+          <div>
+            <label class="fld">Izgara (Sütun × Satır)</label>
+            <select id="pgGrid" onchange="changeGrid(this.value)">
+              <option value="2x2">2 × 2 (4 dev tuş)</option>
+              <option value="3x2">3 × 2 (6 tuş)</option>
+              <option value="3x3">3 × 3 (9 tuş)</option>
+              <option value="4x2">4 × 2 (8 tuş)</option>
+              <option value="4x3">4 × 3 (12 tuş)</option>
+            </select>
+          </div>
+        </div>
+        <label class="fld">Otomatik Uygulama (.exe, boş = sadece manuel)</label>
+        <input type="text" id="pgExe" placeholder="ör. adobe premiere pro.exe" oninput="curPage().match_exe=this.value.toLowerCase();renderPages()">
+        <div class="chips">
+          <span class="chip" onclick="setExe('adobe premiere pro.exe')">Premiere Pro</span>
+          <span class="chip" onclick="setExe('afterfx.exe')">After Effects</span>
+          <span class="chip" onclick="setExe('resolve.exe')">DaVinci Resolve</span>
+          <span class="chip" onclick="setExe('code.exe')">VS Code</span>
+          <span class="chip" onclick="setExe('chrome.exe')">Chrome</span>
+          <span class="chip" onclick="setExe('')">Sabit / Genel</span>
+        </div>
+      </div>
+
+      <div class="box">
+        <h2>Tuş Düzenleyici <span id="btnIdxTag" style="color:var(--accent)">#1</span></h2>
+        <label class="fld">Tuş Etiketi (ekranda görünen yazı)</label>
+        <input type="text" id="btnLabel" maxlength="14" oninput="curBtn().label=this.value;renderPreview()">
+
+        <label class="fld">Tuş Rengi</label>
+        <div class="swatches" id="swatchRow"></div>
+
+        <label class="fld">Aksiyon Türü</label>
+        <select id="btnType" onchange="onTypeChange(this.value)">
+          <option value="hotkey">Klavye Kısayolu (Hotkey)</option>
+          <option value="media">Medya Kontrolü</option>
+          <option value="open">Uygulama / Klasör / Web Linki Aç</option>
+          <option value="text">Kısa Metin Yazdır</option>
+        </select>
+
+        <div id="hotkeyArea">
+          <label class="fld">Kısayol Komutu (ör. ctrl+shift+c, space, tilde, f5)</label>
+          <div style="display:flex;gap:8px">
+            <input type="text" id="btnValHotkey" oninput="curBtn().value=this.value">
+            <button class="btn sm primary" id="recBtn" onclick="toggleRecord()">Tuşlara Bas...</button>
+          </div>
+          <div class="chips">
+            <span class="chip" onclick="setVal('ctrl+s')">Kaydet (Ctrl+S)</span>
+            <span class="chip" onclick="setVal('ctrl+z')">Geri Al</span>
+            <span class="chip" onclick="setVal('space')">Oynat (Space)</span>
+            <span class="chip" onclick="setVal('ctrl+shift+c')">Pre-Comp</span>
+            <span class="chip" onclick="setVal('ctrl+alt+home')">Center Anchor</span>
+            <span class="chip" onclick="setVal('ctrl+shift+d')">Katman Böl</span>
+            <span class="chip" onclick="setVal('ctrl+m')">Render Queue</span>
+            <span class="chip" onclick="setVal('win+shift+s')">Ekran Alıntısı</span>
+          </div>
+        </div>
+
+        <div id="mediaArea" style="display:none">
+          <label class="fld">Medya Komutu</label>
+          <select id="btnValMedia" onchange="curBtn().value=this.value">
+            <option value="play_pause">Oynat / Duraklat</option>
+            <option value="next">Sonraki Şarkı</option>
+            <option value="prev">Önceki Şarkı</option>
+            <option value="mute">Sesi Kapat / Aç (Mute)</option>
+            <option value="vol_up">Sesi Artır</option>
+            <option value="vol_down">Sesi Azalt</option>
+          </select>
+        </div>
+
+        <div id="openArea" style="display:none">
+          <label class="fld">URL, Klasör veya .exe Yolu</label>
+          <input type="text" id="btnValOpen" placeholder="https://... veya C:\isler\clawd" oninput="curBtn().value=this.value">
+          <div class="chips">
+            <span class="chip" onclick="setVal('https://open.spotify.com')">Spotify Web</span>
+            <span class="chip" onclick="setVal('C:\\\\isler\\\\clawd')">Clawd Klasörü</span>
+            <span class="chip" onclick="setVal('C:\\\\ikincibeyin')">İkinci Beyin</span>
+          </div>
+        </div>
+
+        <div id="textArea" style="display:none">
+          <label class="fld">Aktif Pencereye Yazılacak Metin</label>
+          <input type="text" id="btnValText" placeholder="ör. Selam Kaan, revize hazır" oninput="curBtn().value=this.value">
+        </div>
+
+        <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+          <button class="btn green" onclick="testCurBtn()">PC'de Test Et</button>
+          <button class="btn primary" onclick="saveConfig(true)">Kaydet &amp; Ekrana Gönder</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ANTIGRAVITY -->
+  <section id="pane-agy" class="pane">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <div>
+        <h2 style="font-size:16px;margin-bottom:4px">Antigravity 4'lü Kota Sayfası</h2>
+        <small style="color:var(--muted)">Antigravity içinde sağ üst Usage penceresinden kalan yüzdeleri ve sıfırlanma süresini gir — canlı geri sayım ekrana otomatik işlenir.</small>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" onclick="sendCmd('antigravity')">Ekranda Antigravity Sayfasını Aç</button>
+        <button class="btn primary" onclick="saveAgy()">Güncelle &amp; Ekrana Gönder</button>
+      </div>
+    </div>
+    <div class="agy-grid" id="agyCards"></div>
+  </section>
+
+  <!-- SIGNS & LED -->
+  <section id="pane-signs" class="pane">
+    <div class="box">
+      <h2>Yurt Odası Tabelaları — 10 Varyasyon <small style="font-weight:400;text-transform:none">(Tıkladığın an CYD ekranı + arka LED rengi değişir)</small></h2>
+      <div class="sign-grid" id="signGrid"></div>
+    </div>
+    <div class="row2" style="margin-top:16px">
+      <div class="box">
+        <h2>Arka RGB LED Modu</h2>
+        <div class="led-row">
+          <button class="btn" onclick="sendCmd('led_mode')">Sonraki LED Modu ↻</button>
+          <button class="btn" onclick="sendCmd('wifi_toggle')">Saf USB ↔ Wi-Fi Geç</button>
+          <button class="btn" onclick="sendCmd('face')">Tam Ekran Clawd Yüz</button>
+        </div>
+      </div>
+      <div class="box">
+        <h2>Ekranda Doğrudan Sayfa Aç</h2>
+        <div class="cmd-row">
+          <button class="btn sm" onclick="sendCmd('home')">Ana Ekran</button>
+          <button class="btn sm" onclick="sendCmd('pc')">PC Durumu</button>
+          <button class="btn sm" onclick="sendCmd('antigravity')">Antigravity</button>
+          <button class="btn sm" onclick="sendCmd('agenda')">Ajanda</button>
+          <button class="btn sm" onclick="sendCmd('limits')">AI Limitler</button>
+          <button class="btn sm" onclick="sendCmd('music')">3D Plak</button>
+          <button class="btn sm" onclick="sendCmd('macros')">Makrolar</button>
+          <button class="btn sm" onclick="sendCmd('checklist')">Pre-Flight</button>
+          <button class="btn sm" onclick="sendCmd('sign')">Oda Tabelası</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SYSTEM & HOTKEYS -->
+  <section id="pane-sys" class="pane">
+    <div class="stat-grid" id="sysStats"></div>
+    <div class="box" style="margin-top:16px">
+      <h2>Global Klavye Kısayolları (Ctrl + Shift + Alt + ...)</h2>
+      <table class="hk">
+        <tr><th>Kısayol</th><th>Ekrandaki İşlev</th></tr>
+        <tr><td><code>Sağ / Sol Ok</code></td><td>Sonraki / Önceki sayfa</td></tr>
+        <tr><td><code>P</code></td><td>PC Durumu (CPU % &amp; °C, GPU % &amp; °C, VRAM, RAM, Ağ DL/UL, Disk C:)</td></tr>
+        <tr><td><code>G</code></td><td>Antigravity 4'lü Kota Sayfası (Gemini + Claude &amp; GPT)</td></tr>
+        <tr><td><code>A</code></td><td>Google Takvim Ajanda</td></tr>
+        <tr><td><code>M</code></td><td>3D Dönen Plak Müzik Çalar</td></tr>
+        <tr><td><code>K</code></td><td>Çoklu Sayfa / Izgara Makro Pedi</td></tr>
+        <tr><td><code>C</code></td><td>Export Pre-Flight Kontrol Listesi</td></tr>
+        <tr><td><code>S</code></td><td>Yurt Odası Tabelası (10 varyasyon)</td></tr>
+        <tr><td><code>F</code></td><td>Tam Ekran Clawd Yüz Modu Aç/Kapa</td></tr>
+        <tr><td><code>L</code></td><td>Arka RGB LED Modu Döngüsü</td></tr>
+        <tr><td><code>W</code></td><td>Saf USB ↔ Wi-Fi Modu</td></tr>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const PALETTE=["#D97757","#38BDF8","#8FC27A","#F2C14E","#A78BFA","#E63946","#A8A49C"];
+const SIGNS=[
+  {id:0,title:"DERİN ODAK",sub:"Kulaklık takılı · Bölme",bg:"#13263E",ac:"#38BDF8"},
+  {id:1,title:"RENDER ALIYOR",sub:"FİŞE DOKUNMA!",bg:"#2D2008",ac:"#F2C14E"},
+  {id:2,title:"ON AIR",sub:"Mikrofon Açık · Sessiz!",bg:"#5A0F18",ac:"#E63946"},
+  {id:3,title:"MÜSAİT",sub:"Mola · Konuşabiliriz",bg:"#122E1C",ac:"#8FC27A"},
+  {id:4,title:"TOPLANTIDA",sub:"Kamera / Ses açık",bg:"#28153B",ac:"#A78BFA"},
+  {id:5,title:"KAHVE MOLASI",sub:"Az sonra döneceğim",bg:"#382214",ac:"#D97757"},
+  {id:6,title:"UYUYOR",sub:"Işık kapalı · Sessiz mod",bg:"#0E1525",ac:"#60A5FA"},
+  {id:7,title:"OYUN MODU",sub:"Maçtayım · Sonra yaz",bg:"#351128",ac:"#F472B6"},
+  {id:8,title:"YEMEKTE",sub:"Yemek arası · Telden yaz",bg:"#1F2D12",ac:"#A3E635"},
+  {id:9,title:"ACİL TESLİM",sub:"Deadline! Bölme!",bg:"#43190B",ac:"#FB923C"},
+];
+
+let cfg=null, selPage=0, selBtn=0, recording=false;
+const curPage=()=>cfg.macro_pages[selPage];
+const curBtn=()=>curPage().buttons[selBtn];
+const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+
+function showToast(msg){
+  const t=document.getElementById("toast");
+  t.textContent=msg; t.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t=setTimeout(()=>t.classList.remove("show"),2200);
+}
+
+function openTab(id,el){
+  document.querySelectorAll(".pane").forEach(p=>p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  document.getElementById("pane-"+id).classList.add("active");
+  el.classList.add("active");
+}
+
+async function loadState(){
+  try{
+    const r=await fetch("/api/state",{cache:"no-store"});
+    const d=await r.json();
+    if(!cfg){
+      cfg=d.config;
+      selPage=cfg.active_macro_page||0;
+      document.getElementById("autoSwitch").checked=!!cfg.auto_switch_macros;
+      renderAll();
+    }
+    updateLive(d.live,d.antigravity_live);
+  }catch(e){
+    document.getElementById("connText").textContent="Bağlantı yok";
+  }
+}
+
+function updateLive(live,ag){
+  const dot=document.getElementById("connDot"),txt=document.getElementById("connText");
+  dot.classList.toggle("on",!!live.connected);
+  txt.textContent=live.connected?`USB Bağlı (${live.port||"COM"}) · Aktif: ${live.fg_app||"-"}`:"CYD USB bekleniyor";
+  const now=new Date();
+  document.getElementById("prevClock").textContent=now.toTimeString().slice(0,5);
+  const pc=live.pc||{};
+  document.getElementById("sysStats").innerHTML=`
+    <div class="stat"><small>CPU Kullanım &amp; Sıcaklık</small><b>%${pc.cpu_pct??0} · ${pc.cpu_temp>0?pc.cpu_temp+"°C":"--"}</b></div>
+    <div class="stat"><small>${esc(pc.gpu_name||"GPU")}</small><b>%${pc.gpu_pct??0} · ${pc.gpu_temp??0}°C</b></div>
+    <div class="stat"><small>VRAM</small><b>${pc.vram_used??0} / ${pc.vram_total??0} GB</b></div>
+    <div class="stat"><small>RAM</small><b>${pc.ram_used??0} / ${pc.ram_total??0} GB</b></div>
+    <div class="stat"><small>İnternet Download / Upload</small><b style="font-size:17px">↓ ${esc(pc.net_dl||"0 KB/s")}<br>↑ ${esc(pc.net_ul||"0 KB/s")}</b></div>
+    <div class="stat"><small>Disk C: Boş Alan</small><b>${pc.disk_free??0} GB</b></div>
+  `;
+  if(ag && !document.getElementById("pane-agy").dataset.dirty){
+    // update live badges if shown
+  }
+}
+
+function renderAll(){
+  renderPages();
+  renderPreview();
+  renderBtnEditor();
+  renderAgy();
+  renderSigns();
+}
+
+function renderPages(){
+  const list=document.getElementById("pageList");
+  list.innerHTML=cfg.macro_pages.map((p,i)=>`
+    <div class="page-item ${i===selPage?"active":""}" onclick="selectPage(${i})">
+      <div>
+        <b>${esc(p.name)}</b>
+        <small>${p.cols}×${p.rows} · ${p.match_exe?esc(p.match_exe):"Sabit"}</small>
+      </div>
+      <div style="display:flex;gap:4px">
+        ${cfg.macro_pages.length>1?`<button class="btn sm danger" onclick="event.stopPropagation();delPage(${i})">Sil</button>`:""}
+      </div>
+    </div>`).join("");
+}
+
+function selectPage(i){
+  selPage=i; selBtn=0;
+  cfg.active_macro_page=i;
+  renderPages(); renderPreview(); renderBtnEditor();
+}
+
+function addMacroPage(){
+  if(cfg.macro_pages.length>=8){showToast("En fazla 8 makro sayfası eklenebilir");return;}
+  const n=cfg.macro_pages.length+1;
+  cfg.macro_pages.push({
+    name:"Sayfa "+n,match_exe:"",cols:3,rows:2,
+    buttons:Array.from({length:6},(_,k)=>({label:"Tuş "+(k+1),color:PALETTE[k%PALETTE.length],type:"hotkey",value:""}))
+  });
+  selectPage(cfg.macro_pages.length-1);
+}
+
+function delPage(i){
+  if(cfg.macro_pages.length<=1)return;
+  cfg.macro_pages.splice(i,1);
+  if(selPage>=cfg.macro_pages.length)selPage=cfg.macro_pages.length-1;
+  selBtn=0; renderPages(); renderPreview(); renderBtnEditor();
+}
+
+function changeGrid(val){
+  const [c,r]=val.split("x").map(Number);
+  const p=curPage();
+  p.cols=c; p.rows=r;
+  const need=c*r;
+  while(p.buttons.length<need) p.buttons.push({label:"Tuş "+(p.buttons.length+1),color:PALETTE[p.buttons.length%PALETTE.length],type:"hotkey",value:""});
+  p.buttons=p.buttons.slice(0,need);
+  if(selBtn>=need)selBtn=0;
+  renderPages(); renderPreview(); renderBtnEditor();
+}
+
+function renderPreview(){
+  const p=curPage();
+  document.getElementById("prevTitle").textContent=`MAKRO ${selPage+1}/${cfg.macro_pages.length} · ${p.name}`;
+  document.getElementById("prevSetBtn").textContent=`Set ${selPage+1}/${cfg.macro_pages.length} ↻`;
+  document.getElementById("pgName").value=p.name;
+  document.getElementById("pgGrid").value=`${p.cols}x${p.rows}`;
+  document.getElementById("pgExe").value=p.match_exe||"";
+  const grid=document.getElementById("prevKeys");
+  grid.style.gridTemplateColumns=`repeat(${p.cols},1fr)`;
+  grid.style.gridTemplateRows=`repeat(${p.rows},1fr)`;
+  grid.innerHTML=p.buttons.map((b,i)=>`
+    <div class="cyd-key ${i===selBtn?"selected":""}" onclick="selBtn=${i};renderPreview();renderBtnEditor()">
+      <div class="stripe" style="background:${esc(b.color)}"></div>
+      <span>${esc(b.label||"Tuş "+(i+1))}</span>
+    </div>`).join("");
+}
+
+function cyclePreviewPage(){
+  selectPage((selPage+1)%cfg.macro_pages.length);
+  fetch("/api/macro/page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})});
+}
+
+function sendToScreen(){
+  cfg.active_macro_page=selPage;
+  saveConfig(true).then(()=>fetch("/api/macro/page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})}));
+}
+
+function renderBtnEditor(){
+  const b=curBtn();
+  document.getElementById("btnIdxTag").textContent="#"+(selBtn+1);
+  document.getElementById("btnLabel").value=b.label||"";
+  document.getElementById("btnType").value=b.type||"hotkey";
+  onTypeChange(b.type||"hotkey",true);
+  document.getElementById("btnValHotkey").value=b.value||"";
+  document.getElementById("btnValMedia").value=b.value||"play_pause";
+  document.getElementById("btnValOpen").value=b.value||"";
+  document.getElementById("btnValText").value=b.value||"";
+  document.getElementById("swatchRow").innerHTML=PALETTE.map(c=>`
+    <div class="swatch ${c.toLowerCase()===(b.color||"").toLowerCase()?"active":""}" style="background:${c}" onclick="curBtn().color='${c}';renderPreview();renderBtnEditor()"></div>`).join("");
+}
+
+function onTypeChange(t,keepVal){
+  curBtn().type=t;
+  ["hotkey","media","open","text"].forEach(k=>document.getElementById(k+"Area").style.display=(k===t?"block":"none"));
+  if(!keepVal){
+    if(t==="media") curBtn().value=document.getElementById("btnValMedia").value;
+    else curBtn().value="";
+    renderBtnEditor();
+  }
+}
+
+function setExe(v){curPage().match_exe=v;document.getElementById("pgExe").value=v;renderPages();}
+function setVal(v){
+  curBtn().value=v;
+  if(curBtn().type==="hotkey")document.getElementById("btnValHotkey").value=v;
+  if(curBtn().type==="open")document.getElementById("btnValOpen").value=v;
+}
+
+function toggleRecord(){
+  recording=!recording;
+  const rb=document.getElementById("recBtn");
+  rb.textContent=recording?"Şimdi Tuşlara Bas...":"Tuşlara Bas...";
+}
+
+window.addEventListener("keydown",e=>{
+  if(!recording)return;
+  e.preventDefault();
+  const k=e.key.toLowerCase();
+  if(["control","shift","alt","meta"].includes(k))return;
+  const parts=[];
+  if(e.ctrlKey)parts.push("ctrl");
+  if(e.shiftKey)parts.push("shift");
+  if(e.altKey)parts.push("alt");
+  if(e.metaKey)parts.push("win");
+  const map={" ":"space","arrowleft":"left","arrowright":"right","arrowup":"up","arrowdown":"down","escape":"esc","`":"tilde","~":"tilde"};
+  parts.push(map[k]||k);
+  const combo=parts.join("+");
+  document.getElementById("btnValHotkey").value=combo;
+  curBtn().value=combo;
+  recording=false;
+  document.getElementById("recBtn").textContent="Tuşlara Bas...";
+});
+
+function splitRem(ts){
+  const rem=Math.max(0,Math.round((ts||0)-Date.now()/1000));
+  const d=Math.floor(rem/86400), h=Math.floor((rem%86400)/3600), m=Math.floor((rem%3600)/60);
+  return {d,h,m};
+}
+
+function renderAgy(){
+  const ag=cfg.antigravity;
+  const cards=[
+    {title:"Gemini Models",color:"#60A5FA",items:[{k:"gem_w",lbl:"Weekly limit"},{k:"gem_5",lbl:"5h limit"}]},
+    {title:"Claude and GPT models",color:"#D97757",items:[{k:"cg_w",lbl:"Weekly limit"},{k:"cg_5",lbl:"5h limit"}]},
+  ];
+  document.getElementById("agyCards").innerHTML=cards.map(card=>`
+    <div class="agy-card">
+      <h3 style="display:flex;align-items:center;gap:8px;font-size:16px">
+        <span style="width:10px;height:10px;border-radius:50%;background:${card.color};display:inline-block"></span>${card.title}
+      </h3>
+      <div class="agy-row">
+        ${card.items.map(it=>{
+          const pct=ag[it.k]??0, r=splitRem(ag[it.k+"_reset_ts"]);
+          return `<div class="gauge">
+            <div class="ring-wrap">
+              <svg width="52" height="52" viewBox="0 0 36 36">
+                <circle cx="18" cy="18" r="15" fill="none" stroke="#34322E" stroke-width="4"></circle>
+                <circle cx="18" cy="18" r="15" fill="none" stroke="${pct>=35?"#8FC27A":pct>=15?"#F2C14E":"#E63946"}" stroke-width="4" stroke-dasharray="${(pct*0.942).toFixed(1)} 100" transform="rotate(-90 18 18)"></circle>
+              </svg>
+              <div><b style="font-size:18px">%${pct}</b><div style="font-size:11px;color:var(--muted)">${it.lbl}</div></div>
+            </div>
+            <label class="fld">Kalan %</label>
+            <input type="number" min="0" max="100" id="ag_${it.k}_p" value="${pct}">
+            <label class="fld">Sıfırlanma (Gün / Saat / Dk)</label>
+            <div class="row3">
+              <input type="number" min="0" max="30" id="ag_${it.k}_d" value="${r.d}" title="Gün">
+              <input type="number" min="0" max="23" id="ag_${it.k}_h" value="${r.h}" title="Saat">
+              <input type="number" min="0" max="59" id="ag_${it.k}_m" value="${r.m}" title="Dakika">
+            </div>
+          </div>`;
+        }).join("")}
+      </div>
+    </div>`).join("");
+}
+
+async function saveAgy(){
+  const now=Math.floor(Date.now()/1000);
+  ["gem_w","gem_5","cg_w","cg_5"].forEach(k=>{
+    cfg.antigravity[k]=Math.max(0,Math.min(100,Number(document.getElementById(`ag_${k}_p`).value)||0));
+    const d=Number(document.getElementById(`ag_${k}_d`).value)||0;
+    const h=Number(document.getElementById(`ag_${k}_h`).value)||0;
+    const m=Number(document.getElementById(`ag_${k}_m`).value)||0;
+    cfg.antigravity[k+"_reset_ts"]=now+d*86400+h*3600+m*60;
+  });
+  renderAgy();
+  await saveConfig(true);
+  await sendCmd("antigravity");
+}
+
+function renderSigns(){
+  document.getElementById("signGrid").innerHTML=SIGNS.map(s=>`
+    <div class="sign-card" style="background:${s.bg};border-color:${s.ac}55" onclick="sendCmd('sign:${s.id}')">
+      <div style="font-size:11px;color:${s.ac};font-weight:700">TABELA ${s.id+1}/10</div>
+      <div style="font-size:17px;font-weight:800;color:${s.ac};margin:6px 0 4px">${s.title}</div>
+      <div style="font-size:12px;color:var(--soft)">${s.sub}</div>
+    </div>`).join("");
+}
+
+async function saveConfig(notify){
+  cfg.active_macro_page=selPage;
+  const r=await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cfg)});
+  const d=await r.json();
+  if(d.ok){
+    cfg=d.config;
+    if(notify) showToast("Kaydedildi ve CYD ekranına gönderildi!");
+  }
+}
+
+async function testCurBtn(){
+  const r=await fetch("/api/macro/test",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(curBtn())});
+  const d=await r.json();
+  showToast(d.ok?`Test tetiklendi: ${curBtn().label}`:"Boş veya geçersiz aksiyon");
+}
+
+async function sendCmd(cmd){
+  await fetch("/api/cmd",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cmd})});
+  showToast("Ekrana gönderildi: "+cmd);
+}
+
+function exportJson(){
+  const blob=new Blob([JSON.stringify(cfg,null,2)],{type:"application/json"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download="clawd_ekran_ayarlar.json"; a.click();
+}
+
+function importJson(ev){
+  const f=ev.target.files[0]; if(!f)return;
+  const rd=new FileReader();
+  rd.onload=async ()=>{
+    try{
+      const obj=JSON.parse(rd.result);
+      cfg=obj;
+      await saveConfig(true);
+      selPage=0; selBtn=0; renderAll();
+    }catch(e){showToast("Geçersiz JSON dosyası");}
+  };
+  rd.readAsText(f);
+}
+
+loadState();
+setInterval(loadState,2000);
+</script>
+</body>
+</html>

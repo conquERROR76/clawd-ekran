@@ -41,7 +41,7 @@ static DisplayMode displayMode = (DisplayMode)DISPLAY_MODE_DEFAULT;
 static uint32_t happyUntil = 0;
 static uint32_t toastUntil = 0;
 
-static Screen rot[10];
+static Screen rot[16];
 static int rotN = 0;
 
 static uint32_t seenVersion = 0;
@@ -58,6 +58,7 @@ static void buildRotation() {
   rotN = 0;
   rot[rotN++] = SCR_HOME;
   rot[rotN++] = SCR_PC;
+  rot[rotN++] = SCR_ANTIGRAVITY;
   rot[rotN++] = SCR_AGENDA;
   rot[rotN++] = SCR_LIMITS;
   rot[rotN++] = SCR_MUSIC;
@@ -231,13 +232,20 @@ static void handleTap(const TouchEvent& te) {
     }
     if (ui.screen == SCR_MACROS) {
       if (y >= 190) {
-        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
-        else go(rot[(ri + 1) % rotN]);
+        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < 214) {
+          Serial.println("{\"ev\":\"macro_page\",\"dir\":1}");
+          customToast = "Makro Seti Değişti";
+          toastUntil = now + 900;
+        } else go(rot[(ri + 1) % rotN]);
         return;
       }
-      const int col = constrain((x - 12) / 101, 0, 2);
-      const int row = (y < 110) ? 0 : 1;
-      const int idx = row * 3 + col;
+      JsonObjectConst mac = g_state["macros"];
+      const int cols = constrain(mac["cols"] | 3, 2, 4);
+      const int rows = constrain(mac["rows"] | 2, 2, 3);
+      const int col = constrain((x - 10) * cols / 300, 0, cols - 1);
+      const int row = constrain((y - 28) * rows / 160, 0, rows - 1);
+      const int idx = row * cols + col;
       ui.macroFlash = static_cast<int8_t>(idx);
       macroFlashUntil = now + 260;
       Serial.printf("{\"ev\":\"macro\",\"id\":%d}\n", idx);
@@ -267,7 +275,7 @@ static void handleTap(const TouchEvent& te) {
     if (ui.screen == SCR_SIGN) {
       if (z == ZONE_LEFT) { go(rot[(ri - 1 + rotN) % rotN]); return; }
       if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
-      ui.signMode = (ui.signMode + 1) % 4;
+      ui.signMode = (ui.signMode + 1) % 10;
       micAutoSign = false;
       return;
     }
@@ -344,6 +352,8 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_HOME);
   } else if (!strcmp(cmd, "pc")) {
     go(SCR_PC);
+  } else if (!strcmp(cmd, "antigravity")) {
+    go(SCR_ANTIGRAVITY);
   } else if (!strcmp(cmd, "limits")) {
     go(SCR_LIMITS);
   } else if (!strcmp(cmd, "agenda")) {
@@ -353,6 +363,10 @@ static void handleRemoteCmd(const char* cmd) {
   } else if (!strcmp(cmd, "checklist")) {
     go(SCR_CHECKLIST);
   } else if (!strcmp(cmd, "sign")) {
+    go(SCR_SIGN);
+  } else if (!strncmp(cmd, "sign:", 5)) {
+    ui.signMode = static_cast<uint8_t>(atoi(cmd + 5) % 10);
+    micAutoSign = false;
     go(SCR_SIGN);
   } else if (!strcmp(cmd, "render")) {
     if (rotIndex(SCR_RENDER) >= 0) go(SCR_RENDER);
@@ -429,7 +443,7 @@ static void updateLed(uint32_t now) {
   if (ui.screen == SCR_NIGHT || (ui.screen == SCR_FACE && night) || stale) { hwLed(0, 0, 0); return; }
 
   const bool micNow = g_state["mic"] | false;
-  if (micNow || (ui.screen == SCR_SIGN && (ui.signMode % 4) == 2)) {
+  if (micNow || (ui.screen == SCR_SIGN && (ui.signMode % 10) == 2)) {
     hwLed(LED_MAX, 0, 0);  // Solid red ON AIR
     return;
   }
@@ -443,10 +457,19 @@ static void updateLed(uint32_t now) {
     return;
   }
   if (ui.screen == SCR_SIGN) {
-    const uint8_t sm = ui.signMode % 4;
-    if (sm == 0) hwLed(0, LED_MAX * 45 / 100, LED_MAX);        // Derin Odak Mavi
-    else if (sm == 1) hwLed(LED_MAX, LED_MAX * 55 / 100, 0);   // Render Sarı
-    else hwLed(0, LED_MAX, LED_MAX * 20 / 100);                // Müsait Yeşil
+    const uint8_t sm = ui.signMode % 10;
+    if (sm == 0) hwLed(0, LED_MAX * 45 / 100, LED_MAX);               // Derin Odak Mavi
+    else if (sm == 1) hwLed(LED_MAX, LED_MAX * 55 / 100, 0);          // Render Kehribar
+    else if (sm == 3) hwLed(0, LED_MAX, LED_MAX * 20 / 100);          // Müsait Yeşil
+    else if (sm == 4) hwLed(LED_MAX * 65 / 100, 0, LED_MAX);          // Toplantıda Mor
+    else if (sm == 5) hwLed(LED_MAX, LED_MAX * 38 / 100, 0);          // Kahve Molası Turuncu
+    else if (sm == 6) hwLed(0, 0, 0);                                 // Uyuyor Kapalı
+    else if (sm == 7) hwLed(LED_MAX, 0, LED_MAX * 65 / 100);          // Oyun Modu Pembe
+    else if (sm == 8) hwLed(LED_MAX * 40 / 100, LED_MAX, 0);          // Yemekte Fıstık
+    else {                                                            // Acil Teslim nabız
+      if ((now / 350) % 2) hwLed(LED_MAX, LED_MAX * 28 / 100, 0);
+      else hwLed(0, 0, 0);
+    }
     return;
   }
   if (!g_state["render"].isNull() && (g_state["render"]["active"] | false)) {

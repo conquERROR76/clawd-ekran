@@ -3,7 +3,7 @@
 #include "clawd.h"
 
 enum Screen : uint8_t {
-  SCR_HOME, SCR_PC, SCR_AGENDA, SCR_LIMITS, SCR_MUSIC,
+  SCR_HOME, SCR_PC, SCR_ANTIGRAVITY, SCR_AGENDA, SCR_LIMITS, SCR_MUSIC,
   SCR_MACROS, SCR_CHECKLIST, SCR_SIGN,
   SCR_RENDER, SCR_LIVE,
   SCR_ATTENTION, SCR_DONE,                                // events

@@ -20,16 +20,25 @@ import json
 import os
 from pathlib import Path
 import queue
+import threading
 import time
 from typing import Any
 import urllib.request
+import webbrowser
 
 from agenda import AgendaLoader
 from ai_limits import QuotaCache
 from hotkeys import HotkeyListener
-from macros import execute_macro, focus_ai_window, get_macro_profile
+from macros import (
+    execute_macro_button,
+    focus_ai_window,
+    get_active_macro_payload,
+    resolve_macro_page_index,
+)
 from pc_monitor import PCMonitor
 from smtc_spotify import poll_media
+from studio_app import STUDIO_HOST, STUDIO_PORT, StudioState, start_studio_server
+from user_config import UserConfig
 
 DEFAULT_DURUM_DIR = Path(r"C:\isler\clawd\durum")
 DEFAULT_AKSESUAR_PATH = Path(r"C:\isler\clawd\aksesuar.json")
@@ -488,8 +497,11 @@ def main() -> int:
     ap.add_argument("--auto", action="store_true", help="Auto-detect CYD USB port & auto-reconnect")
     ap.add_argument("--durum-dir", default=str(DEFAULT_DURUM_DIR))
     ap.add_argument("--test-once", action="store_true", help="Print one JSON snapshot and exit")
+    ap.add_argument("--no-studio", action="store_true", help="Disable Clawd Ekran Studio web server")
+    ap.add_argument("--open-studio", action="store_true", help="Open Clawd Ekran Studio in default browser")
     args = ap.parse_args()
 
+    user_cfg = UserConfig()
     manual_path = Path(__file__).with_name("limits_manual.json")
     quotas = QuotaCache(manual_path)
     agenda = AgendaLoader(
@@ -506,12 +518,13 @@ def main() -> int:
         agenda_rows, agenda_alert = agenda.get_upcoming()
         snap = pcmon.snapshot()
         payload = {
-            "v": 3,
+            "v": 4,
             "lang": "tr",
             "clock": format_tr_datetime(),
             "mode": cs["mode"],
             "home": cs["home"],
             "limits": quotas.get_limits(force=True),
+            "antigravity": user_cfg.get_antigravity_payload(),
             "agenda": agenda_rows,
             "agenda_alert": agenda_alert,
             "pc": snap["pc"],
@@ -519,7 +532,7 @@ def main() -> int:
             "render_done": snap["render_done"],
             "mic": snap["mic"],
             "grading": snap["grading"],
-            "macros": get_macro_profile(snap["fg_app"]),
+            "macros": get_active_macro_payload(user_cfg, snap["fg_app"]),
             "live": cs["live"],
             "music": {
                 "app": media["app"],
@@ -541,12 +554,38 @@ def main() -> int:
     use_auto = args.auto or (not args.host and not args.port)
     transport = Transport(host=args.host if not (args.port or use_auto) else None, port=args.port, auto_usb=use_auto)
     cmd_q: queue.Queue[str] = queue.Queue()
+    wake_ev = threading.Event()
+    manual_macro_until = 0.0
+    studio_state = StudioState()
+
+    def _on_studio_cmd(cmd: str) -> None:
+        cmd_q.put(cmd)
+        wake_ev.set()
+
+    def _on_studio_page(idx: int) -> None:
+        nonlocal manual_macro_until
+        user_cfg.set_active_page(idx)
+        manual_macro_until = time.time() + 45.0
+        wake_ev.set()
+
     hotkeys = HotkeyListener(on_cmd=lambda c: cmd_q.put(c))
     hotkeys.start()
 
+    studio_srv = None
+    if not args.no_studio:
+        studio_srv = start_studio_server(
+            user_cfg=user_cfg,
+            live_state=studio_state,
+            on_cmd=_on_studio_cmd,
+            on_wake=wake_ev.set,
+            on_macro_page=_on_studio_page,
+        )
+        if studio_srv and args.open_studio:
+            webbrowser.open(f"http://{STUDIO_HOST}:{STUDIO_PORT}")
+
     target = f"USB {args.port}" if args.port else ("USB OTO-ALGI" if use_auto else f"Wi-Fi http://{args.host}")
     print(f"Clawd Ekran Koprusu basladi -> {target}")
-    print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol | P (PC) | A (Ajanda) | M (Muzik) | K (Makro) | C (Kontrol) | S (Tabela) | F (Yuz) | L (LED) | W (USB/Wi-Fi)")
+    print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol | P (PC) | G (AGY) | A (Ajanda) | M (Muzik) | K (Makro) | C (Kontrol) | S (Tabela) | F (Yuz) | L (LED) | W (USB/Wi-Fi)")
 
     last_art_hash = ""
     was_connected = False
@@ -566,9 +605,19 @@ def main() -> int:
                     print("[screen] Play/Pause tetiklendi")
                 elif etype == "macro":
                     idx = int(ev.get("id", -1))
-                    lbl = execute_macro(current_fg_app, idx)
+                    lbl = execute_macro_button(user_cfg, current_fg_app, idx, manual_macro_until)
                     if lbl:
                         print(f"[macro] {current_fg_app or 'genel'} #{idx + 1} -> {lbl}")
+                elif etype == "macro_page":
+                    delta = int(ev.get("dir", 1))
+                    cfg_copy = user_cfg.get_copy()
+                    n_pages = max(1, len(cfg_copy["macro_pages"]))
+                    cur_i = resolve_macro_page_index(cfg_copy, current_fg_app, manual_macro_until)
+                    new_i = (cur_i + delta) % n_pages
+                    user_cfg.set_active_page(new_i)
+                    manual_macro_until = time.time() + 45.0
+                    wake_ev.set()
+                    print(f"[macro] sayfa -> {new_i + 1}/{n_pages}")
                 elif etype == "ai_focus":
                     ok = focus_ai_window()
                     print(f"[screen] AI penceresi one getir -> {'OK' if ok else 'YOK'}")
@@ -579,7 +628,8 @@ def main() -> int:
                 print(f"[hotkey] {cmd} -> {'OK' if ok else 'FAIL'}")
 
             now = time.time()
-            if now - last_push >= 1.2:
+            if wake_ev.is_set() or (now - last_push >= 1.2):
+                wake_ev.clear()
                 last_push = now
                 cs = tracker.read()
                 media = poll_media()
@@ -592,13 +642,23 @@ def main() -> int:
                         last_art_hash = media["art_hash"]
                         print(f"[art] yeni kapak gonderildi: {media['title']} ({last_art_hash})")
 
+                macro_payload = get_active_macro_payload(user_cfg, current_fg_app, manual_macro_until)
+                studio_state.update(
+                    connected=connected,
+                    port=(transport._ser.port if transport._ser else (args.port or args.host or "")),
+                    fg_app=current_fg_app,
+                    pc=snap["pc"],
+                    active_macro_page=macro_payload["page"],
+                )
+
                 payload = {
-                    "v": 3,
+                    "v": 4,
                     "lang": "tr",
                     "clock": format_tr_datetime(),
                     "mode": cs["mode"],
                     "home": cs["home"],
                     "limits": quotas.get_limits(),
+                    "antigravity": user_cfg.get_antigravity_payload(),
                     "agenda": agenda_rows,
                     "agenda_alert": agenda_alert,
                     "pc": snap["pc"],
@@ -606,7 +666,7 @@ def main() -> int:
                     "render_done": snap["render_done"],
                     "mic": snap["mic"],
                     "grading": snap["grading"],
-                    "macros": get_macro_profile(current_fg_app),
+                    "macros": macro_payload,
                     "live": cs["live"],
                     "music": {
                         "app": media["app"],
@@ -624,6 +684,8 @@ def main() -> int:
             time.sleep(0.05)
     except KeyboardInterrupt:
         hotkeys.stop()
+        if studio_srv:
+            studio_srv.shutdown()
         print("\nDurduruldu.")
     return 0
 
