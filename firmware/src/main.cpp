@@ -50,10 +50,11 @@ static const char* mode() { return jstr(g_state["mode"], "idle"); }
 static void buildRotation() {
   rotN = 0;
   rot[rotN++] = SCR_HOME;
-  rot[rotN++] = SCR_FACE;
   rot[rotN++] = SCR_LIMITS;
   rot[rotN++] = SCR_MUSIC;
   if (!g_state["live"].isNull() && !strcmp(mode(), "working")) rot[rotN++] = SCR_LIVE;
+  // Face mode is at the rightmost end ONLY when explicitly enabled via face mode
+  if (displayMode == MODE_FACE) rot[rotN++] = SCR_FACE;
 }
 
 static int rotIndex(Screen s) {
@@ -151,15 +152,16 @@ static void handleTap(Zone z) {
 
   const int ri = rotIndex(ui.screen);
   if (ri >= 0) {
-    if (z == ZONE_LEFT) { go(rot[(ri - 1 + rotN) % rotN]); return; }
-    if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
-    // Middle tap: Play/Pause on Music screen, Home on Face, Sessions elsewhere
+    // On Music screen: tapping the vinyl (LEFT or MID) toggles Play/Pause; RIGHT goes next
     if (ui.screen == SCR_MUSIC) {
+      if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
       Serial.println("{\"ev\":\"play_pause\"}");
       customToast = "Oynat / Duraklat";
-      toastUntil = now + 1200;
+      toastUntil = now + 1100;
       return;
     }
+    if (z == ZONE_LEFT) { go(rot[(ri - 1 + rotN) % rotN]); return; }
+    if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
     if (ui.screen == SCR_FACE) { go(SCR_HOME); return; }
     go(SCR_SESSIONS);
     return;
@@ -221,7 +223,22 @@ static void handleRemoteCmd(const char* cmd) {
   } else if (!strcmp(cmd, "limits")) {
     go(SCR_LIMITS);
   } else if (!strcmp(cmd, "face")) {
-    go(SCR_FACE);
+    // Toggle Full-Screen Face Mode ON/OFF cleanly
+    if (ui.screen == SCR_FACE) {
+      displayMode = MODE_NORMAL;
+      prefs.putUChar("mode", displayMode);
+      buildRotation();
+      customToast = "Yüz Modu: Kapalı";
+      toastUntil = now + 1500;
+      go(SCR_HOME);
+    } else {
+      displayMode = MODE_FACE;
+      prefs.putUChar("mode", displayMode);
+      buildRotation();
+      customToast = "Yüz Modu: Açık";
+      toastUntil = now + 1500;
+      go(SCR_FACE);
+    }
   } else if (!strcmp(cmd, "mode")) {
     displayMode = (DisplayMode)((displayMode + 1) % 3);
     prefs.putUChar("mode", displayMode);

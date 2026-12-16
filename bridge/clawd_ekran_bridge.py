@@ -322,7 +322,7 @@ def main() -> int:
 
     target = f"USB {args.port}" if args.port else f"Wi-Fi http://{args.host}"
     print(f"Clawd Ekran Koprusu basladi -> {target}")
-    print("Kisayollar: Ctrl+Alt+Sag/Sol (sayfa) | M (muzik) | F (yuz) | W (USB/Wi-Fi) | L (RGB LED)")
+    print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol (sayfa) | M (muzik) | F (yuz ac/kapa) | W (USB/Wi-Fi) | L (RGB LED)")
 
     last_art_hash = ""
     last_push = 0.0

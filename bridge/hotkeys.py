@@ -1,11 +1,15 @@
 """Global Windows hotkeys using pure ctypes (no admin rights or extra deps).
 
-Default bindings:
-  Ctrl + Alt + Right Arrow -> "next"   (next screen)
-  Ctrl + Alt + Left Arrow  -> "prev"   (previous screen)
-  Ctrl + Alt + M           -> "music"  (toggle 3D Vinyl Music Player)
-  Ctrl + Alt + F           -> "face"   (Clawd Face Mode)
-  Ctrl + Alt + W           -> "wifi_toggle" (toggle Safe USB <-> Wi-Fi mode)
+Uses Ctrl + Shift + Alt combinations to avoid conflicts with Windows,
+Premiere Pro, After Effects, DaVinci Resolve, VS Code, Chrome, Spotify, and Beyin (Ctrl+Alt+B).
+
+Bindings:
+  Ctrl + Shift + Alt + Right -> "next"        (next screen)
+  Ctrl + Shift + Alt + Left  -> "prev"        (previous screen)
+  Ctrl + Shift + Alt + M     -> "music"       (toggle 3D Vinyl Music Player)
+  Ctrl + Shift + Alt + F     -> "face"        (toggle Full-Screen Clawd Face ON/OFF)
+  Ctrl + Shift + Alt + L     -> "led_mode"    (cycle back RGB LED mode)
+  Ctrl + Shift + Alt + W     -> "wifi_toggle" (toggle Safe USB <-> Wi-Fi mode)
 """
 from __future__ import annotations
 
@@ -16,8 +20,11 @@ from typing import Callable
 
 MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
+MOD_SHIFT = 0x0004
 MOD_NOREPEAT = 0x4000
 WM_HOTKEY = 0x0312
+
+COMBO = MOD_CONTROL | MOD_SHIFT | MOD_ALT | MOD_NOREPEAT
 
 VK_LEFT = 0x25
 VK_RIGHT = 0x27
@@ -27,12 +34,12 @@ VK_W = 0x57
 VK_L = 0x4C
 
 HOTKEY_MAP = {
-    1: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_RIGHT, "next"),
-    2: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_LEFT, "prev"),
-    3: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_M, "music"),
-    4: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F, "face"),
-    5: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_W, "wifi_toggle"),
-    6: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_L, "led_mode"),
+    1: (COMBO, VK_RIGHT, "next", "Ctrl+Shift+Alt+Sağ"),
+    2: (COMBO, VK_LEFT, "prev", "Ctrl+Shift+Alt+Sol"),
+    3: (COMBO, VK_M, "music", "Ctrl+Shift+Alt+M"),
+    4: (COMBO, VK_F, "face", "Ctrl+Shift+Alt+F"),
+    5: (COMBO, VK_W, "wifi_toggle", "Ctrl+Shift+Alt+W"),
+    6: (COMBO, VK_L, "led_mode", "Ctrl+Shift+Alt+L"),
 }
 
 
@@ -56,9 +63,17 @@ class HotkeyListener:
         self._tid = kernel32.GetCurrentThreadId()
 
         registered = []
-        for hk_id, (mods, vk, _cmd) in HOTKEY_MAP.items():
+        failed = []
+        for hk_id, (mods, vk, _cmd, label) in HOTKEY_MAP.items():
             if user32.RegisterHotKey(None, hk_id, mods, vk):
                 registered.append(hk_id)
+            else:
+                failed.append(label)
+
+        if failed:
+            print(f"[hotkey] UYARI - cakisan kisayollar: {', '.join(failed)}")
+        else:
+            print("[hotkey] Tum kisayollar (6/6) cakismasiz kaydedildi.")
 
         msg = wintypes.MSG()
         try:
