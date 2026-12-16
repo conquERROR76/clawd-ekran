@@ -1,7 +1,8 @@
 """Windows SMTC (GlobalSystemMediaTransportControls) reader for Clawd Ekran.
 
-Prioritizes Spotify when running, otherwise falls back to the active media session.
-Extracts track metadata and converts album art into 80x80 RGB565 little-endian bytes.
+Always picks the actively PLAYING media session first (Spotify, Chrome/YouTube,
+Edge, Brave, Firefox, VLC, Apple Music, etc.), then falls back to paused sessions.
+Extracts track metadata, real player name, and 80x80 RGB565 little-endian album art.
 """
 from __future__ import annotations
 
@@ -19,14 +20,15 @@ ART_SIZE = 80
 def _rgb888_to_rgb565_le(img: Image.Image) -> bytes:
     """Convert an 80x80 RGB Pillow Image into 12,800 bytes of little-endian RGB565."""
     rgb = ImageOps.fit(img.convert("RGB"), (ART_SIZE, ART_SIZE), method=Image.Resampling.LANCZOS)
-    pixels = rgb.getdata()
+    raw = rgb.tobytes()
     out = bytearray(ART_SIZE * ART_SIZE * 2)
-    idx = 0
-    for r, g, b in pixels:
+    j = 0
+    for i in range(0, len(raw), 3):
+        r, g, b = raw[i], raw[i + 1], raw[i + 2]
         v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
-        out[idx] = v & 0xFF
-        out[idx + 1] = (v >> 8) & 0xFF
-        idx += 2
+        out[j] = v & 0xFF
+        out[j + 1] = (v >> 8) & 0xFF
+        j += 2
     return bytes(out)
 
 
@@ -34,10 +36,34 @@ def _friendly_app_name(aumid: str) -> str:
     low = (aumid or "").lower()
     if "spotify" in low:
         return "SPOTIFY"
-    if "chrome" in low or "msedge" in low or "firefox" in low or "brave" in low:
-        return "TARAYICI"
-    if "music" in low or "apple" in low:
-        return "MÜZİK"
+    if "youtube" in low:
+        return "YOUTUBE"
+    if "chrome" in low:
+        return "CHROME"
+    if "msedge" in low or "edge" in low:
+        return "EDGE"
+    if "brave" in low:
+        return "BRAVE"
+    if "firefox" in low:
+        return "FIREFOX"
+    if "opera" in low:
+        return "OPERA"
+    if "vlc" in low:
+        return "VLC"
+    if "apple" in low and "music" in low:
+        return "APPLE MUSIC"
+    if "zunemusic" in low or "mediaplayer" in low:
+        return "MEDYA OYNATICI"
+    if "tidal" in low:
+        return "TIDAL"
+    if "deezer" in low:
+        return "DEEZER"
+    if "soundcloud" in low:
+        return "SOUNDCLOUD"
+    # Extract clean short name from exe/AUMID if unknown
+    base = (aumid or "").split("!")[-1].split("\\")[-1].split(".")[0].strip()
+    if base and len(base) <= 16:
+        return base.upper()
     return "MEDYA"
 
 
@@ -52,19 +78,27 @@ async def _poll_smtc_async() -> dict[str, Any] | None:
         return None
 
     mgr = await SessionManager.request_async()
-    sessions = mgr.get_sessions()
+    sessions = list(mgr.get_sessions() or [])
     if not sessions:
         return None
 
+    # 1) Prioritize any session that is actively PLAYING right now
     chosen = None
-    # Prefer Spotify if present and playing/paused
     for s in sessions:
-        aumid = (s.source_app_user_model_id or "").lower()
-        if "spotify" in aumid:
+        pb = s.get_playback_info()
+        if pb and pb.playback_status == PlaybackStatus.PLAYING:
             chosen = s
             break
+    # 2) Otherwise prefer Windows current session, or Spotify, or first session
     if chosen is None:
-        chosen = mgr.get_current_session() or sessions[0]
+        chosen = mgr.get_current_session()
+    if chosen is None:
+        for s in sessions:
+            if "spotify" in (s.source_app_user_model_id or "").lower():
+                chosen = s
+                break
+    if chosen is None:
+        chosen = sessions[0]
 
     info = await chosen.try_get_media_properties_async()
     pb = chosen.get_playback_info()
@@ -82,7 +116,6 @@ async def _poll_smtc_async() -> dict[str, Any] | None:
         try:
             pos_sec = max(0, int(tl.position.total_seconds()))
             dur_sec = max(0, int(tl.end_time.total_seconds()))
-            # Interpolate elapsed time since last timeline update while playing
             if playing and tl.last_updated_time:
                 delta = time.time() - tl.last_updated_time.timestamp()
                 if 0 < delta < 600:

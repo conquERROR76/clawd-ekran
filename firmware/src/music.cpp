@@ -73,8 +73,8 @@ void musicTick(uint32_t nowMs) {
 
   const bool play = isPlaying();
   if (play) {
-    // 33.3 RPM feels a bit too fast on tiny screens; ~18 RPM looks silky & readable
-    g_angle += dt * 1.9f;
+    // Smooth, unmistakable 3D vinyl rotation (~25 RPM)
+    g_angle += dt * 2.6f;
     if (g_angle > 6.2831853f) g_angle -= 6.2831853f;
   }
   const float targetArm = play ? 1.0f : 0.0f;
