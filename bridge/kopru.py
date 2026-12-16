@@ -558,7 +558,16 @@ def main() -> int:
         agenda_rows, agenda_alert = agenda.get_upcoming()
         snap = pcmon.snapshot()
         ag_live = quotas.get_antigravity(user_cfg.get_antigravity_payload, force=True)
-        lyr = lyrics.get_payload(media["title"], media["artist"], media["pos"]) if media else None
+        lyr = (
+            lyrics.get_payload(
+                media["title"],
+                media["artist"],
+                media.get("pos_f", media["pos"]),
+                media.get("dur_f", media["dur"]),
+            )
+            if media
+            else None
+        )
         payload = {
             "v": 7,
             "lang": "tr",
@@ -675,6 +684,11 @@ def main() -> int:
     last_art_hash = ""
     was_connected = False
     last_push = 0.0
+    last_payload: dict[str, Any] | None = None
+    last_media: dict[str, Any] | None = None
+    last_media_ts = 0.0
+    last_lyr_sent: dict[str, Any] | None = None
+    last_fast_lyr_check = 0.0
     current_fg_app = ""
     try:
         while True:
@@ -775,6 +789,16 @@ def main() -> int:
                     antigravity=ag_live,
                 )
 
+                lyr_payload = (
+                    lyrics.get_payload(
+                        media["title"],
+                        media["artist"],
+                        media.get("pos_f", media["pos"]),
+                        media.get("dur_f", media["dur"]),
+                    )
+                    if media
+                    else None
+                )
                 payload = {
                     "v": 7,
                     "lang": "tr",
@@ -805,13 +829,35 @@ def main() -> int:
                         "playing": media["playing"],
                         "pos": media["pos"],
                         "dur": media["dur"],
-                        "lyrics": lyrics.get_payload(media["title"], media["artist"], media["pos"]),
+                        "lyrics": lyr_payload,
                     } if media else None,
                     "attention": cs["attention"],
                     "done": cs["done"],
                     "sessions": cs["sessions"],
                 }
                 transport.send_state(payload)
+                last_payload = payload
+                last_media = media
+                last_media_ts = now
+                last_lyr_sent = lyr_payload
+                last_fast_lyr_check = now
+            elif (
+                last_payload is not None
+                and last_media is not None
+                and last_media.get("playing")
+                and (now - last_fast_lyr_check >= 0.25)
+            ):
+                last_fast_lyr_check = now
+                dur_f = float(last_media.get("dur_f") or last_media.get("dur") or 0.0)
+                interp_pos = float(last_media.get("pos_f", last_media.get("pos", 0.0))) + (now - last_media_ts)
+                if dur_f > 0:
+                    interp_pos = min(dur_f, interp_pos)
+                lyr_now = lyrics.get_payload(last_media["title"], last_media["artist"], interp_pos, dur_f)
+                if lyr_now != last_lyr_sent:
+                    last_payload["music"]["pos"] = int(round(interp_pos))
+                    last_payload["music"]["lyrics"] = lyr_now
+                    last_lyr_sent = lyr_now
+                    transport.send_state(last_payload)
             time.sleep(0.05)
     except KeyboardInterrupt:
         stop_beat.set()
