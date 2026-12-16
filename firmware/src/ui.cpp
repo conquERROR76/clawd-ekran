@@ -307,7 +307,17 @@ static void drawDone() {
 
 // ---------------------------------------------------------------- NIGHT
 static void drawNight() {
-  textC(160, 112, C->clock, F_CLOCK, C_NIGHT_TXT);
+  // C->clock may be "16 Ara Çar · 14:58"; extract trailing HH:MM for giant numeric font
+  const size_t clen = strlen(C->clock);
+  const char* hhmm = (clen >= 5) ? (C->clock + clen - 5) : C->clock;
+  if (clen > 8) {
+    char dateOnly[32];
+    size_t dlen = min<size_t>(clen - 7, sizeof(dateOnly) - 1);
+    memcpy(dateOnly, C->clock, dlen);
+    dateOnly[dlen] = 0;
+    textC(160, 42, dateOnly, F_BODY, C_NIGHT_TXT);
+  }
+  textC(160, 112, hhmm, F_CLOCK, C_NIGHT_TXT);
   char line[64] = "";
   int n = 0;
   for (JsonObjectConst l : g_state["limits"].as<JsonArrayConst>()) {

@@ -185,11 +185,7 @@ class QuotaCache:
         if "antigravity" in manual:
             agy.update({k: v for k, v in manual["antigravity"].items() if v is not None})
 
-        gpt = fetch_codex_limit()
-        if gpt["p5"] < 0 and "chatgpt" in manual:
-            gpt.update({k: v for k, v in manual["chatgpt"].items() if v is not None})
-
-        self._cached = [claude, agy, gpt]
+        self._cached = [claude, agy]
         self._last_fetch = now
         return self._cached
 

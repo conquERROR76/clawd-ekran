@@ -27,6 +27,29 @@ from smtc_spotify import poll_media
 DEFAULT_DURUM_DIR = Path(r"C:\isler\clawd\durum")
 DEFAULT_AKSESUAR_PATH = Path(r"C:\isler\clawd\aksesuar.json")
 
+TR_MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
+TR_DAYS_SHORT = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+
+
+def format_tr_datetime() -> str:
+    now = datetime.now()
+    return f"{now.day} {TR_MONTHS[now.month - 1]} {TR_DAYS_SHORT[now.weekday()]} · {now.strftime('%H:%M')}"
+
+
+def detect_cyd_port() -> str | None:
+    """Auto-detect ESP32 CYD USB-Serial port (CH340 / CP210x) on any COM number."""
+    try:
+        import serial.tools.list_ports as lp  # type: ignore
+
+        for p in lp.comports():
+            hwid = (p.hwid or "").upper()
+            desc = (p.description or "").upper()
+            if ("1A86:7523" in hwid or "10C4:EA60" in hwid or "CH340" in desc or "CP210" in desc):
+                return p.device
+    except Exception:
+        pass
+    return None
+
 STATUS_TR = {
     "calisma": ("working", "Çalışıyor"),
     "kod": ("working", "Kod yazıyor"),
@@ -166,27 +189,50 @@ def trigger_media_play_pause() -> None:
 
 
 class Transport:
-    def __init__(self, host: str | None, port: str | None, baud: int = 460800):
+    def __init__(self, host: str | None, port: str | None, auto_usb: bool = False, baud: int = 460800):
         self.host = host
         self.port = port
+        self.auto_usb = auto_usb
         self.baud = baud
         self._ser = None
+        self._connected_port: str | None = None
+
+    def _close_serial(self):
+        try:
+            if self._ser:
+                self._ser.close()
+        except Exception:
+            pass
+        self._ser = None
+        self._connected_port = None
 
     def _ensure_serial(self):
-        if not self.port:
+        if not self.port and not self.auto_usb:
             return None
         if self._ser and self._ser.is_open:
             return self._ser
+        target_port = self.port or detect_cyd_port()
+        if not target_port:
+            return None
         import serial  # type: ignore
 
-        self._ser = serial.Serial(self.port, self.baud, timeout=0.05)
-        time.sleep(0.1)
-        return self._ser
+        try:
+            self._ser = serial.Serial(target_port, self.baud, timeout=0.05)
+            self._connected_port = target_port
+            time.sleep(0.15)
+            print(f"[usb] CYD baglandi -> {target_port} ({self.baud} baud)")
+            return self._ser
+        except Exception:
+            self._close_serial()
+            return None
+
+    def is_serial_connected(self) -> bool:
+        return bool(self._ser and self._ser.is_open)
 
     def poll_events(self) -> list[str]:
         """Read any event lines sent back from the ESP32 over USB Serial."""
         events: list[str] = []
-        if not self.port:
+        if not self.port and not self.auto_usb:
             return events
         try:
             ser = self._ensure_serial()
@@ -198,18 +244,20 @@ class Transport:
                     if isinstance(ev, str):
                         events.append(ev)
         except Exception:
-            pass
+            self._close_serial()
         return events
 
     def send_state(self, payload: dict[str, Any]) -> bool:
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        if self.port:
+        if self.port or self.auto_usb:
             try:
                 ser = self._ensure_serial()
+                if not ser:
+                    return False
                 ser.write(raw + b"\n")
                 return True
-            except Exception as e:
-                print(f"[serial] state err: {e}")
+            except Exception:
+                self._close_serial()
                 return False
         if self.host:
             try:
@@ -228,13 +276,15 @@ class Transport:
 
     def send_cmd(self, cmd: str) -> bool:
         raw = json.dumps({"cmd": cmd}, separators=(",", ":")).encode("utf-8")
-        if self.port:
+        if self.port or self.auto_usb:
             try:
                 ser = self._ensure_serial()
+                if not ser:
+                    return False
                 ser.write(raw + b"\n")
                 return True
-            except Exception as e:
-                print(f"[serial] cmd err: {e}")
+            except Exception:
+                self._close_serial()
                 return False
         if self.host:
             try:
@@ -252,14 +302,16 @@ class Transport:
         return False
 
     def send_art(self, rgb565_bytes: bytes) -> bool:
-        if self.port:
+        if self.port or self.auto_usb:
             try:
                 ser = self._ensure_serial()
+                if not ser:
+                    return False
                 b64 = base64.b64encode(rgb565_bytes)
                 ser.write(b"ART:" + b64 + b"\n")
                 return True
-            except Exception as e:
-                print(f"[serial] art err: {e}")
+            except Exception:
+                self._close_serial()
                 return False
         if self.host:
             try:
@@ -279,8 +331,9 @@ class Transport:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Clawd Ekran PC Bridge")
-    ap.add_argument("--host", default="clawd-desk.local", help="ESP32 Wi-Fi IP or hostname")
-    ap.add_argument("--port", default=None, help="USB COM port (e.g. COM5); overrides --host")
+    ap.add_argument("--host", default=None, help="ESP32 Wi-Fi IP or hostname (e.g. clawd-desk.local)")
+    ap.add_argument("--port", default=None, help="Specific USB COM port (e.g. COM9)")
+    ap.add_argument("--auto", action="store_true", help="Auto-detect CYD USB port & auto-reconnect")
     ap.add_argument("--durum-dir", default=str(DEFAULT_DURUM_DIR))
     ap.add_argument("--test-once", action="store_true", help="Print one JSON snapshot and exit")
     args = ap.parse_args()
@@ -295,7 +348,7 @@ def main() -> int:
         payload = {
             "v": 2,
             "lang": "tr",
-            "clock": datetime.now().strftime("%H:%M"),
+            "clock": format_tr_datetime(),
             "mode": cs["mode"],
             "home": cs["home"],
             "limits": quotas.get_limits(force=True),
@@ -315,19 +368,27 @@ def main() -> int:
             print(f"[art] 80x80 RGB565 hazir ({len(media['art_bytes'])} byte, hash={media['art_hash']})")
         return 0
 
-    transport = Transport(host=None if args.port else args.host, port=args.port)
+    use_auto = args.auto or (not args.host and not args.port)
+    transport = Transport(host=args.host if not (args.port or use_auto) else None, port=args.port, auto_usb=use_auto)
     cmd_q: queue.Queue[str] = queue.Queue()
     hotkeys = HotkeyListener(on_cmd=lambda c: cmd_q.put(c))
     hotkeys.start()
 
-    target = f"USB {args.port}" if args.port else f"Wi-Fi http://{args.host}"
+    target = f"USB {args.port}" if args.port else ("USB OTO-ALGI" if use_auto else f"Wi-Fi http://{args.host}")
     print(f"Clawd Ekran Koprusu basladi -> {target}")
     print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol (sayfa) | M (muzik) | F (yuz ac/kapa) | W (USB/Wi-Fi) | L (RGB LED)")
 
     last_art_hash = ""
+    was_connected = False
     last_push = 0.0
     try:
         while True:
+            # Reset art cache on reconnect so album art is re-sent immediately
+            connected = transport.is_serial_connected() if (args.port or use_auto) else True
+            if connected and not was_connected:
+                last_art_hash = ""
+            was_connected = connected
+
             # Handle touch events sent back from the screen (e.g. Play/Pause)
             for ev in transport.poll_events():
                 if ev == "play_pause":
@@ -354,7 +415,7 @@ def main() -> int:
                 payload = {
                     "v": 2,
                     "lang": "tr",
-                    "clock": datetime.now().strftime("%H:%M"),
+                    "clock": format_tr_datetime(),
                     "mode": cs["mode"],
                     "home": cs["home"],
                     "limits": quotas.get_limits(),

@@ -16,7 +16,7 @@ struct UiCtx {
   int sel = 0;                 // selected session
   uint32_t frame = 0;          // animation frame
   Mood mood = MOOD_IDLE;       // Clawd on the home screen
-  char clock[8] = "--:--";
+  char clock[36] = "--:--";
   char status[40] = "CLAWD DESK";  // top-left label on the home screen
   int dotCount = 0;            // rotation page dots
   int dotActive = 0;

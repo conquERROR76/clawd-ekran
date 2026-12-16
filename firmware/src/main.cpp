@@ -313,7 +313,9 @@ static void updateLed(uint32_t now) {
 
 // ----------------------------------------------------------------- frame
 static void fillCtx(uint32_t now) {
-  if (!netClock(ui.clock, sizeof(ui.clock))) strlcpy(ui.clock, jstr(g_state["clock"], "--:--"), sizeof(ui.clock));
+  const char* pcClock = jstr(g_state["clock"]);
+  if (pcClock && *pcClock) strlcpy(ui.clock, pcClock, sizeof(ui.clock));
+  else if (!netClock(ui.clock, sizeof(ui.clock))) strlcpy(ui.clock, "--:--", sizeof(ui.clock));
 
   if (!g_haveLiveData) snprintf(ui.status, sizeof(ui.status), "DEMO · %s", netIp().c_str());
   else if (now - g_lastUpdateMs > STALE_MS) strlcpy(ui.status, L().noConnection, sizeof(ui.status));
