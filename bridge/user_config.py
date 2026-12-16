@@ -197,7 +197,7 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(b, dict):
                 continue
             btype = str(b.get("type") or "hotkey").lower()
-            if btype not in ("hotkey", "media", "open", "text"):
+            if btype not in ("hotkey", "media", "open", "text", "ss_tg"):
                 btype = "hotkey"
             col = str(b.get("color") or "#D97757").strip()
             if not (col.startswith("#") and len(col) == 7):

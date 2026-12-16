@@ -31,6 +31,7 @@ from agenda import AgendaLoader
 from ai_limits import QuotaCache
 from audio_meter import AudioPeakMeter
 from clipboard_mgr import ClipboardManager
+from edit_timer import EditTimer
 from exports_mgr import ExportsManager
 from hotkeys import HotkeyListener
 from lyrics import LyricsFetcher
@@ -41,6 +42,7 @@ from macros import (
     resolve_macro_page_index,
 )
 from pc_monitor import PCMonitor
+from screenshot_tg import ScreenshotSender
 from smtc_spotify import poll_media
 from studio_app import STUDIO_HOST, STUDIO_PORT, StudioState, start_studio_server
 from user_config import UserConfig
@@ -546,6 +548,8 @@ def main() -> int:
     clip_mgr = ClipboardManager()
     voice_rec = VoiceNoteRecorder(get_out_dir=lambda: Path(user_cfg.get_copy()["voice_dir"]))
     lyrics = LyricsFetcher()
+    edit_timer = EditTimer(DATA_DIR / "edit_timer.json")
+    ss_sender = ScreenshotSender(out_dir=BRIDGE_DIR.parent / "screenshots")
 
     if args.test_once:
         time.sleep(0.25)
@@ -556,7 +560,7 @@ def main() -> int:
         ag_live = quotas.get_antigravity(user_cfg.get_antigravity_payload, force=True)
         lyr = lyrics.get_payload(media["title"], media["artist"], media["pos"]) if media else None
         payload = {
-            "v": 6,
+            "v": 7,
             "lang": "tr",
             "clock": format_tr_datetime(),
             "time": datetime.now().strftime("%H:%M"),
@@ -567,6 +571,8 @@ def main() -> int:
             "agenda": agenda_rows,
             "agenda_alert": agenda_alert,
             "pc": snap["pc"],
+            "timer": edit_timer.poll(snap["fg_app"]),
+            "ss_busy": ss_sender.busy,
             "render": snap["render"],
             "render_done": snap["render_done"],
             "mic": snap["mic"],
@@ -603,6 +609,7 @@ def main() -> int:
     voice_rec.on_change = wake_ev.set
     lyrics.on_change = wake_ev.set
     agenda.on_change = wake_ev.set
+    ss_sender.on_done = wake_ev.set
     media_playing_flag = [False]
 
     def _toggle_voice() -> str:
@@ -610,9 +617,17 @@ def main() -> int:
         wake_ev.set()
         return res
 
+    def _trigger_ss() -> bool:
+        ok = ss_sender.trigger()
+        wake_ev.set()
+        return ok
+
     def _on_studio_cmd(cmd: str) -> None:
         if cmd == "voice_toggle":
             _toggle_voice()
+        elif cmd == "ss_tg":
+            _trigger_ss()
+            cmd_q.put("ss_toast")
         else:
             cmd_q.put(cmd)
             wake_ev.set()
@@ -648,6 +663,7 @@ def main() -> int:
             on_macro_page=_on_studio_page,
             on_voice_toggle=_toggle_voice,
             on_agenda_sync=lambda: agenda.sync_daily_if_needed(force=True),
+            on_ss_tg=_trigger_ss,
         )
         if studio_srv and args.open_studio:
             webbrowser.open(f"http://{STUDIO_HOST}:{STUDIO_PORT}")
@@ -674,7 +690,7 @@ def main() -> int:
                     print("[screen] Play/Pause tetiklendi")
                 elif etype == "macro":
                     idx = int(ev.get("id", -1))
-                    lbl = execute_macro_button(user_cfg, current_fg_app, idx, manual_macro_until)
+                    lbl = execute_macro_button(user_cfg, current_fg_app, idx, manual_macro_until, on_ss_tg=_trigger_ss)
                     if lbl:
                         print(f"[macro] {current_fg_app or 'genel'} #{idx + 1} -> {lbl}")
                 elif etype == "macro_page":
@@ -707,6 +723,9 @@ def main() -> int:
                 elif etype == "lyrics_scroll":
                     lyrics.scroll_by(int(ev.get("dir", 1)))
                     wake_ev.set()
+                elif etype == "ss_tg":
+                    _trigger_ss()
+                    print("[ss] Tek tik ekran goruntusu -> Telegram tetiklendi")
                 elif etype == "exp_scroll":
                     exports_mgr.scroll_by(int(ev.get("dir", 1)))
                     wake_ev.set()
@@ -757,7 +776,7 @@ def main() -> int:
                 )
 
                 payload = {
-                    "v": 6,
+                    "v": 7,
                     "lang": "tr",
                     "clock": format_tr_datetime(),
                     "time": datetime.now().strftime("%H:%M"),
@@ -768,6 +787,8 @@ def main() -> int:
                     "agenda": agenda_rows,
                     "agenda_alert": agenda_alert,
                     "pc": snap["pc"],
+                    "timer": edit_timer.poll(current_fg_app),
+                    "ss_busy": ss_sender.busy,
                     "render": snap["render"],
                     "render_done": snap["render_done"],
                     "mic": snap["mic"],

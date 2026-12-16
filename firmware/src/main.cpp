@@ -41,7 +41,7 @@ static DisplayMode displayMode = (DisplayMode)DISPLAY_MODE_DEFAULT;
 static uint32_t happyUntil = 0;
 static uint32_t toastUntil = 0;
 
-static Screen rot[18];
+static Screen rot[20];
 static int rotN = 0;
 
 static uint32_t seenVersion = 0;
@@ -63,6 +63,8 @@ static void buildRotation() {
   rot[rotN++] = SCR_LIMITS;
   rot[rotN++] = SCR_MUSIC;
   rot[rotN++] = SCR_MACROS;
+  rot[rotN++] = SCR_TIMER;
+  rot[rotN++] = SCR_CALC;
   rot[rotN++] = SCR_VOICE;
   rot[rotN++] = SCR_EXPORTS;
   rot[rotN++] = SCR_CLIPBOARD;
@@ -266,6 +268,32 @@ static void handleTap(const TouchEvent& te) {
       Serial.printf("{\"ev\":\"voice_scroll\",\"dir\":%d}\n", y < 150 ? -1 : 1);
       return;
     }
+    if (ui.screen == SCR_TIMER) {
+      if (y >= 190) {
+        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < 214) {
+          Serial.println("{\"ev\":\"ss_tg\"}");
+          customToast = "SS Telegram'a Atılıyor...";
+          toastUntil = now + 1500;
+        } else go(rot[(ri + 1) % rotN]);
+      }
+      return;
+    }
+    if (ui.screen == SCR_CALC) {
+      if (y < 76) {
+        if (x < 82) ui.calcSec = max(15, ui.calcSec - 15);
+        else if (x < 158) ui.calcSec = min(7200, ui.calcSec + 15);
+        else if (x < 235) ui.calcSec = min(7200, ui.calcSec + 60);
+        else ui.calcTarget = (ui.calcTarget + 1) % 4;
+        return;
+      }
+      if (y >= 190) {
+        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < 214) ui.calcSec = 60;
+        else go(rot[(ri + 1) % rotN]);
+      }
+      return;
+    }
     if (ui.screen == SCR_FACE_MENU) {
       if (y >= 190) {
         if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
@@ -442,6 +470,13 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_AGENDA);
   } else if (!strcmp(cmd, "macros")) {
     go(SCR_MACROS);
+  } else if (!strcmp(cmd, "timer")) {
+    go(SCR_TIMER);
+  } else if (!strcmp(cmd, "calc")) {
+    go(SCR_CALC);
+  } else if (!strcmp(cmd, "ss_toast")) {
+    customToast = "SS Telegram'a Atılıyor...";
+    toastUntil = now + 1600;
   } else if (!strcmp(cmd, "voice")) {
     go(SCR_VOICE);
   } else if (!strcmp(cmd, "face_menu")) {
@@ -469,6 +504,8 @@ static void handleRemoteCmd(const char* cmd) {
       Serial.printf("{\"ev\":\"clip_scroll\",\"dir\":%d}\n", dir);
     } else if (ui.screen == SCR_VOICE) {
       Serial.printf("{\"ev\":\"voice_scroll\",\"dir\":%d}\n", dir);
+    } else if (ui.screen == SCR_CALC) {
+      ui.calcSec = constrain(ui.calcSec + (dir > 0 ? 15 : -15), 15, 7200);
     } else if (ui.screen == SCR_MUSIC) {
       if (musicIsLyricsView()) Serial.printf("{\"ev\":\"lyrics_scroll\",\"dir\":%d}\n", dir);
       else musicToggleLyrics();

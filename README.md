@@ -18,7 +18,7 @@ ESP32-2432S028R ("Cheap Yellow Display" / CYD) için geliştirilmiş kapsamlı *
 - **Detaylı PC Durumu (`SCR_PC`, `Ctrl+Shift+Alt+P`):** CPU `%` & `°C`, GPU `%` & `°C`, VRAM, RAM, anlık İnternet **Download / Upload**, Disk `C:` ve mikrofon `ON AIR` rozeti.
 - **Telegram Export Geçmişi (`SCR_EXPORTS`, `Ctrl+Shift+Alt+E`):** Tek dokunuşla Telegram'a yeniden gönderme + sol oklarla listeyi kaydırma.
 - **Canlı Windows Pano (`SCR_CLIPBOARD`, `Ctrl+Shift+Alt+B`):** Son pano öğelerini (HEX renk kutusuyla) görüp tek dokunuşla yapıştırma.
-- **Günlük Otomatik Google Takvim (`SCR_AGENDA`), 10 Oda Tabelası (`SCR_SIGN`), Export Pre-Flight (`SCR_CHECKLIST`) ve Render Nöbetçisi (`SCR_RENDER`).**
+- **Günlük Otomatik Google Takvim (`SCR_AGENDA`), Kurgu Kronometresi (`SCR_TIMER`), Kurgu Bitrate Hesaplayıcı (`SCR_CALC`), Tek Tık Orijinal Kalite SS → Telegram (`Ctrl+Shift+Alt+X`), 10 Oda Tabelası (`SCR_SIGN`), Export Pre-Flight (`SCR_CHECKLIST`) ve Render Nöbetçisi (`SCR_RENDER`).**
 
 ## Global Klavye Kısayolları (`Ctrl + Shift + Alt + ...`)
 
@@ -27,6 +27,9 @@ ESP32-2432S028R ("Cheap Yellow Display" / CYD) için geliştirilmiş kapsamlı *
 | `Sağ` / `Sol Ok` | Sayfalar arası geçiş |
 | `Yukarı` / `Aşağı Ok` | Alt sayfa değiştir / listeyi kaydır (Makro seti, Export, Pano, Sesli Not, Sözler, Tabela, Tema) |
 | `P` | PC Durumu |
+| `T` | Otomatik Proje Kurgu Kronometresi |
+| `H` | Kurgu Matematik / Bitrate Hesaplayıcı |
+| `X` | Tek Tık Orijinal Kalite Ekran Görüntüsü → Telegram |
 | `G` | Antigravity 4'lü Kota |
 | `V` | Sesli Fikirler (Başlat / Durdur / Liste) |
 | `E` | Telegram Export Geçmişi |

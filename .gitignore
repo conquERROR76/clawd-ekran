@@ -10,6 +10,7 @@ dist/
 build/
 *.spec
 logs/
+screenshots/
 bridge/agenda_cache.json
 bridge/calendar_config.json
 bridge/config_user.json

@@ -10,7 +10,10 @@ Bindings:
   Ctrl + Shift + Alt + B     -> "clipboard"   (Live Clipboard History screen)
   Ctrl + Shift + Alt + E     -> "exports"     (Telegram Export Resend screen)
   Ctrl + Shift + Alt + G     -> "antigravity" (Antigravity 4-Quota screen)
+  Ctrl + Shift + Alt + H     -> "calc"        (Edit Bitrate / Frame Calculator)
   Ctrl + Shift + Alt + P     -> "pc"          (PC Monitor screen)
+  Ctrl + Shift + Alt + T     -> "timer"       (Auto Project Edit Timer screen)
+  Ctrl + Shift + Alt + X     -> "ss_tg"       (Lossless Screenshot -> Telegram)
   Ctrl + Shift + Alt + M     -> "music"       (3D Vinyl Music Player)
   Ctrl + Shift + Alt + K     -> "macros"      (Dynamic Macro Pad)
   Ctrl + Shift + Alt + C     -> "checklist"   (Export Pre-Flight Checklist)
@@ -47,13 +50,16 @@ VK_C = 0x43
 VK_E = 0x45
 VK_F = 0x46
 VK_G = 0x47
+VK_H = 0x48
 VK_K = 0x4B
 VK_L = 0x4C
 VK_M = 0x4D
 VK_P = 0x50
 VK_S = 0x53
+VK_T = 0x54
 VK_V = 0x56
 VK_W = 0x57
+VK_X = 0x58
 
 HOTKEY_MAP = {
     1: (COMBO, VK_RIGHT, "next", "Ctrl+Shift+Alt+Sağ"),
@@ -73,6 +79,9 @@ HOTKEY_MAP = {
     15: (COMBO, VK_V, "voice", "Ctrl+Shift+Alt+V"),
     16: (COMBO, VK_UP, "sub_up", "Ctrl+Shift+Alt+Yukarı"),
     17: (COMBO, VK_DOWN, "sub_down", "Ctrl+Shift+Alt+Aşağı"),
+    18: (COMBO, VK_T, "timer", "Ctrl+Shift+Alt+T"),
+    19: (COMBO, VK_H, "calc", "Ctrl+Shift+Alt+H"),
+    20: (COMBO, VK_X, "ss_tg", "Ctrl+Shift+Alt+X"),
 }
 
 

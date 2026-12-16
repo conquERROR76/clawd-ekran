@@ -82,6 +82,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
         on_macro_page: Callable[[int], None] | None,
         on_voice_toggle: Callable[[], str] | None,
         on_agenda_sync: Callable[[], None] | None,
+        on_ss_tg: Callable[[], bool] | None,
         ui_path: Path,
         **kwargs: Any,
     ):
@@ -92,6 +93,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
         self.on_macro_page = on_macro_page
         self.on_voice_toggle = on_voice_toggle
         self.on_agenda_sync = on_agenda_sync
+        self.on_ss_tg = on_ss_tg
         self.ui_path = ui_path
         super().__init__(*args, **kwargs)
 
@@ -188,8 +190,13 @@ class _StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/macro/test":
-            lbl = execute_button_spec(body)
+            lbl = execute_button_spec(body, on_ss_tg=self.on_ss_tg)
             self._send_json(HTTPStatus.OK, {"ok": bool(lbl), "label": lbl})
+            return
+
+        if path == "/api/ss-tg":
+            ok = bool(self.on_ss_tg and self.on_ss_tg())
+            self._send_json(HTTPStatus.OK, {"ok": ok})
             return
 
         if path == "/api/voice/toggle":
@@ -223,6 +230,7 @@ def start_studio_server(
     on_macro_page: Callable[[int], None] | None = None,
     on_voice_toggle: Callable[[], str] | None = None,
     on_agenda_sync: Callable[[], None] | None = None,
+    on_ss_tg: Callable[[], bool] | None = None,
     port: int = STUDIO_PORT,
 ) -> ThreadingHTTPServer | None:
     ui_path = _find_ui_html()
@@ -235,6 +243,7 @@ def start_studio_server(
         on_macro_page=on_macro_page,
         on_voice_toggle=on_voice_toggle,
         on_agenda_sync=on_agenda_sync,
+        on_ss_tg=on_ss_tg,
         ui_path=ui_path,
     )
     try:

@@ -51,6 +51,8 @@ struct Lang {
   const char* clipboardTitle;
   const char* voiceTitle;
   const char* faceMenuTitle;
+  const char* timerTitle;
+  const char* calcTitle;
   bool percentFirst;         // "%62" (tr) or "62%" (en)
 };
 
