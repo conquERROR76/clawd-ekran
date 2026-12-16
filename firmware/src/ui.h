@@ -3,12 +3,14 @@
 #include "clawd.h"
 
 enum Screen : uint8_t {
-  SCR_HOME, SCR_AGENDA, SCR_LIMITS, SCR_MUSIC, SCR_LIVE,  // rotation + hotkey
+  SCR_HOME, SCR_PC, SCR_AGENDA, SCR_LIMITS, SCR_MUSIC,
+  SCR_MACROS, SCR_CHECKLIST, SCR_SIGN,
+  SCR_RENDER, SCR_LIVE,
   SCR_ATTENTION, SCR_DONE,                                // events
-  SCR_SESSIONS, SCR_DETAIL,                   // opened by touch
-  SCR_NIGHT,                                  // light sensor
-  SCR_FACE,                                   // face mode: Clawd's face only
-  SCR_MESSAGE                                 // boot / Wi-Fi setup messages
+  SCR_SESSIONS, SCR_DETAIL,                               // opened by touch
+  SCR_NIGHT,                                              // light sensor
+  SCR_FACE,                                               // face mode: Clawd's face only
+  SCR_MESSAGE                                             // boot / Wi-Fi setup messages
 };
 
 struct UiCtx {
@@ -24,6 +26,9 @@ struct UiCtx {
   const char* toast = nullptr; // short message drawn over the screen
   const char* msgTitle = "";
   const char* msgBody = "";
+  uint8_t checkMask = 0;
+  uint8_t signMode = 0;
+  int8_t macroFlash = -1;
 };
 
 void uiBegin(TFT_eSPI& tft);

@@ -9,6 +9,7 @@ static bool wasTouched = false;
 static bool holdFired = false;
 static uint32_t lastTouchMs = 0, pressStart = 0, lastSeen = 0;
 static Zone pressZone = ZONE_NONE;
+static int pressX = 0, pressY = 0;
 
 static bool bootDown = false;
 static bool bootLongFired = false;
@@ -39,10 +40,12 @@ void hwBegin() {
   hwBacklight(BL_DAY);
 }
 
-static TouchEvent makeEvent(Zone z, bool hold) {
+static TouchEvent makeEvent(Zone z, bool hold, int x, int y) {
   TouchEvent e;
   e.zone = z;
   e.hold = hold;
+  e.x = x;
+  e.y = y;
   return e;
 }
 
@@ -59,25 +62,30 @@ TouchEvent hwReadTouch() {
       int x = map(p.x, TOUCH_X_MIN, TOUCH_X_MAX, 0, 320);
       if (TOUCH_FLIP_X) x = 320 - x;
       x = constrain(x, 0, 319);
+      int y = map(p.y, TOUCH_Y_MIN, TOUCH_Y_MAX, 0, 240);
+      if (TOUCH_FLIP_Y) y = 240 - y;
+      y = constrain(y, 0, 239);
+      pressX = x;
+      pressY = y;
       pressZone = x < 107 ? ZONE_LEFT : (x < 213 ? ZONE_MID : ZONE_RIGHT);
       pressStart = now;
       holdFired = false;
       wasTouched = true;
 #if TOUCH_DEBUG
-      Serial.printf("[touch] raw x=%d y=%d z=%d -> x=%d zone=%d\n", p.x, p.y, p.z, x, pressZone);
+      Serial.printf("[touch] raw x=%d y=%d z=%d -> (%d,%d) zone=%d\n", p.x, p.y, p.z, x, y, pressZone);
 #endif
     }
     lastSeen = now;
     if (!holdFired && now - pressStart >= TOUCH_HOLD_MS) {
       holdFired = true;
-      return makeEvent(pressZone, true);
+      return makeEvent(pressZone, true, pressX, pressY);
     }
     return {};
   }
   if (wasTouched && now - lastSeen > 120) {
     wasTouched = false;
     lastTouchMs = now;
-    if (!holdFired) return makeEvent(pressZone, false);
+    if (!holdFired) return makeEvent(pressZone, false, pressX, pressY);
   }
   return {};
 }

@@ -41,6 +41,11 @@ struct Lang {
   const char* noMusic;
   const char* agenda;
   const char* noEvents;
+  const char* pcMonitor;
+  const char* macros;
+  const char* checklist;
+  const char* renderTitle;
+  const char* signTitle;
   bool percentFirst;         // "%62" (tr) or "62%" (en)
 };
 

@@ -6,11 +6,15 @@ Premiere Pro, After Effects, DaVinci Resolve, VS Code, Chrome, Spotify, and Beyi
 Bindings:
   Ctrl + Shift + Alt + Right -> "next"        (next screen)
   Ctrl + Shift + Alt + Left  -> "prev"        (previous screen)
-  Ctrl + Shift + Alt + M     -> "music"       (toggle 3D Vinyl Music Player)
+  Ctrl + Shift + Alt + A     -> "agenda"      (Agenda screen)
+  Ctrl + Shift + Alt + P     -> "pc"          (PC Monitor screen)
+  Ctrl + Shift + Alt + M     -> "music"       (3D Vinyl Music Player)
+  Ctrl + Shift + Alt + K     -> "macros"      (6-Key Editing Macro Pad)
+  Ctrl + Shift + Alt + C     -> "checklist"   (Export Pre-Flight Checklist)
+  Ctrl + Shift + Alt + S     -> "sign"        (Dorm ON AIR / Focus Sign)
   Ctrl + Shift + Alt + F     -> "face"        (toggle Full-Screen Clawd Face ON/OFF)
   Ctrl + Shift + Alt + L     -> "led_mode"    (cycle back RGB LED mode)
   Ctrl + Shift + Alt + W     -> "wifi_toggle" (toggle Safe USB <-> Wi-Fi mode)
-  Ctrl + Shift + Alt + A     -> "agenda"      (jump to Agenda screen)
 """
 from __future__ import annotations
 
@@ -29,20 +33,28 @@ COMBO = MOD_CONTROL | MOD_SHIFT | MOD_ALT | MOD_NOREPEAT
 
 VK_LEFT = 0x25
 VK_RIGHT = 0x27
-VK_M = 0x4D
-VK_F = 0x46
-VK_W = 0x57
-VK_L = 0x4C
 VK_A = 0x41
+VK_C = 0x43
+VK_F = 0x46
+VK_K = 0x4B
+VK_L = 0x4C
+VK_M = 0x4D
+VK_P = 0x50
+VK_S = 0x53
+VK_W = 0x57
 
 HOTKEY_MAP = {
     1: (COMBO, VK_RIGHT, "next", "Ctrl+Shift+Alt+Sağ"),
     2: (COMBO, VK_LEFT, "prev", "Ctrl+Shift+Alt+Sol"),
-    3: (COMBO, VK_M, "music", "Ctrl+Shift+Alt+M"),
-    4: (COMBO, VK_F, "face", "Ctrl+Shift+Alt+F"),
-    5: (COMBO, VK_W, "wifi_toggle", "Ctrl+Shift+Alt+W"),
-    6: (COMBO, VK_L, "led_mode", "Ctrl+Shift+Alt+L"),
-    7: (COMBO, VK_A, "agenda", "Ctrl+Shift+Alt+A"),
+    3: (COMBO, VK_A, "agenda", "Ctrl+Shift+Alt+A"),
+    4: (COMBO, VK_P, "pc", "Ctrl+Shift+Alt+P"),
+    5: (COMBO, VK_M, "music", "Ctrl+Shift+Alt+M"),
+    6: (COMBO, VK_K, "macros", "Ctrl+Shift+Alt+K"),
+    7: (COMBO, VK_C, "checklist", "Ctrl+Shift+Alt+C"),
+    8: (COMBO, VK_S, "sign", "Ctrl+Shift+Alt+S"),
+    9: (COMBO, VK_F, "face", "Ctrl+Shift+Alt+F"),
+    10: (COMBO, VK_L, "led_mode", "Ctrl+Shift+Alt+L"),
+    11: (COMBO, VK_W, "wifi_toggle", "Ctrl+Shift+Alt+W"),
 }
 
 
@@ -76,7 +88,7 @@ class HotkeyListener:
         if failed:
             print(f"[hotkey] UYARI - cakisan kisayollar: {', '.join(failed)}")
         else:
-            print("[hotkey] Tum kisayollar (7/7) cakismasiz kaydedildi.")
+            print(f"[hotkey] Tum kisayollar ({len(registered)}/{len(HOTKEY_MAP)}) cakismasiz kaydedildi.")
 
         msg = wintypes.MSG()
         try:

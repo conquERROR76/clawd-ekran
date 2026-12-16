@@ -47,6 +47,9 @@
 #define TOUCH_X_MIN        300
 #define TOUCH_X_MAX       3800
 #define TOUCH_FLIP_X         0
+#define TOUCH_Y_MIN        300
+#define TOUCH_Y_MAX       3800
+#define TOUCH_FLIP_Y         0
 #define TOUCH_DEBUG          0
 
 // Pins (ESP32-2432S028R)
@@ -83,6 +86,9 @@ constexpr uint16_t C_CHATGPT   = rgb(0x10A37F);
 constexpr uint16_t C_SPOTIFY   = rgb(0x1DB954);
 constexpr uint16_t C_AMBER     = rgb(0xF2C14E);
 constexpr uint16_t C_GREEN     = rgb(0x8FC27A);
+constexpr uint16_t C_RED       = rgb(0xE63946);
+constexpr uint16_t C_CYAN      = rgb(0x38BDF8);
+constexpr uint16_t C_PURPLE    = rgb(0xA78BFA);
 constexpr uint16_t C_IDLE      = rgb(0x6B6862);
 constexpr uint16_t C_DOT_OFF   = rgb(0x4A4844);
 constexpr uint16_t C_ROW       = rgb(0x1A1917);

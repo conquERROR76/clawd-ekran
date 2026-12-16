@@ -25,17 +25,23 @@ static UiCtx ui;
 static Preferences prefs;
 static bool invertColors = false;
 static bool wifiMode = false;
-static uint8_t ledMode = 0;  // 0=Oto, 1=Kapalı, 2=Turuncu, 3=Yeşil, 4=Mavi, 5=Mor
+static uint8_t ledMode = 0;  // 0=Oto, 1=Kapalı, 2=D65 6500K, 3=Turuncu, 4=Yeşil, 5=Mavi, 6=Mor
 static char customToastBuf[48] = "";
 static const char* customToast = nullptr;
 static char lastTrackTitle[48] = "";
 static char lastAlertTitle[48] = "";
+static bool prevRendering = false;
+static bool prevMic = false;
+static bool micAutoSign = false;
+static int lastRenderDoneId = -1;
+static uint32_t renderDoneUntil = 0;
+static uint32_t macroFlashUntil = 0;
 enum DisplayMode : uint8_t { MODE_NORMAL, MODE_AUTO, MODE_FACE };
 static DisplayMode displayMode = (DisplayMode)DISPLAY_MODE_DEFAULT;
 static uint32_t happyUntil = 0;
 static uint32_t toastUntil = 0;
 
-static Screen rot[6];
+static Screen rot[10];
 static int rotN = 0;
 
 static uint32_t seenVersion = 0;
@@ -51,9 +57,14 @@ static const char* mode() { return jstr(g_state["mode"], "idle"); }
 static void buildRotation() {
   rotN = 0;
   rot[rotN++] = SCR_HOME;
+  rot[rotN++] = SCR_PC;
   rot[rotN++] = SCR_AGENDA;
   rot[rotN++] = SCR_LIMITS;
   rot[rotN++] = SCR_MUSIC;
+  rot[rotN++] = SCR_MACROS;
+  rot[rotN++] = SCR_CHECKLIST;
+  rot[rotN++] = SCR_SIGN;
+  if (!g_state["render"].isNull() && (g_state["render"]["active"] | false)) rot[rotN++] = SCR_RENDER;
   if (!g_state["live"].isNull() && !strcmp(mode(), "working")) rot[rotN++] = SCR_LIVE;
   // Face mode is at the rightmost end ONLY when explicitly enabled via face mode
   if (displayMode == MODE_FACE) rot[rotN++] = SCR_FACE;
@@ -92,6 +103,38 @@ static void showMessage(const char* title, const char* body) {
 static void onStateChanged() {
   buildRotation();
   if (ui.screen == SCR_LIVE && rotIndex(SCR_LIVE) < 0) goHome();
+  if (ui.screen == SCR_RENDER && rotIndex(SCR_RENDER) < 0) goHome();
+
+  // Render Guard auto-jump + completion celebration
+  const bool rendering = !g_state["render"].isNull() && (g_state["render"]["active"] | false);
+  if (rendering && !prevRendering && ui.screen != SCR_ATTENTION) {
+    go(SCR_RENDER);
+  }
+  prevRendering = rendering;
+
+  JsonVariantConst rd = g_state["render_done"];
+  if (!rd.isNull()) {
+    const int rid = rd["id"] | 0;
+    if (rid != lastRenderDoneId) {
+      lastRenderDoneId = rid;
+      happyUntil = millis() + 8000;
+      renderDoneUntil = millis() + 6000;
+      snprintf(customToastBuf, sizeof(customToastBuf), "Render Bitti! (%s)", jstr(rd["dur"]));
+      customToast = customToastBuf;
+      toastUntil = millis() + 5000;
+    }
+  }
+
+  // Auto-Mic ON AIR sign
+  const bool micNow = g_state["mic"] | false;
+  if (micNow && !prevMic && ui.screen != SCR_ATTENTION) {
+    micAutoSign = true;
+    go(SCR_SIGN);
+  } else if (!micNow && prevMic && micAutoSign && ui.screen == SCR_SIGN) {
+    micAutoSign = false;
+    go(SCR_HOME);
+  }
+  prevMic = micNow;
 
   // "done" event: fire once per id
   JsonVariantConst d = g_state["done"];
@@ -154,7 +197,10 @@ static void onStateChanged() {
 }
 
 // ------------------------------------------------------------ user input
-static void handleTap(Zone z) {
+static void handleTap(const TouchEvent& te) {
+  const Zone z = te.zone;
+  const int x = te.x;
+  const int y = te.y;
   const uint32_t now = millis();
   lastTouch = now;
   const int n = max(1, uiSessionCount());
@@ -176,7 +222,6 @@ static void handleTap(Zone z) {
 
   const int ri = rotIndex(ui.screen);
   if (ri >= 0) {
-    // On Music screen: tapping the vinyl (LEFT or MID) toggles Play/Pause; RIGHT goes next
     if (ui.screen == SCR_MUSIC) {
       if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
       Serial.println("{\"ev\":\"play_pause\"}");
@@ -184,10 +229,52 @@ static void handleTap(Zone z) {
       toastUntil = now + 1100;
       return;
     }
+    if (ui.screen == SCR_MACROS) {
+      if (y >= 190) {
+        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+        else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      const int col = constrain((x - 12) / 101, 0, 2);
+      const int row = (y < 110) ? 0 : 1;
+      const int idx = row * 3 + col;
+      ui.macroFlash = static_cast<int8_t>(idx);
+      macroFlashUntil = now + 260;
+      Serial.printf("{\"ev\":\"macro\",\"id\":%d}\n", idx);
+      return;
+    }
+    if (ui.screen == SCR_CHECKLIST) {
+      if (y >= 196) {
+        if (x < 160) {
+          ui.checkMask = 0;
+          customToast = "Liste Sıfırlandı";
+          toastUntil = now + 1200;
+        } else {
+          go(rot[(ri + 1) % rotN]);
+        }
+        return;
+      }
+      if (y >= 26) {
+        const int idx = constrain((y - 26) / 28, 0, 5);
+        ui.checkMask ^= (1 << idx);
+        if (ui.checkMask == 0x3F) {
+          customToast = "Exporta Hazır! (6/6)";
+          toastUntil = now + 2200;
+        }
+      }
+      return;
+    }
+    if (ui.screen == SCR_SIGN) {
+      if (z == ZONE_LEFT) { go(rot[(ri - 1 + rotN) % rotN]); return; }
+      if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
+      ui.signMode = (ui.signMode + 1) % 4;
+      micAutoSign = false;
+      return;
+    }
     if (z == ZONE_LEFT) { go(rot[(ri - 1 + rotN) % rotN]); return; }
     if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
-    if (ui.screen == SCR_FACE) { go(SCR_HOME); return; }
-    go(SCR_SESSIONS);
+    if (ui.screen == SCR_HOME) { go(SCR_SESSIONS); return; }
+    go(rot[(ri + 1) % rotN]);
     return;
   }
   switch (ui.screen) {
@@ -202,7 +289,11 @@ static void handleTap(Zone z) {
       else goHome();
       break;
     case SCR_ATTENTION:
-      if (z == ZONE_MID) {
+      if (y >= 190 && x < 160) {
+        Serial.println("{\"ev\":\"ai_focus\"}");
+        customToast = "Pencere Öne Getirildi";
+        toastUntil = now + 1500;
+      } else if (z == ZONE_MID || (y >= 190 && x >= 160)) {
         int i = 0;
         for (JsonObjectConst s : g_state["sessions"].as<JsonArrayConst>()) {
           if (!strcmp(jstr(s["status"]), "waiting")) { ui.sel = i; break; }
@@ -218,9 +309,16 @@ static void handleTap(Zone z) {
 
 static void handleBoot() {
   lastTouch = millis();
-  if (rotIndex(ui.screen) >= 0) handleTap(ZONE_RIGHT);
-  else if (ui.screen == SCR_NIGHT || ui.screen == SCR_FACE) handleTap(ZONE_MID);
-  else goHome();
+  TouchEvent fake;
+  if (rotIndex(ui.screen) >= 0) {
+    fake.zone = ZONE_RIGHT; fake.x = 280; fake.y = 215;
+    handleTap(fake);
+  } else if (ui.screen == SCR_NIGHT || ui.screen == SCR_FACE) {
+    fake.zone = ZONE_MID; fake.x = 160; fake.y = 120;
+    handleTap(fake);
+  } else {
+    goHome();
+  }
 }
 
 static void handleRemoteCmd(const char* cmd) {
@@ -244,10 +342,21 @@ static void handleRemoteCmd(const char* cmd) {
     else go(SCR_MUSIC);
   } else if (!strcmp(cmd, "home")) {
     go(SCR_HOME);
+  } else if (!strcmp(cmd, "pc")) {
+    go(SCR_PC);
   } else if (!strcmp(cmd, "limits")) {
     go(SCR_LIMITS);
   } else if (!strcmp(cmd, "agenda")) {
     go(SCR_AGENDA);
+  } else if (!strcmp(cmd, "macros")) {
+    go(SCR_MACROS);
+  } else if (!strcmp(cmd, "checklist")) {
+    go(SCR_CHECKLIST);
+  } else if (!strcmp(cmd, "sign")) {
+    go(SCR_SIGN);
+  } else if (!strcmp(cmd, "render")) {
+    if (rotIndex(SCR_RENDER) >= 0) go(SCR_RENDER);
+    else go(SCR_PC);
   } else if (!strcmp(cmd, "face")) {
     // Toggle Full-Screen Face Mode ON/OFF cleanly
     if (ui.screen == SCR_FACE) {
@@ -280,9 +389,9 @@ static void handleRemoteCmd(const char* cmd) {
     toastUntil = now + 2200;
     if (!wifiMode && ui.screen == SCR_MESSAGE) goHome();
   } else if (!strcmp(cmd, "led_mode")) {
-    ledMode = (ledMode + 1) % 6;
+    ledMode = (ledMode + 1) % 7;
     prefs.putUChar("led", ledMode);
-    static const char* LED_NAMES[] = {"LED: Otomatik", "LED: Kapalı", "LED: Turuncu", "LED: Yeşil", "LED: Mavi", "LED: Mor"};
+    static const char* LED_NAMES[] = {"LED: Otomatik", "LED: Kapalı", "LED: D65 6500K", "LED: Turuncu", "LED: Yeşil", "LED: Mavi", "LED: Mor"};
     customToast = LED_NAMES[ledMode];
     toastUntil = now + 1800;
   }
@@ -309,24 +418,51 @@ static void updateNight(uint32_t now) {
 // ------------------------------------------------------------------- LED
 static void updateLed(uint32_t now) {
   if (ledMode == 1) { hwLed(0, 0, 0); return; }
-  if (ledMode == 2) { hwLed(LED_MAX, LED_MAX * 32 / 100, 0); return; }          // Turuncu
-  if (ledMode == 3) { hwLed(0, LED_MAX, LED_MAX * 20 / 100); return; }          // Yeşil
-  if (ledMode == 4) { hwLed(0, LED_MAX * 45 / 100, LED_MAX); return; }          // Mavi
-  if (ledMode == 5) { hwLed(LED_MAX * 65 / 100, 0, LED_MAX); return; }          // Mor
+  if (ledMode == 2) { hwLed(LED_MAX, LED_MAX * 92 / 100, LED_MAX * 85 / 100); return; } // D65 6500K
+  if (ledMode == 3) { hwLed(LED_MAX, LED_MAX * 32 / 100, 0); return; }                   // Turuncu
+  if (ledMode == 4) { hwLed(0, LED_MAX, LED_MAX * 20 / 100); return; }                   // Yeşil
+  if (ledMode == 5) { hwLed(0, LED_MAX * 45 / 100, LED_MAX); return; }                   // Mavi
+  if (ledMode == 6) { hwLed(LED_MAX * 65 / 100, 0, LED_MAX); return; }                   // Mor
 
   const bool stale = g_haveLiveData && now - g_lastUpdateMs > STALE_MS;
-  if (ui.screen == SCR_NIGHT || stale) { hwLed(0, 0, 0); return; }
+  if (ui.screen == SCR_NIGHT || (ui.screen == SCR_FACE && night) || stale) { hwLed(0, 0, 0); return; }
+
+  const bool micNow = g_state["mic"] | false;
+  if (micNow || (ui.screen == SCR_SIGN && (ui.signMode % 4) == 2)) {
+    hwLed(LED_MAX, 0, 0);  // Solid red ON AIR
+    return;
+  }
   if (ui.screen == SCR_ATTENTION || !strcmp(mode(), "waiting")) {
     if ((now / 400) % 2) hwLed(LED_MAX, LED_MAX * 55 / 100, 0);
     else hwLed(0, 0, 0);
     return;
   }
-  if (ui.screen == SCR_DONE) { hwLed(0, LED_MAX, 0); return; }
-  // Spotify breathing green on Music screen
+  if (ui.screen == SCR_DONE || now < renderDoneUntil || (ui.screen == SCR_CHECKLIST && ui.checkMask == 0x3F)) {
+    hwLed(0, LED_MAX, 0);
+    return;
+  }
+  if (ui.screen == SCR_SIGN) {
+    const uint8_t sm = ui.signMode % 4;
+    if (sm == 0) hwLed(0, LED_MAX * 45 / 100, LED_MAX);        // Derin Odak Mavi
+    else if (sm == 1) hwLed(LED_MAX, LED_MAX * 55 / 100, 0);   // Render Sarı
+    else hwLed(0, LED_MAX, LED_MAX * 20 / 100);                // Müsait Yeşil
+    return;
+  }
+  if (!g_state["render"].isNull() && (g_state["render"]["active"] | false)) {
+    const float v = 0.25f + 0.75f * (0.5f + 0.5f * sinf(now / 700.0f));
+    hwLed(LED_MAX * v, LED_MAX * v * 0.45f, 0);  // Render breathing amber
+    return;
+  }
+  // Spotify / Media breathing green on Music screen
   JsonObjectConst m = g_state["music"];
   if (ui.screen == SCR_MUSIC && !m.isNull() && (m["playing"] | false)) {
     const float v = 0.25f + 0.75f * (0.5f + 0.5f * sinf(now / 600.0f));
     hwLed(0, LED_MAX * v, LED_MAX * v * 0.25f);
+    return;
+  }
+  // D65 6500K Bias Light while Color Grading / Premiere / AE / DaVinci active
+  if (g_state["grading"] | false) {
+    hwLed(LED_MAX, LED_MAX * 92 / 100, LED_MAX * 85 / 100);
     return;
   }
   // Gentle amber pulse when a Google Calendar event is <=10 min away
@@ -433,8 +569,9 @@ void loop() {
     else if (ui.screen == SCR_FACE) go(SCR_HOME);
     else lastRotate = now;
   } else if (te.zone != ZONE_NONE) {
-    handleTap(te.zone);
+    handleTap(te);
   }
+  if (ui.macroFlash >= 0 && now > macroFlashUntil) ui.macroFlash = -1;
 
   updateNight(now);
 
