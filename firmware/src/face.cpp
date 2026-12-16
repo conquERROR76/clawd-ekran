@@ -1,5 +1,6 @@
 #include "face.h"
 #include "config.h"
+#include "data.h"
 #include "gfx.h"
 
 // The screen is a grid of 8 px "pixels": 40 x 30.
@@ -23,6 +24,7 @@ static struct {
   float dx = 0, dy = 0;
   bool spark = false;
   int z = 0;
+  uint32_t tick = 0;
 } f;
 
 // idle pose scheduler
@@ -31,9 +33,9 @@ static float idleDx = 0, idleDy = 0;
 static uint32_t poseUntil = 0, nextBlink = 0, blinkUntil = 0;
 
 static uint32_t rnd(uint32_t a, uint32_t b) { return a + esp_random() % (b - a + 1); }
+static bool eq(const char* a, const char* b) { return a && b && strcmp(a, b) == 0; }
 
 static void pickIdlePose(uint32_t now) {
-  // mostly calm eyes with small glances, now and then a cute pose
   const uint32_t r = esp_random() % 100;
   idleDx = idleDy = 0;
   if (idlePose != L_OPEN || r < 45) {
@@ -59,6 +61,7 @@ static void pickIdlePose(uint32_t now) {
 void faceUpdate(Mood mood, bool happy, bool night, uint32_t now) {
   f.dx = f.dy = 0;
   f.spark = false;
+  f.tick = now / 280;
 
   if (night) {
     f.look = L_SLEEP;
@@ -67,11 +70,10 @@ void faceUpdate(Mood mood, bool happy, bool night, uint32_t now) {
   }
   if (happy || mood == MOOD_HAPPY) {
     f.look = L_HAPPY;
-    f.dy = ((now / 300) % 2) ? -1 : 0;  // little bounce
+    f.dy = ((now / 300) % 2) ? -1 : 0;
     return;
   }
 
-  // blinking, shared by the open-eye looks
   if (now >= nextBlink) {
     blinkUntil = now + 300;
     nextBlink = now + rnd(2500, 6000);
@@ -83,7 +85,6 @@ void faceUpdate(Mood mood, bool happy, bool night, uint32_t now) {
     return;
   }
   if (mood == MOOD_WORKING) {
-    // reading code: narrowed eyes sliding slowly left and right
     f.look = blinking ? L_BLINK : L_FOCUS;
     f.dx = sinf(now / 1100.0f) * 3.0f;
     f.dy = 1;
@@ -105,13 +106,13 @@ static void block(float x, float y, float w, float h, uint16_t c) {
   gfx::rect(x0, y0, lroundf((x + w) * U) - x0, lroundf((y + h) * U) - y0, c);
 }
 
-// eye centers: x 13 and 27, y 13
+// eye centers: x 13 and 27, y 14
 static void eyePair(float w, float h, float dx, float dy) {
-  block(13 - w / 2 + dx, 13 - h / 2 + dy, w, h, EYE);
-  block(27 - w / 2 + dx, 13 - h / 2 + dy, w, h, EYE);
+  block(13 - w / 2 + dx, 14 - h / 2 + dy, w, h, EYE);
+  block(27 - w / 2 + dx, 14 - h / 2 + dy, w, h, EYE);
 }
 
-static void caret(float cx, float cy) {  // ^
+static void caret(float cx, float cy) {
   block(cx - 3, cy, 2, 2, EYE);
   block(cx - 1, cy - 2, 2, 2, EYE);
   block(cx + 1, cy, 2, 2, EYE);
@@ -124,29 +125,121 @@ static void heart(float cx, float cy) {
       if (rows[r][c] == 'X') block(cx - 3.5f + c, cy - 3 + r, 1, 1, EYE);
 }
 
+static void drawFaceGear() {
+  JsonObjectConst g = g_state["home"]["gear"];
+  if (g.isNull()) return;
+  const char* kafa  = jstr(g["kafa"]);
+  const char* boyun = jstr(g["boyun"]);
+  const char* yuz   = jstr(g["yuz"]);
+  const char* govde = jstr(g["govde"]);
+
+  // Subtle blush cheeks on full face
+  block(6, 19, 3, 1.2f, C_CLAY_LT);
+  block(31, 19, 3, 1.2f, C_CLAY_LT);
+
+  // Headwear along top edge of the face
+  if (eq(kafa, "baret")) {
+    block(4, 0, 32, 3.8f, rgb(0xFACC15));
+    block(2, 3.6f, 36, 1.4f, rgb(0xCA8A04));
+    block(18, 0, 4, 4.2f, C_TEXT);
+  } else if (eq(kafa, "tac")) {
+    const uint16_t gld = rgb(0xF2C14E);
+    block(11, 2.5f, 18, 2.5f, gld);
+    block(11, 0.5f, 3.5f, 2.2f, gld);
+    block(18.2f, 0, 3.6f, 2.8f, gld);
+    block(25.5f, 0.5f, 3.5f, 2.2f, gld);
+  } else if (eq(kafa, "pervane")) {
+    block(10, 1.5f, 20, 3.0f, rgb(0x3B82F6));
+    block(19, 0.5f, 2, 1.2f, C_TEXT);
+    const float pw = (f.tick % 2) ? 14.0f : 6.0f;
+    block(20.0f - pw * 0.5f, 0, pw, 1.0f, rgb(0xFACC15));
+  } else if (eq(kafa, "kep-kirmizi")) {
+    block(6, 0, 26, 3.8f, rgb(0xDC2626));
+    block(20, 3.4f, 18, 1.4f, rgb(0x991B1B));
+  } else if (eq(kafa, "bere")) {
+    block(7, 0.4f, 26, 4.0f, rgb(0x374151));
+    block(19, 0, 2.4f, 1.0f, rgb(0x1F2937));
+  }
+
+  // Eyewear over the eyes (moves subtly with f.dx/f.dy)
+  if (eq(yuz, "gozluk")) {
+    const uint16_t fr = rgb(0xFAF9F5);
+    const float ox = f.dx * 0.4f, oy = f.dy * 0.4f;
+    // Left lens frame
+    block(8 + ox, 9 + oy, 10, 1, fr);
+    block(8 + ox, 18 + oy, 10, 1, fr);
+    block(8 + ox, 9 + oy, 1, 10, fr);
+    block(17 + ox, 9 + oy, 1, 10, fr);
+    // Bridge
+    block(18 + ox, 12.5f + oy, 4, 1.2f, fr);
+    // Right lens frame
+    block(22 + ox, 9 + oy, 10, 1, fr);
+    block(22 + ox, 18 + oy, 10, 1, fr);
+    block(22 + ox, 9 + oy, 1, 10, fr);
+    block(31 + ox, 9 + oy, 1, 10, fr);
+  } else if (eq(yuz, "gozluk-3d")) {
+    const float ox = f.dx * 0.4f, oy = f.dy * 0.4f;
+    block(8 + ox, 9.5f + oy, 10, 8.5f, rgb(0xE63946));
+    block(22 + ox, 9.5f + oy, 10, 8.5f, rgb(0x38BDF8));
+    block(7 + ox, 8.5f + oy, 26, 1.2f, C_TEXT);
+    block(18 + ox, 12 + oy, 4, 1.5f, C_TEXT);
+  }
+
+  // Neckwear / Suit along bottom edge of the face
+  if (eq(govde, "takim-mor")) {
+    block(0, 24.5f, 40, 5.5f, rgb(0x6D3FC0));
+    block(15, 24.5f, 10, 3.0f, C_TEXT);
+    block(18.5f, 25.5f, 3, 4.5f, rgb(0x4C278E));
+  }
+  if (eq(boyun, "fular")) {
+    block(0, 24.5f, 40, 3.5f, rgb(0xD62828));
+    block(28, 25.5f, 6, 4.5f, rgb(0x9E1B1B));
+  } else if (eq(boyun, "papyon")) {
+    block(14.5f, 24.5f, 4.5f, 3.8f, rgb(0xE63946));
+    block(21.0f, 24.5f, 4.5f, 3.8f, rgb(0xE63946));
+    block(18.8f, 25.3f, 2.4f, 2.2f, C_TEXT);
+  } else if (eq(boyun, "kamera")) {
+    block(15, 24.0f, 10, 5.5f, rgb(0x262626));
+    block(18, 25.2f, 4, 3.2f, rgb(0x60A5FA));
+  }
+}
+
 void faceDraw() {
-  // the screen itself is the face: fill it with the case color
+  // The screen itself is the face: fill it with the case color
   gfx::rect(0, 0, gfx::W, gfx::H, FACE);
   switch (f.look) {
     case L_OPEN:  eyePair(4, 8, f.dx, f.dy); break;
     case L_BLINK: eyePair(4, 1, f.dx, f.dy + 1); break;
     case L_FOCUS: eyePair(4, 4, f.dx, f.dy + 1); break;
     case L_WIDE:  eyePair(5, 9, 0, -1); break;
-    case L_HAPPY: caret(13, 12 + f.dy); caret(27, 12 + f.dy); break;
+    case L_HAPPY: caret(13, 13 + f.dy); caret(27, 13 + f.dy); break;
     case L_WINK:
-      block(11, 9, 4, 8, EYE);
-      block(25, 13, 4, 1, EYE);
-      break;
-    case L_HEARTS: heart(13, 13); heart(27, 13); break;
-    case L_SLEEP:
-      block(11, 14, 4, 1, EYE);
+      block(11, 10, 4, 8, EYE);
       block(25, 14, 4, 1, EYE);
+      break;
+    case L_HEARTS: heart(13, 14); heart(27, 14); break;
+    case L_SLEEP:
+      block(11, 15, 4, 1, EYE);
+      block(25, 15, 4, 1, EYE);
       if (f.z >= 1) block(31, 7, 1, 1, C_TEXT);
       if (f.z >= 2) block(33, 4.5f, 1.5f, 1.5f, C_TEXT);
       break;
   }
+
+  // Full-screen project accessories (Fikret fular, Injector baret, gözlük, vb.)
+  drawFaceGear();
+
+  // Animated music note badge in top-right when Spotify is playing
+  JsonObjectConst m = g_state["music"];
+  if (!m.isNull() && (m["playing"] | false)) {
+    const float ny = (f.tick % 2) ? 2.0f : 2.6f;
+    block(35, ny, 1, 3.2f, C_BG);
+    block(35, ny, 2.8f, 0.9f, C_BG);
+    block(34.2f, ny + 2.6f, 1.8f, 1.3f, C_BG);
+  }
+
   if (f.spark) {
-    block(19, 4, 1, 1, C_TEXT);
-    block(21.5f, 2.5f, 1, 1, C_TEXT);
+    block(19, 5, 1, 1, C_TEXT);
+    block(21.5f, 3.5f, 1, 1, C_TEXT);
   }
 }

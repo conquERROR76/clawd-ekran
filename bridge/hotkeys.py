@@ -24,6 +24,7 @@ VK_RIGHT = 0x27
 VK_M = 0x4D
 VK_F = 0x46
 VK_W = 0x57
+VK_L = 0x4C
 
 HOTKEY_MAP = {
     1: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_RIGHT, "next"),
@@ -31,6 +32,7 @@ HOTKEY_MAP = {
     3: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_M, "music"),
     4: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F, "face"),
     5: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_W, "wifi_toggle"),
+    6: (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_L, "led_mode"),
 }
 
 
