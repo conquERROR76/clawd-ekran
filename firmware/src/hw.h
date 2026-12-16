@@ -9,6 +9,8 @@ enum BootPress : uint8_t { BOOT_NONE, BOOT_SHORT, BOOT_MEDIUM, BOOT_LONG };
 struct TouchEvent {
   Zone zone = ZONE_NONE;     // ZONE_NONE: nothing happened
   bool hold = false;         // true: held down instead of tapped
+  int x = 0;                 // mapped 0..319
+  int y = 0;                 // mapped 0..239
 };
 
 void hwBegin();
