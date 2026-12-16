@@ -164,6 +164,30 @@ static void drawLimits() {
   dots();
 }
 
+// --------------------------------------------------------------- AGENDA
+static void drawAgenda() {
+  topBar(L().agenda, C_MUTED);
+  JsonArrayConst arr = g_state["agenda"].as<JsonArrayConst>();
+  if (arr.isNull() || arr.size() == 0) {
+    textC(160, 125, L().noEvents, F_BODY, C_MUTED);
+    dots();
+    return;
+  }
+  int i = 0;
+  for (JsonObjectConst ev : arr) {
+    const int y = 30 + i * 48;
+    const bool live = ev["live"] | false;
+    const uint16_t col = live ? C_GREEN : jcolor(ev["color"], C_CLAY);
+    rrect(12, y, 296, 43, 8, live ? C_ROW_SEL : C_PANEL);
+    rect(12, y + 6, 4, 31, col);
+    textFit(24, y + 18, jstr(ev["time"]), F_BODY_B, live ? C_GREEN : C_TEXT, 78);
+    textR(298, y + 18, jstr(ev["when"]), F_LABEL, live ? C_GREEN : C_AMBER);
+    textFit(24, y + 35, jstr(ev["title"]), F_BODY, C_SOFT, 272);
+    if (++i >= 4) break;
+  }
+  dots();
+}
+
 // ----------------------------------------------------------------- LIVE
 static void drawLive() {
   JsonObjectConst live = g_state["live"];
@@ -344,6 +368,7 @@ static void drawMessage() {
 static void drawCurrent() {
   switch (C->screen) {
     case SCR_HOME:      drawHome(); break;
+    case SCR_AGENDA:    drawAgenda(); break;
     case SCR_LIMITS:    drawLimits(); break;
     case SCR_MUSIC:     musicDraw(C->clock, C->dotCount, C->dotActive, C->autoRotate); break;
     case SCR_LIVE:      drawLive(); break;

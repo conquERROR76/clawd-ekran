@@ -29,12 +29,13 @@ static uint8_t ledMode = 0;  // 0=Oto, 1=Kapalı, 2=Turuncu, 3=Yeşil, 4=Mavi, 5
 static char customToastBuf[48] = "";
 static const char* customToast = nullptr;
 static char lastTrackTitle[48] = "";
+static char lastAlertTitle[48] = "";
 enum DisplayMode : uint8_t { MODE_NORMAL, MODE_AUTO, MODE_FACE };
 static DisplayMode displayMode = (DisplayMode)DISPLAY_MODE_DEFAULT;
 static uint32_t happyUntil = 0;
 static uint32_t toastUntil = 0;
 
-static Screen rot[5];
+static Screen rot[6];
 static int rotN = 0;
 
 static uint32_t seenVersion = 0;
@@ -50,6 +51,7 @@ static const char* mode() { return jstr(g_state["mode"], "idle"); }
 static void buildRotation() {
   rotN = 0;
   rot[rotN++] = SCR_HOME;
+  rot[rotN++] = SCR_AGENDA;
   rot[rotN++] = SCR_LIMITS;
   rot[rotN++] = SCR_MUSIC;
   if (!g_state["live"].isNull() && !strcmp(mode(), "working")) rot[rotN++] = SCR_LIVE;
@@ -133,6 +135,22 @@ static void onStateChanged() {
       }
     }
   }
+
+  // Show 4-second alert toast when a calendar event is <=10 min away
+  JsonObjectConst al = g_state["agenda_alert"];
+  if (!al.isNull()) {
+    const char* title = jstr(al["title"]);
+    if (*title && strcmp(title, lastAlertTitle) != 0) {
+      strlcpy(lastAlertTitle, title, sizeof(lastAlertTitle));
+      if (ui.screen != SCR_ATTENTION) {
+        snprintf(customToastBuf, sizeof(customToastBuf), "Yaklaşıyor: %.32s", title);
+        customToast = customToastBuf;
+        toastUntil = millis() + 4000;
+      }
+    }
+  } else {
+    lastAlertTitle[0] = 0;
+  }
 }
 
 // ------------------------------------------------------------ user input
@@ -149,6 +167,12 @@ static void handleTap(Zone z) {
     return;
   }
   if (ui.screen == SCR_DONE) { goHome(); return; }
+  if (ui.screen == SCR_FACE) {
+    // Tapping anywhere on Full-Screen Face opens normal screens immediately
+    if (z == ZONE_LEFT) go(rot[(rotN >= 2 && rot[rotN - 1] == SCR_FACE) ? (rotN - 2) : (rotN - 1)]);
+    else go(SCR_HOME);
+    return;
+  }
 
   const int ri = rotIndex(ui.screen);
   if (ri >= 0) {
@@ -222,6 +246,8 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_HOME);
   } else if (!strcmp(cmd, "limits")) {
     go(SCR_LIMITS);
+  } else if (!strcmp(cmd, "agenda")) {
+    go(SCR_AGENDA);
   } else if (!strcmp(cmd, "face")) {
     // Toggle Full-Screen Face Mode ON/OFF cleanly
     if (ui.screen == SCR_FACE) {
@@ -301,6 +327,12 @@ static void updateLed(uint32_t now) {
   if (ui.screen == SCR_MUSIC && !m.isNull() && (m["playing"] | false)) {
     const float v = 0.25f + 0.75f * (0.5f + 0.5f * sinf(now / 600.0f));
     hwLed(0, LED_MAX * v, LED_MAX * v * 0.25f);
+    return;
+  }
+  // Gentle amber pulse when a Google Calendar event is <=10 min away
+  if (!g_state["agenda_alert"].isNull()) {
+    const float v = 0.20f + 0.80f * (0.5f + 0.5f * sinf(now / 500.0f));
+    hwLed(LED_MAX * v, LED_MAX * v * 0.55f, 0);
     return;
   }
   if (!strcmp(mode(), "working")) {
@@ -393,6 +425,7 @@ void loop() {
     // hold anywhere: next display mode (saved on the board)
     displayMode = (DisplayMode)((displayMode + 1) % 3);
     prefs.putUChar("mode", displayMode);
+    buildRotation();
     customToast = nullptr;
     toastUntil = now + 1800;
     lastTouch = now;
@@ -412,8 +445,6 @@ void loop() {
   if (!attention && ui.screen == SCR_ATTENTION) goHome();
   if (ui.screen == SCR_DONE && now > doneUntil) goHome();
   if ((ui.screen == SCR_SESSIONS || ui.screen == SCR_DETAIL) && now - lastTouch > BACK_HOME_MS) goHome();
-  // face mode: a peek at the info screens ends after a while
-  if (displayMode == MODE_FACE && rotIndex(ui.screen) >= 0 && now - lastTouch > BACK_HOME_MS) go(SCR_FACE);
   // at night the face sleeps on its own; the other modes show the night clock
   if (night && rotIndex(ui.screen) >= 0 && displayMode != MODE_FACE) go(SCR_NIGHT);
   if (!night && ui.screen == SCR_NIGHT) goHome();

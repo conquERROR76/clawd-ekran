@@ -10,6 +10,7 @@ Bindings:
   Ctrl + Shift + Alt + F     -> "face"        (toggle Full-Screen Clawd Face ON/OFF)
   Ctrl + Shift + Alt + L     -> "led_mode"    (cycle back RGB LED mode)
   Ctrl + Shift + Alt + W     -> "wifi_toggle" (toggle Safe USB <-> Wi-Fi mode)
+  Ctrl + Shift + Alt + A     -> "agenda"      (jump to Agenda screen)
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ VK_M = 0x4D
 VK_F = 0x46
 VK_W = 0x57
 VK_L = 0x4C
+VK_A = 0x41
 
 HOTKEY_MAP = {
     1: (COMBO, VK_RIGHT, "next", "Ctrl+Shift+Alt+Sağ"),
@@ -40,6 +42,7 @@ HOTKEY_MAP = {
     4: (COMBO, VK_F, "face", "Ctrl+Shift+Alt+F"),
     5: (COMBO, VK_W, "wifi_toggle", "Ctrl+Shift+Alt+W"),
     6: (COMBO, VK_L, "led_mode", "Ctrl+Shift+Alt+L"),
+    7: (COMBO, VK_A, "agenda", "Ctrl+Shift+Alt+A"),
 }
 
 
@@ -73,7 +76,7 @@ class HotkeyListener:
         if failed:
             print(f"[hotkey] UYARI - cakisan kisayollar: {', '.join(failed)}")
         else:
-            print("[hotkey] Tum kisayollar (6/6) cakismasiz kaydedildi.")
+            print("[hotkey] Tum kisayollar (7/7) cakismasiz kaydedildi.")
 
         msg = wintypes.MSG()
         try:

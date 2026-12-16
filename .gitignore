@@ -6,3 +6,6 @@ companion/dist/
 *.log
 .DS_Store
 Thumbs.db
+bridge/agenda_cache.json
+bridge/calendar_config.json
+bridge/__pycache__/

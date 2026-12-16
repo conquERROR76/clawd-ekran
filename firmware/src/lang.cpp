@@ -14,6 +14,7 @@ static const Lang EN = {
   "Resetting Wi-Fi", "The device restarts and opens the setup network.",
   "Normal mode", "Auto-rotate", "Face mode",
   "NOW PLAYING", "PLAYING", "PAUSED", "Nothing playing",
+  "AGENDA", "No upcoming events",
   false,
 };
 
@@ -28,6 +29,7 @@ static const Lang TR = {
   "Wi-Fi sıfırlanıyor", "Cihaz yeniden başlayıp kurulum ağını açacak.",
   "Normal mod", "Otomatik geçiş", "Yüz modu",
   "ŞİMDİ ÇALIYOR", "ÇALIYOR", "DURAKLATILDI", "Şarkı çalmıyor",
+  "AJANDA", "Yaklaşan etkinlik yok",
   true,
 };
 
