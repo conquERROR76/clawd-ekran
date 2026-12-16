@@ -7,18 +7,18 @@
 **ESP32-2432S028R ("Cheap Yellow Display" / CYD) için Masaüstü Akıllı Kontrol Deck'i, 3D Plak & Senkron Söz Oynatıcısı, Canlı PC Telemetrisi ve Çoklu Makro İstasyonu**
 
 [![Donanım](https://img.shields.io/badge/ESP32--2432S028R-CYD%202.8%22-D97757?style=for-the-badge&logo=espressif&logoColor=white)](#sistem-mimarisi)
-[![Sürüm](https://img.shields.io/badge/Sürüm-v1.1.0%20Portable-1DB954?style=for-the-badge&logo=github&logoColor=white)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.1.0)
+[![Sürüm](https://img.shields.io/badge/Sürüm-v1.0.0%20Portable-1DB954?style=for-the-badge&logo=github&logoColor=white)](https://github.com/conquERROR76/clawd-ekran/releases)
 [![Python](https://img.shields.io/badge/Python-3.12%20·%20Zero--Deps-60A5FA?style=for-the-badge&logo=python&logoColor=white)](#hızlı-kurulum)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#hızlı-kurulum)
 [![Lisans](https://img.shields.io/badge/Lisans-MIT-94A3B8?style=for-the-badge)](LICENSE)
 
-[Ekranlar & Özellikler](#ekranlar--özellikler) · [ClawdPad Studio](#clawdpad-studio) · [Sistem Mimarisi](#sistem-mimarisi) · [Global Kısayollar](#20-çakışmasız-global-kısayol) · [Hızlı Kurulum](#hızlı-kurulum)
+[Ekranlar & Özellikler](#ekranlar--özellikler) · [ClawdPad Studio](#clawdpad-studio) · [Sistem Mimarisi](#sistem-mimarisi) · [Tüm Kısayollar (32)](#32-çakışmasız-global-kısayol) · [Hızlı Kurulum](#hızlı-kurulum)
 
 </div>
 
 ---
 
-> **[Emiryz-162/clawd-desk](https://github.com/Emiryz-162/clawd-desk)** (MIT) temel alınarak sıfırdan genişletilmiştir. Dirençsel (resistive) dokunmatik ekranın hassasiyeti düşünülerek **sıfır kaydırma hareketi** ilkesiyle; tek dokunuş butonları, tam ekran maskot modları ve `Ctrl + Shift + Alt` çakışmasız klavye kısayollarıyla çalışacak şekilde tasarlanmıştır.
+> ESP32-2432S028R (2.8" 320×240 CYD) dirençsel dokunmatik ekranın hassasiyeti düşünülerek **sıfır kaydırma hareketi** ilkesiyle; tek dokunuş butonları, tam ekran maskot modları ve `Ctrl + Shift + Alt` çakışmasız klavye kısayollarıyla çalışacak şekilde baştan tasarlanmıştır.
 
 ---
 
@@ -35,23 +35,29 @@
 | **Canlı Senkron Sözler (LRCLIB)** | Şarkı süresiyle eşleşen (`/api/get` + skorlu `/api/search`) LRC zaman damgaları ve `0.25s` hızlı enterpolasyon ile satır satır anlık vurgu; düz sözlerde süreye göre orantılı takip ve 6 sn sonra oto-senkrona dönen manuel kaydırma. |
 | **Sadece Müzikte Ritim Tutan RGB LED** | Saf `ctypes` COM `IAudioMeterInformation` ile 15 Hz anlık sistem ses tepesi ölçülür; arka RGB LED **yalnızca Plak ekranındayken** müziğe göre ritim tutar. |
 
-### 2. Yapay Zekâ, Kota & İkinci Beyin
+### 2. Yapay Zekâ Maskotları, Ana Ekran 2 & Kişisel Takvim
 | Özellik | Detay |
 | :--- | :--- |
-| **Tam Ekran Maskot & Tema Menüsü** | **6 Tam Ekran Tema** (`Klasik Clawd`, `Neko-chan`, `Hoshino`, `Akane`, `Retro B-MO`, `Cyber Visor`). Klasik Clawd medyaya göre kulaklık, ekran, 3D gözlük veya mikrofon takar; proje durumuna göre renk/aksesuar giyer. |
+| **Dinamik Uygulama Maskotları** | Aktif pencere / AI oturumuna göre maskot değişir: Google 4 renkli **Antigravity & Gemini**, **Codex**, **Claude**, **T3 Code**, **Video Kurgu** (Premiere/AE/Resolve/CapCut/OBS...), **Grafik Tasarım** (Photoshop/Illustrator/InDesign/Figma...) ve **İnternet Tarayıcısı** (Chrome/Edge/Firefox...). İş bitince **"Bitti!"** bildirimi ve yeşil LED yanar. |
+| **Ana Ekran 2 (`SCR_DASH`)** | Canlı saniyeli analog + dijital saat, bugünü yuvarlak içine alan 30/31 günlük takvim, seçili şehir için ücretsiz Open-Meteo hava durumu + **AQI** + **Yağmur %** ve **4 Antigravity + 2 Claude** kotası tek ekranda. |
+| **Tam Ekran Maskot, Oto AI İfadesi & Dil (`TR/EN`)** | **12 Tam Ekran Tema** (`Klasik Clawd`, `Antigravity`, `Codex`, `T3 Code`, `Video Kurgu`, `Grafik`, `Tarayıcı`, `Neko-chan`, `Hoshino`, `Akane`, `Retro B-MO`, `Cyber Visor`). **Oto Maskot** açıkken aktif uygulamaya göre tema otomatik değişir; yalnızca **4 AI temasında** yazışma bitince ✓ rozetli özel sevinç yüzü çıkar. Alt ortadan `DİL: TR / LANG: EN` seçilir. |
 | **Antigravity 4'lü Otomatik Kota** | `agy usage --json` çıktısını her 120 saniyede bir sıfır token maliyetle okuyarak **Gemini** ve **Claude/GPT** 5 saatlik + haftalık kotalarını anlık senkronize eder. |
-| **Bölünmüş Sesli Fikir Kaydedici** | Üstte iki büyük **BAŞLAT** / **DURDUR** butonu, altta yerel `faster-whisper` (`C:\AI_Modelleri`) ile yazıya çevrilmiş son sesli notların kaydırılabilir listesi (`Sesli-Notlar`). |
-| **Google Takvim Günlük Senkron** | Günde 1 kez otomatik kontrol (`readonly`) ile yaklaşan toplantı/hatırlatmaları bildirim şeridi ve ajanda ekranında gösterir. |
+| **Bölünmüş Sesli Fikir Kaydedici** | Üstte iki büyük **BAŞLAT** / **DURDUR** butonu, altta yerel `faster-whisper` ile yazıya çevrilmiş sesli notların kaydırılabilir Markdown arşivi. |
+| **Kişisel Google Takvim (`.ics`)** | Web kurulumundan veya Studio'dan kendi gizli `.ics` takvim URL'ini bağla; kişisel veriler yalnızca yerel bilgisayarda (`calendar_config.json`) tutulur, repo ile paylaşılmaz. |
 
-### 3. Kurgu, Tasarım & Hızlı Araçlar
+### 3. Kurgu, Tasarım & Çift Makro İstasyonu
 | Özellik | Detay |
 | :--- | :--- |
-| **Akıllı Çoklu Makro İstasyonu** | Ön plandaki uygulamayı (`.exe`) otomatik tanır: **Premiere Pro, After Effects, DaVinci Resolve, Photoshop, Illustrator, CapCut ve Genel & Medya** hazır gelir; `12` sayfaya kadar özelleştirilebilir. |
-| **Otomatik Kurgu Kronometresi** | Kurgu ve tasarım yazılımlarında aktif çalışma süresini (2 dk hareketsizlikte otomatik duraklayarak) proje bazlı sayar ve günlük kaydeder. |
-| **Bitrate & Dosya Boyutu Hesaplayıcı** | Hedef kurgu süresi için (`15s` – `2sa`) `4K H.265`, `1080p Reels` ve `ProRes 422` tahmini çıktı boyutunu anlık hesaplar. |
-| **Tek Tık Orijinal Kalite SS → Telegram** | DPI duyarlı tam çözünürlüklü ekran görüntüsünü kayıpsız PNG olarak alır ve tek kısayol/butonla Telegram sohbetine gönderir. |
-| **Telegram Export Geçmişi & Canlı Pano** | Gönderilen son exportları listeden tek dokunuşla Telegram'a tekrar atar; Windows panosundaki son öğeleri (HEX renk kutusu dahil) tek tıkla aktif pencereye yapıştırır. |
-| **PC Donanım Telemetrisi & Oda Tabelası** | CPU `%` & `°C`, GPU `%` & `°C`, VRAM, RAM, anlık **Download / Upload** ağ hızı, Disk `C:`, `ON AIR` mikrofon durumu + **10 farklı Oda Tabelası**. |
+| **SS, Çift Monitör & Tam Ekran Kayıt (`SCR_CAPTURE`)** | Sol tuşla orijinal kalite PNG SS → Telegram; sağ üstle Windows Tam Ekran Kaydı (`Win+Shift+R`) → **Bitir & Telegram** veya **Çöp Kutusuna Taşı**; alt orta butonla çoklu monitör seçimi (**E1 / E2 / TUM**). |
+| **Çift Bağımsız Makro Ekranı (`K` & `J`)** | **Makro 1** ön plandaki `.exe` uygulamasına göre otomatik değişir; **Makro 2** ise özel **Sistem & Ses 4×3** sayfasıyla (Ses Çıkışı + canlı cihaz adı, Mik Sustur, Odak DND, Gece Işığı, Ses/Parlaklık ±%5, Ekran Kilit, Pomodoro) gelir ve iki makro ekranı asla aynı sayfayı göstermez. |
+| **Pomodoro & Mini Sistem Ses Mikseri (`O` & `U`)** | **Pomodoro (`O`)** `25/5` veya `50/10` odak halkası sunar; **Ses Mikseri (`U`)** dokunmatik ana ses & parlaklık çubuğu + Ses Çıkışı / Mikrofon / Odak (DND) kontrolü sağlar. |
+| **Gelişmiş Arka RGB LED Stüdyosu** | Studio üzerinden **Sistem (Otomatik)**, **Sabit Özel Renk (HEX/Seçici)**, **Gökkuşağı**, **Nefes Alma**, **2700K Sıcak Lamba**, **Stüdyo D65 (6500K)**, **Siber Nabız** veya **Kapalı** modları + parlaklık (`%10–%100`) anında seçilebilir. |
+| **Tamagotchi & Mini Oyunlar (`I` & `Q`)** | **Tamagotchi (`I`)**: ekrana özel **9 maskottan** dilediğini seç, besle, oyna, uyut, sev; seviye & kalıcı NVS istatistiği. **Mini Oyunlar (`Q`)**: `1/2 Zar`, `D4..D100 RPG`, `Yazı-Tura`, Studio'dan özelleştirilen `Karar Çarkı` ve `ms` `Refleks Testi`. |
+| **Canlı Piyasa & Maç Skoru (`1` & `2`)** | **Canlı Piyasa (`1`)**: Üst %60 grafikli ana kur (varsayılan Dolar) + `1S/1G/1H/1A/1Y` aralıkları; alt solda değer odaklı 2. kur (Gram Altın), alt sağda 4 düz metin kur (EUR, Çeyrek, Yarım, CHF). **Maç Skoru (`2`)**: Seçilen takımın sırası, puanı, son 3 & gelecek 3 maçı, maç anında kuş bakışı yeşil sahada canlı skor ve iki takım logosu. |
+| **Özelleştirilebilir Ekran Sırası & Kontrol Listesi** | Studio'daki **Ekranlar & Kontrol** sekmesinden 26 ekranı tek tıkla aç/kapa, sırasını değiştir, **4 Sabit Pano Kalıbı (`PIN`)** tanımla ve 6 maddelik **Export Kontrol Listesi**'ni kendi iş akışına göre düzenle. |
+| **Çalışma Sahneleri & Son İndirilenler (`Z` & `N`)** | **Çalışma Sahneleri (`Z`)** tek dokunuşla `Kurgu`, `Tasarım`, `Odak` veya `Gece` profilini (DND, Gece Işığı, RGB LED, ses, Makro 1, Pomodoro) uygular; **Son İndirilenler (`N`)** dosyayı açar veya Telegram'a atar. |
+| **Canlı Renk Seçici, Sabit Pano & Render → TG** | İmleç altındaki pikseli 10 Hz canlı olarak ekrana + RGB LED'e yansıtır (`SCR_COLOR`: **HEX, RGB, CMYK ve HSL**); üstteki sabit kalıpları veya panodaki metin/URL/HEX'i onaylı QR koda çevirir (`SCR_CLIPBOARD`). Render Kalkanı altından son export tek dokunuşla Telegram'a gider. |
+| **Tak-Çıkar USB + Windows Başlangıcı** | `ClawdPad_Studio.exe` açılışta arka planda (Sistem Tepsisi ikonuyla) çalışır; USB takılı değilken ~0% CPU harcar ve ekranı takar takmaz anında bağlanır. Görev Yöneticisi'nden veya tepsi ikonundan tek tıkla kapatılabilir. |
 
 ---
 
@@ -102,28 +108,49 @@ flowchart LR
 
 ---
 
-## 20 Çakışmasız Global Kısayol
+## 32 Çakışmasız Global Kısayol
 
-Tüm kısayollar **`Ctrl + Shift + Alt + ...`** kombinasyonuyla çalışır; Windows, Premiere Pro, After Effects ve tarayıcı kısayollarıyla çakışmaz:
+Tüm kısayollar **`Ctrl + Shift + Alt + ...`** kombinasyonuyla çalışır; Windows, Premiere Pro, After Effects ve tarayıcı kısayollarıyla çakışmaz. Detaylı liste ve donanım tuşu kombinasyonları: [docs/KISAYOLLAR.md](docs/KISAYOLLAR.md).
 
-| Kısayol | İşlev | Kısayol | İşlev |
-| :--- | :--- | :--- | :--- |
-| `Sağ` / `Sol Ok` | Ana sayfalar arası geçiş | `Yukarı` / `Aşağı Ok` | Alt sayfa / liste / şarkı sözü kaydırma |
-| `P` | PC Donanım & Ağ Telemetrisi | `T` | Otomatik Kurgu Kronometresi |
-| `H` | Kurgu Bitrate Hesaplayıcı | `X` | Anlık Kaliteli SS → Telegram |
-| `G` | Antigravity 4'lü Kota | `V` | Sesli Fikirler (Başlat / Durdur / Liste) |
-| `E` | Telegram Export Geçmişi | `B` | Canlı Windows Pano Geçmişi |
-| `A` | Google Takvim Ajanda | `M` | 3D Plak & Senkron Şarkı Sözleri |
-| `K` | Bağlamsal Makro Pedi | `C` | Export Pre-Flight Kontrol Listesi |
-| `S` | Oda Tabelası (10 Varyasyon) | `F` | Tam Ekran Maskot & Tema Menüsü |
-| `L` | Arka RGB LED Modu | `W` | Saf USB ↔ Wi-Fi Mod Geçişi |
+| Kategori | Kısayol | İşlev |
+| :--- | :--- | :--- |
+| **Gezinme** | `Ctrl + Shift + Alt + Sağ / Sol Ok` | Sonraki / Önceki sayfaya anında geçiş |
+| **Gezinme** | `Ctrl + Shift + Alt + Yukarı / Aşağı Ok` | Alt sayfa / liste / şarkı sözü / tabela kaydırma |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + D` | **Ana Ekran 2** (Analog + Dijital Saat, Takvim, Hava Durumu/AQI, 6'lı Kota) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + 1` | **Canlı Piyasa** (Üst %60 Grafik + 5 Zaman Aralığı / Alt %40 Kurlar) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + 2` | **Maç Skoru Bantı** (Lig Sırası, Son 3/Gelecek 3 & Canlı Yeşil Saha) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + P` | **PC Durumu** (CPU/GPU % & °C, VRAM, RAM, Ağ DL/UL, Disk C:) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + G` | **Antigravity 4'lü Kota** (Gemini & Claude/GPT 5s + 7g) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + A` | **Ajanda** (Google Takvim yaklaşan etkinlikler) |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + Y` | **Yakala & Kayıt** (SS → Telegram + Tam Ekran Video Kaydı → Telegram / Çöp) |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + X` | **Anlık Orijinal Kalite SS → Telegram** |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + R` | **Canlı Renk Seçici** (İmleç **HEX / RGB / CMYK / HSL** + RGB LED yansıtma) |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + B` | **Canlı Pano, Sabit Kalıplar & QR Kod** (Üstte sabit kalıplar + onaylı QR) |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + N` | **Son İndirilenler** (Klasörde Aç & Telegram'a At) |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + Z` | **Çalışma Sahneleri** (`Kurgu / Tasarım / Odak / Gece` tek dokunuş) |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + E` | **Telegram Export Geçmişi** (Tek dokunuşla tekrar gönder) |
+| **Kurgu & Ses** | `Ctrl + Shift + Alt + M` | **3D Dönen Plak** & LRCLIB Senkron Sözler |
+| **Kurgu & Ses** | `Ctrl + Shift + Alt + K` | **Makro Pedi 1** (Ön plandaki uygulamaya göre otomatik set) |
+| **Kurgu & Ses** | `Ctrl + Shift + Alt + J` | **Makro Pedi 2** (**Sistem & Ses 4×3** — Odak DND, Gece Işığı, Ses/Parlaklık, Mik, Pomodoro) |
+| **Kurgu & Ses** | `Ctrl + Shift + Alt + O` | **Pomodoro & Mola Zamanlayıcı** (`25/5` ve `50/10`) |
+| **Kurgu & Ses** | `Ctrl + Shift + Alt + U` | **Mini Sistem Ses Mikseri** (Ses, Parlaklık, Çıkış, Mik, DND) |
+| **Kurgu & Ses** | `Ctrl + Shift + Alt + T` | **Otomatik Kurgu Kronometresi** |
+| **Kurgu & Ses** | `Ctrl + Shift + Alt + H` | **Kurgu Bitrate & Kare Hesaplayıcı** |
+| **Kurgu & Ses** | `Ctrl + Shift + Alt + V` | **Sesli Fikirler** (Yerel Whisper ses kaydı & liste) |
+| **Kurgu & Ses** | `Ctrl + Shift + Alt + C` | **Export Pre-Flight Kontrol Listesi** |
+| **Görünüm & Donanım** | `Ctrl + Shift + Alt + I` | **Tamagotchi** (9 Bağımsız Maskot · Besle, Oyna, Uyut, Sev) |
+| **Görünüm & Donanım** | `Ctrl + Shift + Alt + Q` | **Mini Oyunlar** (1/2 Zar, RPG D4-D100, Yazı-Tura, Karar Çarkı, Refleks) |
+| **Görünüm & Donanım** | `Ctrl + Shift + Alt + S` | **Oda Tabelası** (10 hazır durum tabelası) |
+| **Görünüm & Donanım** | `Ctrl + Shift + Alt + F` | **Tam Ekran Clawd Yüz Modu** Aç / Kapa |
+| **Görünüm & Donanım** | `Ctrl + Shift + Alt + L` | **Arka RGB LED Modu** Döngüsü (Oto / Kapalı / D65 / Renkler) |
+| **Görünüm & Donanım** | `Ctrl + Shift + Alt + W` | **Saf USB ↔ Wi-Fi Mod Geçişi** |
 
 ---
 
 ## Hızlı Kurulum
 
 ### Seçenek 1 — Taşınabilir Windows Uygulaması (Önerilen)
-1. [Releases (v1.1.0)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.1.0) sayfasından **`ClawdPad_Studio_v1.1_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
+1. [Releases (v1.0.0)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.0.0) sayfasından **`ClawdPad_Studio_v1.0.0_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
 2. ESP32 CYD kartını Type-C / Micro-USB kablosuyla bilgisayara bağlayın.
 3. **`ClawdPad_Studio.exe`** dosyasını çalıştırın; COM portu (`CH340`/`CP210x`) otomatik algılanır ve Studio paneli `http://127.0.0.1:8765` adresinde açılır.
 
@@ -144,7 +171,6 @@ python -u bridge\kopru.py --auto --open-studio
 
 ---
 
-## Lisans & Teşekkür
+## Lisans
 
 - **MIT Lisansı** — [LICENSE](LICENSE)
-- Orijinal konsept ve açık kaynak temeli: [Emiryz-162/clawd-desk](https://github.com/Emiryz-162/clawd-desk)

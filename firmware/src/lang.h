@@ -43,6 +43,15 @@ struct Lang {
   const char* noEvents;
   const char* pcMonitor;
   const char* macros;
+  const char* macros2;
+  const char* pomodoroTitle;
+  const char* mixerTitle;
+  const char* scenesTitle;
+  const char* downloadsTitle;
+  const char* petTitle;
+  const char* gamesTitle;
+  const char* marketTitle;
+  const char* sportsTitle;
   const char* checklist;
   const char* renderTitle;
   const char* signTitle;
@@ -53,8 +62,14 @@ struct Lang {
   const char* faceMenuTitle;
   const char* timerTitle;
   const char* calcTitle;
+  const char* dashTitle;
+  const char* colorTitle;
+  const char* captureTitle;
   bool percentFirst;         // "%62" (tr) or "62%" (en)
 };
+
+void langSetOverride(const char* code);
+const char* langCode();
 
 const Lang& L();
 // Formats a percentage the way the current language writes it.

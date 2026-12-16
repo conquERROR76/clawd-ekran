@@ -8,7 +8,7 @@ For every PlatformIO environment it builds the firmware and writes:
     site/firmware/<env>/manifest.json      ESP Web Tools manifest
     site/firmware/<env>/*.bin              the four parts, flashed separately so
                                            the saved Wi-Fi (NVS) survives updates
-    site/firmware/<env>/clawd-desk.bin     everything merged at offset 0, for
+    site/firmware/<env>/clawdpad.bin      everything merged at offset 0, for
                                            release downloads (erases saved Wi-Fi)
 
 Needs PlatformIO (`pip install platformio`). Uses the esptool that ships with
@@ -61,13 +61,13 @@ def main():
             merge_args += [hex(offset), str(src)]
         subprocess.run(
             esptool_cmd() + [
-                "--chip", "esp32", "merge_bin", "-o", str(out / "clawd-desk.bin"),
+                "--chip", "esp32", "merge_bin", "-o", str(out / "clawdpad.bin"),
                 "--flash_mode", "dio", "--flash_freq", "40m", "--flash_size", "4MB",
             ] + merge_args,
             check=True,
         )
         manifest = {
-            "name": "Clawd Desk",
+            "name": "ClawdPad",
             "version": version,
             "new_install_prompt_erase": True,
             "builds": [{

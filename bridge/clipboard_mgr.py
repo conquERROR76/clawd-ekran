@@ -78,13 +78,41 @@ def _paste_ctrl_v() -> None:
 
 
 class ClipboardManager:
-    def __init__(self, max_items: int = 8):
+    def __init__(self, max_items: int = 8, get_pinned=None):
         self.max_items = max_items
+        self.get_pinned = get_pinned
         self._lock = threading.RLock()
         self._last_seq = -1
         self._scroll = 0
         self._items: list[dict[str, Any]] = []
         self.poll()
+
+    def _pinned_items(self) -> list[dict[str, Any]]:
+        if not self.get_pinned:
+            return []
+        raw_list = self.get_pinned() or []
+        out: list[dict[str, Any]] = []
+        for s in raw_list[:4]:
+            txt = str(s or "").strip()
+            if not txt:
+                continue
+            clean = " ".join(txt.split())
+            m = HEX_RE.match(clean)
+            hex_col = f"#{m.group(1).upper()}" if m else ""
+            is_url = clean.lower().startswith(("http://", "https://"))
+            out.append({
+                "full": txt,
+                "text": clean[:25],
+                "hex": hex_col,
+                "url": is_url,
+                "pin": True,
+            })
+        return out
+
+    def _combined_items(self) -> list[dict[str, Any]]:
+        pins = self._pinned_items()
+        pin_set = {it["full"] for it in pins}
+        return pins + [it for it in self._items if it["full"] not in pin_set]
 
     def poll(self) -> None:
         seq = int(_u32.GetClipboardSequenceNumber())
@@ -97,12 +125,14 @@ class ClipboardManager:
         clean = " ".join(txt.split())
         m = HEX_RE.match(clean)
         hex_col = f"#{m.group(1).upper()}" if m else ""
+        is_url = clean.lower().startswith(("http://", "https://"))
         with self._lock:
             self._items = [it for it in self._items if it["full"] != txt]
             self._items.insert(0, {
                 "full": txt,
                 "text": clean[:28],
                 "hex": hex_col,
+                "url": is_url,
             })
             self._items = self._items[: self.max_items]
             self._scroll = 0
@@ -110,28 +140,52 @@ class ClipboardManager:
     def scroll_by(self, delta: int) -> int:
         self.poll()
         with self._lock:
-            max_sc = max(0, len(self._items) - 4)
+            comb = self._combined_items()
+            max_sc = max(0, len(comb) - 4)
             self._scroll = max(0, min(max_sc, self._scroll + delta))
             return self._scroll
 
     def get_payload(self) -> dict[str, Any]:
         self.poll()
         with self._lock:
-            win = self._items[self._scroll : self._scroll + 4]
+            comb = self._combined_items()
+            max_sc = max(0, len(comb) - 4)
+            if self._scroll > max_sc:
+                self._scroll = max_sc
+            win = comb[self._scroll : self._scroll + 4]
             return {
                 "scroll": self._scroll,
-                "total": len(self._items),
-                "items": [{"text": it["text"], "hex": it["hex"]} for it in win],
+                "total": len(comb),
+                "items": [{
+                    "text": it["text"],
+                    "hex": it["hex"],
+                    "url": bool(it.get("url")),
+                    "pin": bool(it.get("pin")),
+                } for it in win],
             }
+
+    def get_full_visible(self, row_idx: int) -> tuple[str, str]:
+        self.poll()
+        with self._lock:
+            comb = self._combined_items()
+            abs_i = self._scroll + row_idx
+            if abs_i < 0 or abs_i >= len(comb):
+                return "", ""
+            full_txt = " ".join(comb[abs_i]["full"].split())
+            raw_bytes = full_txt.encode("utf-8", errors="ignore")
+            if len(raw_bytes) > 220:
+                full_txt = raw_bytes[:220].decode("utf-8", errors="ignore")
+            return full_txt, comb[abs_i]["text"]
 
     def paste_visible(self, row_idx: int) -> str:
         self.poll()
         with self._lock:
+            comb = self._combined_items()
             abs_i = self._scroll + row_idx
-            if abs_i < 0 or abs_i >= len(self._items):
+            if abs_i < 0 or abs_i >= len(comb):
                 return ""
-            full_txt = self._items[abs_i]["full"]
-            preview = self._items[abs_i]["text"]
+            full_txt = comb[abs_i]["full"]
+            preview = comb[abs_i]["text"]
         if write_clipboard_text(full_txt):
             self._last_seq = int(_u32.GetClipboardSequenceNumber())
             time.sleep(0.02)

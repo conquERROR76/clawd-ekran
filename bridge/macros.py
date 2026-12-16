@@ -143,7 +143,7 @@ def parse_hotkey(spec: str) -> list[int]:
     return vks
 
 
-def execute_button_spec(btn: dict[str, Any], on_ss_tg=None) -> str:
+def execute_button_spec(btn: dict[str, Any], on_ss_tg=None, on_sys_action=None) -> str:
     label = str(btn.get("label") or "")
     btype = str(btn.get("type") or "hotkey").lower()
     value = str(btn.get("value") or "").strip()
@@ -151,6 +151,11 @@ def execute_button_spec(btn: dict[str, Any], on_ss_tg=None) -> str:
         if on_ss_tg:
             on_ss_tg()
             return label or "SS -> Telegram"
+        return ""
+    if btype == "sys":
+        if on_sys_action and value:
+            res = on_sys_action(value)
+            return str(res or label or value)
         return ""
     if not value:
         return ""
@@ -224,6 +229,7 @@ def execute_macro_button(
     btn_idx: int,
     manual_until: float = 0.0,
     on_ss_tg=None,
+    on_sys_action=None,
 ) -> str:
     cfg = user_cfg.get_copy()
     pages = cfg["macro_pages"]
@@ -231,14 +237,60 @@ def execute_macro_button(
     buttons = pages[idx]["buttons"]
     if btn_idx < 0 or btn_idx >= len(buttons):
         return ""
-    return execute_button_spec(buttons[btn_idx], on_ss_tg=on_ss_tg)
+    return execute_button_spec(buttons[btn_idx], on_ss_tg=on_ss_tg, on_sys_action=on_sys_action)
 
 
-def focus_ai_window() -> bool:
-    """Find visible Claude or Antigravity window and bring it to foreground."""
+def resolve_macro_page_2_index(cfg: dict[str, Any], page1_idx: int) -> int:
+    pages = cfg.get("macro_pages") or []
+    if not pages:
+        return 0
+    n = len(pages)
+    p2 = max(0, min(n - 1, int(cfg.get("active_macro_page_2", n - 1))))
+    if n > 1 and p2 == page1_idx:
+        # Prefer dedicated Sistem & Ses page if Macro 1 is occupying p2
+        for i, p in enumerate(pages):
+            if i != page1_idx and p.get("name") == "Sistem & Ses":
+                return i
+        p2 = (page1_idx + 1) % n
+    return p2
+
+
+def get_active_macro_2_payload(user_cfg: UserConfig, page1_idx: int) -> dict[str, Any]:
+    cfg = user_cfg.get_copy()
+    pages = cfg["macro_pages"]
+    idx = resolve_macro_page_2_index(cfg, page1_idx)
+    page = pages[idx]
+    return {
+        "page": idx,
+        "pages": len(pages),
+        "app": page["name"][:16],
+        "cols": page["cols"],
+        "rows": page["rows"],
+        "keys": [{"l": b["label"][:12], "c": b["color"]} for b in page["buttons"]],
+    }
+
+
+def execute_macro_2_button(
+    user_cfg: UserConfig,
+    page1_idx: int,
+    btn_idx: int,
+    on_ss_tg=None,
+    on_sys_action=None,
+) -> str:
+    cfg = user_cfg.get_copy()
+    pages = cfg["macro_pages"]
+    idx = resolve_macro_page_2_index(cfg, page1_idx)
+    buttons = pages[idx]["buttons"]
+    if btn_idx < 0 or btn_idx >= len(buttons):
+        return ""
+    return execute_button_spec(buttons[btn_idx], on_ss_tg=on_ss_tg, on_sys_action=on_sys_action)
+
+
+def focus_ai_window(prefer_app: str = "") -> bool:
+    """Find visible AI window (Antigravity / Codex / Claude / Cursor / ChatGPT) and bring it to foreground."""
     u32 = ctypes.windll.user32
     WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
-    found: list[int] = []
+    matches: list[tuple[int, str]] = []
 
     def _cb(hwnd: int, _lparam: int) -> bool:
         if not u32.IsWindowVisible(hwnd):
@@ -249,16 +301,70 @@ def focus_ai_window() -> bool:
         buf = ctypes.create_unicode_buffer(length + 1)
         u32.GetWindowTextW(hwnd, buf, len(buf))
         title = buf.value.lower()
-        if "claude" in title or "antigravity" in title:
-            found.append(hwnd)
-            return False
+        if any(k in title for k in ("antigravity", "codex", "claude", "cursor", "chatgpt", "t3 code", "t3code")):
+            matches.append((hwnd, title))
         return True
 
     u32.EnumWindows(WNDENUMPROC(_cb), 0)
-    if not found:
+    if not matches:
         return False
-    hwnd = found[0]
+    hwnd = matches[0][0]
+    pref = (prefer_app or "").lower()
+    if pref:
+        for h, t in matches:
+            if pref in t:
+                hwnd = h
+                break
     SW_RESTORE = 9
     u32.ShowWindow(hwnd, SW_RESTORE)
     u32.SetForegroundWindow(hwnd)
     return True
+
+
+def detect_open_ai_windows() -> list[tuple[str, str]]:
+    """Return list of (app_id, window_title) for open Antigravity/Claude/Cursor/ChatGPT/Gemini windows."""
+    u32 = ctypes.windll.user32
+    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    out: list[tuple[str, str]] = []
+
+    def _cb(hwnd: int, _lparam: int) -> bool:
+        if not u32.IsWindowVisible(hwnd):
+            return True
+        length = u32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buf = ctypes.create_unicode_buffer(length + 1)
+        u32.GetWindowTextW(hwnd, buf, len(buf))
+        raw = buf.value.strip()
+        low = raw.lower()
+        pid = wintypes.DWORD(0)
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        proc = ""
+        if pid.value:
+            hproc = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid.value)
+            if hproc:
+                try:
+                    pbuf = ctypes.create_unicode_buffer(260)
+                    psz = wintypes.DWORD(len(pbuf))
+                    if ctypes.windll.kernel32.QueryFullProcessImageNameW(hproc, 0, pbuf, ctypes.byref(psz)):
+                        proc = os.path.basename(pbuf.value).lower()
+                finally:
+                    ctypes.windll.kernel32.CloseHandle(hproc)
+        if "antigravity" in proc or "antigravity" in low:
+            out.append(("antigravity", raw))
+        elif "codex" in proc or "codex" in low:
+            out.append(("codex", raw))
+        elif "t3" in proc and "code" in low or "t3 code" in low or "t3code" in proc:
+            out.append(("t3code", raw))
+        elif "claude" in proc or "claude" in low:
+            out.append(("claude", raw))
+        elif "cursor" in proc or "cursor" in low:
+            out.append(("cursor", raw))
+        elif "chatgpt" in low:
+            out.append(("chatgpt", raw))
+        elif "gemini" in proc or ("gemini" in low and ("google" in low or "chrome" in proc or "msedge" in proc or "gemini" in low)):
+            out.append(("gemini", raw))
+        return True
+
+    u32.EnumWindows(WNDENUMPROC(_cb), 0)
+    return out

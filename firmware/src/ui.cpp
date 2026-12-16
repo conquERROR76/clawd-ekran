@@ -3,14 +3,18 @@
 #include "ui.h"
 #include "config.h"
 #include "data.h"
+#include "extras.h"
 #include "face.h"
 #include "gfx.h"
 #include "lang.h"
 #include "music.h"
+#include <math.h>
 
 using namespace gfx;
 
 static const UiCtx* C = nullptr;  // context of the frame being drawn
+static inline const char* trEn(const char* tr, const char* en) { return L().percentFirst ? tr : en; }
+static void drawScrollRail(const char* voiceLbl, uint16_t voiceBg, uint16_t voiceFg);
 
 int uiSessionCount() {
   JsonArrayConst a = g_state["sessions"].as<JsonArrayConst>();
@@ -54,6 +58,7 @@ static void dots() {
 static void drawHome() {
   topBar(C->status, C_MUTED);
   JsonObjectConst home = g_state["home"];
+  const char* app = jstr(home["app"], "claude");
   ClawdGear gear;
   JsonObjectConst g = home["gear"];
   if (!g.isNull()) {
@@ -64,10 +69,10 @@ static void drawHome() {
     gear.govde = jstr(g["govde"]);
     gear.job   = jstr(g["job"]);
   }
-  clawdDraw(18, 38, 102, C->mood, C->frame, C_CLAY, C_BG, &gear);
+  mascotDraw(18, 38, 102, app, C->mood, C->frame, C_BG, &gear);
 
   textFit(138, 88, jstr(home["title"], L().idle), F_XXL, C_TEXT, 168);
-  textFit(138, 107, jstr(home["project"]), F_MONO, C_CLAY_LT, 168);
+  textFit(138, 107, jstr(home["project"]), F_MONO, mascotAccent(app), 168);
   textFit(138, 124, jstr(home["sub"]), F_BODY, C_MUTED, 168);
 
   JsonArrayConst lims = g_state["limits"].as<JsonArrayConst>();
@@ -88,6 +93,175 @@ static void drawHome() {
     y += stepY;
     if (++drawn >= 3) break;
   }
+  dots();
+}
+
+// ----------------------------------------------------------------- DASHBOARD (PAGE 2)
+static void drawWeatherIcon(int x, int y, int code) {
+  // 0=sun, 1=partly, 2=cloud, 3=fog, 4=rain, 5=storm, 6=snow
+  if (code == 0 || code == 1) {
+    const int sx = (code == 0) ? x + 15 : x + 10;
+    const int sy = (code == 0) ? y + 15 : y + 11;
+    circle(sx, sy, 6, C_AMBER);
+    for (int i = 0; i < 8; i++) {
+      const float a = i * 0.785398f;
+      line(sx + lroundf(cosf(a) * 8), sy + lroundf(sinf(a) * 8),
+           sx + lroundf(cosf(a) * 10), sy + lroundf(sinf(a) * 10), C_AMBER);
+    }
+  }
+  if (code >= 1 && code <= 6 && code != 3) {
+    const uint16_t cc = (code == 5 || code == 4) ? C_SOFT : C_TEXT;
+    const int cx = x + 15, cy = y + ((code == 1) ? 20 : 16);
+    circle(cx - 5, cy, 5, cc);
+    circle(cx + 1, cy - 3, 6, cc);
+    circle(cx + 7, cy, 4, cc);
+    rect(cx - 5, cy, 12, 5, cc);
+  }
+  if (code == 3) {
+    for (int r = 0; r < 3; r++) rrect(x + 4, y + 9 + r * 6, 24, 3, 1, C_MUTED);
+  } else if (code == 4) {
+    for (int k = 0; k < 3; k++) {
+      line(x + 9 + k * 6, y + 23, x + 7 + k * 6, y + 28, C_CYAN);
+    }
+  } else if (code == 5) {
+    line(x + 16, y + 21, x + 12, y + 26, C_AMBER);
+    line(x + 12, y + 26, x + 17, y + 26, C_AMBER);
+    line(x + 17, y + 26, x + 13, y + 31, C_AMBER);
+  } else if (code == 6) {
+    for (int k = 0; k < 3; k++) circle(x + 9 + k * 6, y + 26, 1, C_TEXT);
+  }
+}
+
+static uint16_t aqiColor(int aqi) {
+  if (aqi < 0) return C_MUTED;
+  if (aqi <= 40) return C_GREEN;
+  if (aqi <= 60) return C_AMBER;
+  return C_RED;
+}
+
+static void drawDashQuotaCell(int x, int y, const char* lbl, int pct, uint16_t col) {
+  char buf[8];
+  if (pct < 0) strlcpy(buf, "--", sizeof(buf));
+  else fmtPct(buf, sizeof(buf), pct);
+  text(x, y + 9, lbl, F_SMALL, C_MUTED);
+  bar(x + 32, y + 3, 32, 5, pct < 0 ? 0 : pct, col, C_TRACK);
+  textR(x + 90, y + 9, buf, F_LABEL, pct < 0 ? C_MUTED : C_TEXT);
+}
+
+static void drawDash() {
+  JsonObjectConst dt = g_state["dt"];
+  JsonObjectConst w = g_state["weather"];
+  JsonObjectConst ag = g_state["antigravity"];
+  JsonArrayConst lims = g_state["limits"].as<JsonArrayConst>();
+
+  // --- TOP-LEFT: Analog + Digital Clock Card (x=8, y=6, w=132, h=118)
+  rrect(8, 6, 132, 118, 10, C_PANEL);
+  const int cx = 74, cy = 46, cr = 34;
+  ring(cx, cy, cr, cr - 2, 100, C_TRACK, C_TRACK, C_PANEL);
+  for (int i = 0; i < 12; i++) {
+    const float a = (i * 30.0f - 90.0f) * 0.0174533f;
+    const int r0 = (i % 3 == 0) ? (cr - 7) : (cr - 4);
+    line(cx + lroundf(cosf(a) * r0), cy + lroundf(sinf(a) * r0),
+         cx + lroundf(cosf(a) * (cr - 2)), cy + lroundf(sinf(a) * (cr - 2)),
+         (i % 3 == 0) ? C_SOFT : C_MUTED);
+  }
+  const int baseSec = dt["s"] | 0;
+  const int addSec = g_haveLiveData ? static_cast<int>((millis() - g_lastUpdateMs) / 1000UL) : static_cast<int>(millis() / 1000UL);
+  const int totalSec = ((dt["h"] | 12) * 3600 + (dt["min"] | 0) * 60 + baseSec + addSec) % 86400;
+  const int hh = (totalSec / 3600) % 24;
+  const int mm = (totalSec / 60) % 60;
+  const int ss = totalSec % 60;
+
+  const float hAng = (((hh % 12) + mm / 60.0f) * 30.0f - 90.0f) * 0.0174533f;
+  const float mAng = ((mm + ss / 60.0f) * 6.0f - 90.0f) * 0.0174533f;
+  const float sAng = (ss * 6.0f - 90.0f) * 0.0174533f;
+  thickLine(cx, cy, cx + lroundf(cosf(hAng) * 17), cy + lroundf(sinf(hAng) * 17), 2, C_TEXT);
+  thickLine(cx, cy, cx + lroundf(cosf(mAng) * 24), cy + lroundf(sinf(mAng) * 24), 1, C_SOFT);
+  line(cx, cy, cx + lroundf(cosf(sAng) * 27), cy + lroundf(sinf(sAng) * 27), C_CLAY);
+  circle(cx, cy, 3, C_CLAY);
+
+  char dig[12];
+  snprintf(dig, sizeof(dig), "%02d:%02d", hh, mm);
+  textC(cx, 102, dig, F_LARGE, C_TEXT);
+  const int day = dt["d"] | 16;
+  const char* mn = jstr(dt["mn"], "Aralık");
+  const char* dn = jstr(dt["dn"], "Çarşamba");
+  char dateLine[28];
+  snprintf(dateLine, sizeof(dateLine), "%d %.3s · %.3s", day, mn, dn);
+  textC(cx, 118, dateLine, F_SMALL, C_MUTED);
+
+  // --- TOP-RIGHT: 30/31-Day Calendar Card (x=146, y=6, w=166, h=118)
+  rrect(146, 6, 166, 118, 10, C_PANEL);
+  char calHdr[28];
+  snprintf(calHdr, sizeof(calHdr), "%s %d", mn, dt["y"] | 2026);
+  textC(229, 19, calHdr, F_LABEL, C_CLAY_LT);
+  static const char* WDS[7] = {"Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"};
+  for (int i = 0; i < 7; i++) {
+    textC(158 + i * 23, 32, WDS[i], F_SMALL, (i >= 5) ? C_CLAY_DK : C_MUTED);
+  }
+  const int dim = constrain(dt["dim"] | 30, 28, 31);
+  const int firstWd = constrain(dt["first_wd"] | 0, 0, 6);
+  const int rowH = (firstWd + dim > 35) ? 13 : 15;
+  for (int d = 1; d <= dim; d++) {
+    const int idx = firstWd + (d - 1);
+    const int col = idx % 7;
+    const int row = idx / 7;
+    const int dx = 158 + col * 23;
+    const int dy = 45 + row * rowH;
+    char db[4];
+    snprintf(db, sizeof(db), "%d", d);
+    if (d == day) {
+      circle(dx, dy - 4, 7, C_CLAY);
+      textC(dx, dy, db, F_LABEL, C_BG);
+    } else {
+      textC(dx, dy, db, F_SMALL, (col >= 5) ? C_MUTED : C_TEXT);
+    }
+  }
+
+  // --- MIDDLE: Weather Card (x=8, y=128, w=304, h=42)
+  rrect(8, 128, 304, 42, 8, C_PANEL);
+  drawWeatherIcon(14, 132, w["code"] | 1);
+  char wTop[40];
+  snprintf(wTop, sizeof(wTop), "%s · %d°C", jstr(w["city"], "İstanbul"), w["temp"] | 0);
+  textFit(52, 145, wTop, F_BODY_B, C_TEXT, 122);
+  textFit(52, 162, jstr(w["desc"], "Bulutlu"), F_SMALL, C_MUTED, 122);
+
+  // AQI badge
+  const int aqi = w["aqi"] | -1;
+  rrect(178, 133, 62, 32, 6, C_ROW);
+  textC(209, 144, "AQI", F_SMALL, C_MUTED);
+  char aqiBuf[16];
+  if (aqi < 0) strlcpy(aqiBuf, "--", sizeof(aqiBuf));
+  else snprintf(aqiBuf, sizeof(aqiBuf), "%d %s", aqi, jstr(w["aqi_lbl"]));
+  textFit(182, 160, aqiBuf, F_LABEL, aqiColor(aqi), 54);
+
+  // Rain badge
+  const int rain = w["rain"] | 0;
+  rrect(244, 133, 62, 32, 6, C_ROW);
+  textC(275, 144, "Yağmur", F_SMALL, C_MUTED);
+  char rainBuf[10];
+  fmtPct(rainBuf, sizeof(rainBuf), rain);
+  textC(275, 160, rainBuf, F_BODY_B, C_CYAN);
+
+  // --- BOTTOM: 4 Antigravity + 2 Claude Quotas (x=8, y=174, w=304, h=50)
+  rrect(8, 174, 304, 50, 8, C_PANEL);
+  const int gem5 = ag["gem_5"] | 0;
+  const int gemW = ag["gem_w"] | 0;
+  const int cg5  = ag["cg_5"]  | 0;
+  const int cgW  = ag["cg_w"]  | 0;
+  int cl5 = -1, clW = -1;
+  if (!lims.isNull() && lims.size() > 0) {
+    cl5 = lims[0]["p5"] | -1;
+    clW = lims[0]["pw"] | -1;
+  }
+  drawDashQuotaCell(14,  181, "G 5s",  gem5, C_ANTIGRAV);
+  drawDashQuotaCell(14,  201, "G 7g",  gemW, C_ANTIGRAV);
+  drawDashQuotaCell(112, 181, "CG 5s", cg5,  C_PURPLE);
+  drawDashQuotaCell(112, 201, "CG 7g", cgW,  C_PURPLE);
+  rect(208, 180, 1, 38, C_TRACK);
+  drawDashQuotaCell(214, 181, "CL 5s", cl5,  C_CLAY);
+  drawDashQuotaCell(214, 201, "CL 7g", clW,  C_CLAY);
+
   dots();
 }
 
@@ -327,15 +501,23 @@ static void drawAntigravity() {
 }
 
 // ---------------------------------------------------------------- MACROS
-static void drawMacros() {
-  JsonObjectConst mac = g_state["macros"];
+static void drawMacroGrid(const char* stateKey, const char* titlePrefix) {
+  JsonObjectConst mac = g_state[stateKey];
+  JsonObjectConst ss = g_state["sys_stat"];
   const int page = mac["page"] | 0;
   const int pages = max(1, mac["pages"] | 1);
   const int cols = constrain(mac["cols"] | 3, 2, 4);
   const int rows = constrain(mac["rows"] | 2, 2, 3);
+  const bool micMuted = (g_state["mic_muted"] | false) || (ss["mic_muted"] | false);
+  const bool dndOn = ss["dnd"] | false;
+  const bool nlOn = ss["night"] | false;
+  const int volVal = ss["vol"] | -1;
+  const int brVal = ss["bright"] | -1;
+  const char* audName = jstr(ss["audio"], "");
+
   char hdr[40];
-  if (pages > 1) snprintf(hdr, sizeof(hdr), "%s %d/%d · %s", L().macros, page + 1, pages, jstr(mac["app"], "GENEL"));
-  else snprintf(hdr, sizeof(hdr), "%s · %s", L().macros, jstr(mac["app"], "GENEL"));
+  if (pages > 1) snprintf(hdr, sizeof(hdr), "%s %d/%d · %s", titlePrefix, page + 1, pages, jstr(mac["app"], "GENEL"));
+  else snprintf(hdr, sizeof(hdr), "%s · %s", titlePrefix, jstr(mac["app"], "GENEL"));
   topBar(hdr, C_MUTED);
 
   JsonArrayConst keys = mac["keys"].as<JsonArrayConst>();
@@ -363,10 +545,56 @@ static void drawMacros() {
         lbl = jstr(kv, lbl);
       }
     }
-    rrect(x, y, bw, bh, 8, hit ? kcol : C_PANEL);
+    char sub[18] = "";
+    bool stateHot = false;
+    uint16_t hotBg = rgb(0x451218);
+
+    if (strstr(lbl, "Mik") != nullptr || strstr(lbl, "MİK") != nullptr) {
+      if (micMuted) {
+        lbl = "MİK KAPALI";
+        kcol = C_RED;
+        stateHot = true;
+        hotBg = rgb(0x451218);
+      } else {
+        strlcpy(sub, "Açık", sizeof(sub));
+      }
+    } else if (strstr(lbl, "Çıkış") != nullptr) {
+      if (*audName) strlcpy(sub, audName, sizeof(sub));
+    } else if (strstr(lbl, "Odak") != nullptr || strstr(lbl, "DND") != nullptr) {
+      if (dndOn) {
+        stateHot = true;
+        hotBg = rgb(0x2A1A4A);
+        kcol = C_PURPLE;
+        strlcpy(sub, "AÇIK", sizeof(sub));
+      } else {
+        strlcpy(sub, "Kapalı", sizeof(sub));
+      }
+    } else if (strstr(lbl, "Gece") != nullptr) {
+      if (nlOn) {
+        stateHot = true;
+        hotBg = rgb(0x36280B);
+        kcol = C_AMBER;
+        strlcpy(sub, "AÇIK", sizeof(sub));
+      } else {
+        strlcpy(sub, "Kapalı", sizeof(sub));
+      }
+    } else if ((strstr(lbl, "Ses -") != nullptr || strstr(lbl, "Ses +") != nullptr) && volVal >= 0) {
+      snprintf(sub, sizeof(sub), "%%%d", volVal);
+    } else if (strstr(lbl, "Parlak") != nullptr && brVal >= 0) {
+      snprintf(sub, sizeof(sub), "%%%d", brVal);
+    } else if (strstr(lbl, "Pomodoro") != nullptr) {
+      snprintf(sub, sizeof(sub), "%d:%02d", C->pomoRemSec / 60, C->pomoRemSec % 60);
+    }
+
+    rrect(x, y, bw, bh, 8, hit ? kcol : (stateHot ? hotBg : C_PANEL));
     rrect(x, y, bw, 4, 2, hit ? C_TEXT : kcol);
-    rrectLine(x, y, bw, bh, 8, hit ? C_TEXT : C_TRACK);
-    textFit(x + 4, y + (bh / 2) + 5, lbl, font, hit ? C_BG : C_TEXT, bw - 8);
+    rrectLine(x, y, bw, bh, 8, hit ? C_TEXT : (stateHot ? kcol : C_TRACK));
+    if (*sub && bh >= 42) {
+      textFit(x + 4, y + (bh / 2) - 2, lbl, font, hit ? C_BG : C_TEXT, bw - 8);
+      textFit(x + 4, y + (bh / 2) + 14, sub, F_SMALL, hit ? C_BG : kcol, bw - 8);
+    } else {
+      textFit(x + 4, y + (bh / 2) + 5, lbl, font, hit ? C_BG : C_TEXT, bw - 8);
+    }
   }
 
   rrect(10, 194, 94, 34, 8, C_ROW);
@@ -380,30 +608,220 @@ static void drawMacros() {
   textC(263, 216, "Sonraki >", F_LABEL, C_TEXT);
 }
 
+// -------------------------------------------------------------- POMODORO
+static void drawPomodoro() {
+  const int workTot = (C->pomoPreset == 0) ? 1500 : 3000;
+  const int brkTot = (C->pomoPreset == 0) ? 300 : 600;
+  const int tot = C->pomoBreak ? brkTot : workTot;
+  const int rem = min<int>(tot, static_cast<int>(C->pomoRemSec));
+  const int pct = (tot > 0) ? ((tot - rem) * 100 / tot) : 0;
+  const uint16_t ringCol = C->pomoBreak ? C_CYAN : (C->pomoRunning ? C_GREEN : C_CLAY);
+
+  char hdr[36];
+  snprintf(hdr, sizeof(hdr), "%s · %s", L().pomodoroTitle, C->pomoBreak ? "MOLA" : "ODAK");
+  topBar(hdr, C->pomoRunning ? ringCol : C_MUTED);
+
+  ring(92, 108, 66, 54, pct, ringCol, C_TRACK, C_BG);
+  char tbuf[16];
+  snprintf(tbuf, sizeof(tbuf), "%02d:%02d", rem / 60, rem % 60);
+  textC(92, 112, tbuf, F_XXL, C_TEXT);
+  char rbuf[20];
+  snprintf(rbuf, sizeof(rbuf), "Tur %u · %s", C->pomoRounds, C->pomoPreset == 0 ? "25/5" : "50/10");
+  textC(92, 134, rbuf, F_SMALL, ringCol);
+
+  rrect(176, 30, 134, 35, 8, C->pomoRunning ? rgb(0x3D260A) : rgb(0x133320));
+  rrectLine(176, 30, 134, 35, 8, C->pomoRunning ? C_AMBER : C_GREEN);
+  textC(243, 53, C->pomoRunning ? trEn("DURAKLAT", "PAUSE") : trEn("BAŞLAT", "START"), F_BODY_B, C->pomoRunning ? C_AMBER : C_GREEN);
+
+  rrect(176, 70, 134, 35, 8, C_PANEL);
+  rrectLine(176, 70, 134, 35, 8, C_CYAN);
+  textC(243, 93, C->pomoPreset == 0 ? "MOD: 25/5" : "MOD: 50/10", F_BODY_B, C_CYAN);
+
+  rrect(176, 110, 134, 35, 8, C_PANEL);
+  rrectLine(176, 110, 134, 35, 8, C_PURPLE);
+  textC(243, 133, trEn("TURU ATLA >", "SKIP >"), F_BODY_B, C_PURPLE);
+
+  rrect(176, 150, 134, 35, 8, C_PANEL);
+  rrectLine(176, 150, 134, 35, 8, C_RED);
+  textC(243, 173, trEn("SIFIRLA", "RESET"), F_BODY_B, C_RED);
+
+  rrect(10, 194, 146, 32, 8, C_ROW);
+  textC(83, 215, trEn("< Önceki", "< Prev"), F_BODY_B, C_MUTED);
+  rrect(164, 194, 146, 32, 8, C_ROW);
+  textC(237, 215, trEn("Sonraki >", "Next >"), F_BODY_B, C_TEXT);
+}
+
+// ------------------------------------------------------------ AUDIO MIXER
+static void drawMixer() {
+  JsonObjectConst ss = g_state["sys_stat"];
+  const int vol = ss["vol"] | -1;
+  const int br = ss["bright"] | -1;
+  const char* aud = jstr(ss["audio"], "Audio");
+  const bool micMuted = (g_state["mic_muted"] | false) || (ss["mic_muted"] | false);
+  const bool dnd = ss["dnd"] | false;
+
+  topBar(L().mixerTitle, C_MUTED);
+
+  rrect(10, 28, 38, 44, 8, C_PANEL);
+  rrectLine(10, 28, 38, 44, 8, C_TRACK);
+  textC(29, 56, "-5", F_BODY_B, C_TEXT);
+  rrect(54, 28, 212, 44, 8, C_PANEL);
+  if (vol >= 0) {
+    const int fw = (212 * constrain(vol, 0, 100)) / 100;
+    if (fw > 4) rrect(54, 28, fw, 44, 8, rgb(0x164E63));
+    rrectLine(54, 28, 212, 44, 8, C_CYAN);
+    char vb[24];
+    snprintf(vb, sizeof(vb), "%s · %%%d", trEn("ANA SES", "MASTER VOL"), vol);
+    textC(160, 56, vb, F_BODY_B, C_TEXT);
+  } else {
+    rrectLine(54, 28, 212, 44, 8, C_TRACK);
+    textC(160, 56, trEn("ANA SES · --", "MASTER · --"), F_BODY_B, C_MUTED);
+  }
+  rrect(272, 28, 38, 44, 8, C_PANEL);
+  rrectLine(272, 28, 38, 44, 8, C_TRACK);
+  textC(291, 56, "+5", F_BODY_B, C_TEXT);
+
+  rrect(10, 80, 38, 44, 8, C_PANEL);
+  rrectLine(10, 80, 38, 44, 8, C_TRACK);
+  textC(29, 108, "-5", F_BODY_B, C_TEXT);
+  rrect(54, 80, 212, 44, 8, C_PANEL);
+  if (br >= 0) {
+    const int fw = (212 * constrain(br, 0, 100)) / 100;
+    if (fw > 4) rrect(54, 80, fw, 44, 8, rgb(0x452A0A));
+    rrectLine(54, 80, 212, 44, 8, C_AMBER);
+    char bb[28];
+    snprintf(bb, sizeof(bb), "%s · %%%d", trEn("PARLAKLIK", "BRIGHTNESS"), br);
+    textC(160, 108, bb, F_BODY_B, C_TEXT);
+  } else {
+    rrectLine(54, 80, 212, 44, 8, C_TRACK);
+    textC(160, 108, trEn("HARİCİ MONİTÖR", "EXTERNAL DISPLAY"), F_BODY, C_MUTED);
+  }
+  rrect(272, 80, 38, 44, 8, C_PANEL);
+  rrectLine(272, 80, 38, 44, 8, C_TRACK);
+  textC(291, 108, "+5", F_BODY_B, C_TEXT);
+
+  rrect(10, 134, 96, 52, 8, C_PANEL);
+  rrectLine(10, 134, 96, 52, 8, C_CYAN);
+  textC(58, 154, trEn("SES ÇIKIŞI", "OUTPUT"), F_SMALL, C_MUTED);
+  textFit(14, 174, aud, F_BODY_B, C_CYAN, 88);
+
+  rrect(112, 134, 96, 52, 8, micMuted ? rgb(0x451218) : rgb(0x133320));
+  rrectLine(112, 134, 96, 52, 8, micMuted ? C_RED : C_GREEN);
+  textC(160, 154, trEn("MİKROFON", "MIC"), F_SMALL, C_SOFT);
+  textC(160, 174, micMuted ? trEn("KAPALI", "MUTED") : trEn("AÇIK", "LIVE"), F_BODY_B, micMuted ? C_RED : C_GREEN);
+
+  rrect(214, 134, 96, 52, 8, dnd ? rgb(0x2A1A4A) : C_PANEL);
+  rrectLine(214, 134, 96, 52, 8, dnd ? C_PURPLE : C_TRACK);
+  textC(262, 154, trEn("ODAK DND", "FOCUS DND"), F_SMALL, C_SOFT);
+  textC(262, 174, dnd ? trEn("AÇIK", "ON") : trEn("KAPALI", "OFF"), F_BODY_B, dnd ? C_PURPLE : C_MUTED);
+
+  rrect(10, 194, 146, 32, 8, C_ROW);
+  textC(83, 215, trEn("< Önceki", "< Prev"), F_BODY_B, C_MUTED);
+  rrect(164, 194, 146, 32, 8, C_ROW);
+  textC(237, 215, trEn("Sonraki >", "Next >"), F_BODY_B, C_TEXT);
+}
+
+// ------------------------------------------------------------ WORK SCENES
+static void drawScenes() {
+  topBar(L().scenesTitle, C_MUTED);
+  const char* act = jstr(g_state["active_scene"], "");
+  struct SceneCard { const char* id; const char* tTr; const char* tEn; const char* sTr; const char* sEn; uint16_t col; uint16_t bg; };
+  static const SceneCard SC[4] = {
+    {"edit",   "KURGU MODU",   "EDIT MODE",   "DND · D65 · NLE",        "DND · D65 · NLE",        C_AMBER,  rgb(0x2C1D07)},
+    {"design", "TASARIM MODU", "DESIGN MODE", "DND · D65 · PS/Figma",   "DND · D65 · Design",     C_CYAN,   rgb(0x0D2436)},
+    {"focus",  "ODAK & KOD",   "FOCUS & CODE","DND · Siber · Pomodoro", "DND · Cyber · Pomo",     C_PURPLE, rgb(0x231438)},
+    {"night",  "GECE & MOLA",  "NIGHT & CHILL","Gece Işığı · 2700K · %35","Night Light · Warm · 35%",C_CLAY,   rgb(0x2C1810)},
+  };
+  for (int i = 0; i < 4; i++) {
+    const int col = i % 2;
+    const int row = i / 2;
+    const int x = 10 + col * 154;
+    const int y = 28 + row * 79;
+    const bool on = !strcmp(act, SC[i].id);
+    rrect(x, y, 146, 72, 10, on ? SC[i].bg : C_PANEL);
+    rrect(x, y, 146, 4, 2, SC[i].col);
+    rrectLine(x, y, 146, 72, 10, on ? SC[i].col : C_TRACK);
+    textC(x + 73, y + 34, trEn(SC[i].tTr, SC[i].tEn), F_BODY_B, on ? SC[i].col : C_TEXT);
+    textC(x + 73, y + 54, trEn(SC[i].sTr, SC[i].sEn), F_SMALL, on ? C_TEXT : C_MUTED);
+  }
+  rrect(10, 194, 146, 32, 8, C_ROW);
+  textC(83, 215, trEn("< Önceki", "< Prev"), F_BODY_B, C_MUTED);
+  rrect(164, 194, 146, 32, 8, C_ROW);
+  textC(237, 215, trEn("Sonraki >", "Next >"), F_BODY_B, C_TEXT);
+}
+
+// ------------------------------------------------------------ DOWNLOADS
+static void drawDownloads() {
+  JsonObjectConst dl = g_state["downloads"];
+  const int sc = dl["scroll"] | 0;
+  const int tot = dl["total"] | 0;
+  const bool busy = dl["busy"] | false;
+  char hdr[40];
+  if (busy) strlcpy(hdr, trEn("TELEGRAM'A ATILIYOR...", "SENDING TO TELEGRAM..."), sizeof(hdr));
+  else if (tot > 0) snprintf(hdr, sizeof(hdr), "%s (%d-%d/%d)", L().downloadsTitle, sc + 1, min(tot, sc + 4), tot);
+  else strlcpy(hdr, L().downloadsTitle, sizeof(hdr));
+  topBar(hdr, busy ? C_AMBER : C_MUTED);
+
+  JsonArrayConst items = dl["items"].as<JsonArrayConst>();
+  if (items.isNull() || items.size() == 0) {
+    rrect(60, 28, 250, 162, 8, C_PANEL);
+    textC(185, 114, trEn("Downloads boş", "Downloads empty"), F_BODY, C_MUTED);
+  } else {
+    int i = 0;
+    for (JsonObjectConst it : items) {
+      const int y = 28 + i * 41;
+      const char* ext = jstr(it["ext"], "FILE");
+      uint16_t ecol = C_CYAN;
+      if (!strcmp(ext, "VID")) ecol = C_PURPLE;
+      else if (!strcmp(ext, "PDF")) ecol = C_RED;
+      else if (!strcmp(ext, "IMG")) ecol = C_GREEN;
+      else if (!strcmp(ext, "ZIP")) ecol = C_AMBER;
+
+      rrect(60, y, 250, 37, 7, C_PANEL);
+      rrect(66, y + 8, 30, 21, 4, ecol);
+      textC(81, y + 23, ext, F_LABEL, C_BG);
+      textFit(102, y + 18, jstr(it["name"], "-"), F_BODY_B, C_TEXT, 164);
+      textFit(102, y + 32, jstr(it["meta"], ""), F_SMALL, C_MUTED, 164);
+      rrect(272, y + 7, 32, 23, 5, C_ROW_SEL);
+      rrectLine(272, y + 7, 32, 23, 5, C_CYAN);
+      textC(288, y + 23, "TG", F_LABEL, C_CYAN);
+      if (++i >= 4) break;
+    }
+  }
+  drawScrollRail(trEn("Sol:Aç Sağ:TG", "Open | TG"), C_ROW_SEL, C_CYAN);
+}
+
 // ------------------------------------------------------------- CHECKLIST
 static void drawChecklist() {
-  static const char* ITEMS[6] = {
-    "Ses & LUFS / patlama yok",
-    "Gren / noise KAPALI",
-    "FPS & Çözünürlük doğru",
-    "Safe-zone & altyazı temiz",
-    "Retake / siyah kare yok",
-    "Final yedek & Telegram",
+  static const char* DEF_ITEMS[6] = {
+    "Ses -14 LUFS kontrol edildi",
+    "4K / H.264 25+ Mbps render",
+    "Alt yazılar & güvenli alan",
+    "Renk ve luma (0-100 IRE)",
+    "İlk 3 sn kanca ve ritim",
+    "Dosya adı & sürüm kontrol",
   };
+  JsonObjectConst cl = g_state["checklist"];
+  JsonArrayConst customItems = cl["items"].as<JsonArrayConst>();
+  const char* title = jstr(cl["title"], L().checklist);
+  if (!title || !*title) title = L().checklist;
+  int total = (!customItems.isNull() && customItems.size() > 0) ? min<int>(6, customItems.size()) : 6;
   int done = 0;
-  for (int i = 0; i < 6; i++) if (C->checkMask & (1 << i)) done++;
+  for (int i = 0; i < total; i++) if (C->checkMask & (1 << i)) done++;
 
-  char hdr[28];
-  snprintf(hdr, sizeof(hdr), "%s (%d/6)", L().checklist, done);
-  topBar(hdr, done == 6 ? C_GREEN : C_MUTED);
+  char hdr[32];
+  snprintf(hdr, sizeof(hdr), "%s (%d/%d)", title, done, total);
+  topBar(hdr, done == total ? C_GREEN : C_MUTED);
 
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < total; i++) {
     const int y = 27 + i * 28;
     const bool ok = (C->checkMask & (1 << i)) != 0;
+    const char* txt = (!customItems.isNull() && i < static_cast<int>(customItems.size()))
+                      ? jstr(customItems[i], DEF_ITEMS[i]) : DEF_ITEMS[i];
     rrect(12, y, 296, 24, 6, ok ? C_ROW_SEL : C_PANEL);
     rrect(18, y + 4, 16, 16, 4, ok ? C_GREEN : C_TRACK);
     if (ok) textC(26, y + 16, "v", F_LABEL, C_BG);
-    textFit(42, y + 17, ITEMS[i], F_BODY, ok ? C_GREEN : C_TEXT, 258);
+    textFit(42, y + 17, txt, F_BODY, ok ? C_GREEN : C_TEXT, 258);
   }
 
   rrect(12, 199, 144, 31, 8, C_ROW);
@@ -481,12 +899,13 @@ static void drawRender() {
 
   const char* tip = jstr(r["break_tip"]);
   if (*tip) {
-    rrect(12, 176, 296, 36, 8, rgb(0x163020));
-    textC(160, 199, tip, F_BODY_B, C_GREEN);
+    textFit(14, 168, tip, F_SMALL, C_GREEN, 292);
   } else {
-    rrect(12, 176, 296, 36, 8, C_PANEL);
-    textC(160, 199, "Render / Export devam ediyor...", F_BODY, C_MUTED);
+    textC(160, 168, trEn("Render / Export devam ediyor...", "Rendering / Exporting..."), F_SMALL, C_MUTED);
   }
+  rrect(12, 180, 296, 34, 8, rgb(0x112C3A));
+  rrectLine(12, 180, 296, 34, 8, C_CYAN);
+  textC(160, 202, trEn("SON EXPORT → TELEGRAM'A AT", "SEND LATEST EXPORT → TG"), F_BODY_B, C_CYAN);
   dots();
 }
 
@@ -532,8 +951,9 @@ static void drawLive() {
 // ------------------------------------------------------------ ATTENTION
 static void drawAttention() {
   JsonObjectConst a = g_state["attention"];
+  const char* app = jstr(a["app"], "claude");
   topBar(L().attention, C_BG);
-  clawdDraw(14, 66, 92, MOOD_WAITING, C->frame, C_BG, C_CLAY);
+  mascotDraw(14, 66, 92, app, MOOD_WAITING, C->frame, C_CLAY);
 
   int y = 62;
   text(118, y, L().needsApproval, F_LABEL, C_BG);
@@ -625,7 +1045,8 @@ static void drawDetail() {
 // ----------------------------------------------------------------- DONE
 static void drawDone() {
   JsonObjectConst d = g_state["done"];
-  clawdDraw(104, 22, 112, MOOD_HAPPY, C->frame, C_CLAY, C_BG);
+  const char* app = jstr(d["app"], "claude");
+  mascotDraw(104, 22, 112, app, MOOD_HAPPY, C->frame, C_BG);
   textC(160, 160, L().done, F_XXL, C_GREEN);
   char line[96];
   const char* meta = jstr(d["meta"]);
@@ -672,7 +1093,7 @@ static void drawScrollRail(const char* voiceLbl, uint16_t voiceBg, uint16_t voic
   rrect(60, 196, 122, 30, 8, voiceBg);
   textC(121, 215, voiceLbl, F_LABEL, voiceFg);
   rrect(188, 196, 122, 30, 8, C_ROW);
-  textC(249, 215, "Sonraki >", F_LABEL, C_TEXT);
+  textC(249, 215, trEn("Sonraki >", "Next >"), F_LABEL, C_TEXT);
 }
 
 static uint16_t exportBadgeColor(const char* ext) {
@@ -721,9 +1142,62 @@ static void drawExports() {
                  (rec || stt) ? C_BG : C_CLAY_LT);
 }
 
-// ------------------------------------------------------------------ CLIPBOARD
+// ------------------------------------------------------------------ CLIPBOARD + QR
 static void drawClipboard() {
   JsonObjectConst cl = g_state["clipboard"];
+  if (C->clipStage == 1) {
+    topBar("PANO -> QR ONAY", C_MUTED);
+    rrect(14, 28, 292, 118, 10, C_PANEL);
+    rrectLine(14, 28, 292, 118, 10, C_CLAY);
+    text(26, 48, "Seçilen öğe:", F_LABEL, C_MUTED);
+    rrect(234, 33, 64, 20, 5, C_ROW_SEL);
+    textC(266, 47, "Yapıştır", F_LABEL, C_SOFT);
+    textWrap(26, 68, C->clipPreview, F_BODY_B, C_TEXT, 268, 16, 3);
+    textC(160, 134, "Bu öğeyi QR kod yapmak istiyor musunuz?", F_BODY_B, C_AMBER);
+
+    rrect(16, 156, 138, 52, 10, rgb(0x163822));
+    rrectLine(16, 156, 138, 52, 10, C_GREEN);
+    textC(85, 188, "EVET · QR YAP", F_BODY_B, C_GREEN);
+
+    rrect(166, 156, 138, 52, 10, rgb(0x32161A));
+    rrectLine(166, 156, 138, 52, 10, C_RED);
+    textC(235, 188, "HAYIR", F_BODY_B, C_RED);
+    dots();
+    return;
+  }
+
+  if (C->clipStage == 2) {
+    topBar("PANO QR KOD", C_MUTED);
+    rrect(10, 26, 194, 194, 8, C_TEXT);  // bright white quiet zone for easy scanning
+    if (g_qrReady && g_qrSize > 0) {
+      const int pad = 10;
+      const int avail = 194 - 2 * pad;
+      const int scale = max(2, avail / g_qrSize);
+      const int qrPx = scale * g_qrSize;
+      const int ox = 10 + (194 - qrPx) / 2;
+      const int oy = 26 + (194 - qrPx) / 2;
+      for (int qy = 0; qy < g_qrSize; qy++) {
+        for (int qx = 0; qx < g_qrSize; qx++) {
+          if (qrGetModule(qx, qy)) {
+            rect(ox + qx * scale, oy + qy * scale, scale, scale, C_BLACK);
+          }
+        }
+      }
+    } else {
+      textC(107, 126, "QR Hazırlanıyor...", F_BODY_B, C_BLACK);
+    }
+
+    rrect(212, 26, 98, 148, 8, C_PANEL);
+    textC(261, 46, "QR HAZIR", F_LABEL, C_GREEN);
+    textWrap(220, 66, g_qrReady ? g_qrText : C->clipPreview, F_SMALL, C_SOFT, 82, 13, 7);
+
+    rrect(212, 182, 98, 38, 8, C_ROW_SEL);
+    rrectLine(212, 182, 98, 38, 8, C_CLAY);
+    textC(261, 206, "< Panoya Dön", F_LABEL, C_TEXT);
+    dots();
+    return;
+  }
+
   const int sc = cl["scroll"] | 0;
   const int tot = cl["total"] | 0;
   char hdr[40];
@@ -740,25 +1214,139 @@ static void drawClipboard() {
     for (JsonObjectConst it : items) {
       const int y = 28 + i * 41;
       const char* hx = jstr(it["hex"]);
+      const bool isUrl = it["url"] | false;
+      const bool isPin = it["pin"] | false;
       rrect(60, y, 250, 37, 7, C_PANEL);
       if (*hx) {
         rrect(67, y + 7, 23, 23, 5, jcolor(it["hex"], C_CLAY));
         rrectLine(67, y + 7, 23, 23, 5, C_SOFT);
-        textFit(98, y + 23, hx, F_MED, C_TEXT, 204);
+        textFit(98, y + 23, hx, F_MED, C_TEXT, 174);
+      } else if (isPin) {
+        rrect(67, y + 9, 28, 19, 4, C_AMBER);
+        textC(81, y + 23, "PIN", F_LABEL, C_BG);
+        textFit(102, y + 23, jstr(it["text"], "-"), F_BODY, C_TEXT, 170);
+      } else if (isUrl) {
+        rrect(67, y + 9, 30, 19, 4, C_ANTIGRAV);
+        textC(82, y + 23, "URL", F_LABEL, C_BG);
+        textFit(104, y + 23, jstr(it["text"], "-"), F_BODY, C_TEXT, 168);
       } else {
-        textFit(70, y + 23, jstr(it["text"], "-"), F_BODY, C_TEXT, 230);
+        textFit(70, y + 23, jstr(it["text"], "-"), F_BODY, C_TEXT, 202);
       }
+      rrect(278, y + 9, 26, 19, 4, C_ROW_SEL);
+      textC(291, y + 23, "QR", F_LABEL, C_CYAN);
       if (++i >= 4) break;
     }
   }
 
-  JsonObjectConst v = g_state["voice"];
-  const char* vst = jstr(v["state"], "idle");
-  const bool rec = !strcmp(vst, "rec");
-  const bool stt = !strcmp(vst, "stt");
-  drawScrollRail(rec ? "BİTİR (SES)" : (stt ? "YAZIYOR..." : "Sesli Not"),
-                 rec ? C_RED : (stt ? C_AMBER : C_ROW_SEL),
-                 (rec || stt) ? C_BG : C_CLAY_LT);
+  drawScrollRail("Dokun -> QR", C_ROW_SEL, C_CYAN);
+}
+
+// ------------------------------------------------------------------ LIVE COLOR PICKER
+static void rgbToHslC(int r, int g, int b, int& hOut, int& sOut, int& lOut) {
+  const float rf = r / 255.0f, gf = g / 255.0f, bf = b / 255.0f;
+  const float mx = max(rf, max(gf, bf));
+  const float mn = min(rf, min(gf, bf));
+  const float d = mx - mn;
+  const float l = (mx + mn) * 0.5f;
+  float h = 0.0f, s = 0.0f;
+  if (d > 0.0001f) {
+    s = (l > 0.5f) ? (d / (2.0f - mx - mn)) : (d / (mx + mn));
+    if (mx == rf) h = (gf - bf) / d + (gf < bf ? 6.0f : 0.0f);
+    else if (mx == gf) h = (bf - rf) / d + 2.0f;
+    else h = (rf - gf) / d + 4.0f;
+    h *= 60.0f;
+  }
+  hOut = static_cast<int>(lroundf(h)) % 360;
+  sOut = static_cast<int>(lroundf(s * 100.0f));
+  lOut = static_cast<int>(lroundf(l * 100.0f));
+}
+
+static void rgbToCmykC(int r, int g, int b, int& cOut, int& mOut, int& yOut, int& kOut) {
+  const float rf = r / 255.0f, gf = g / 255.0f, bf = b / 255.0f;
+  const float k = 1.0f - max(rf, max(gf, bf));
+  if (k >= 0.999f) {
+    cOut = mOut = yOut = 0;
+    kOut = 100;
+    return;
+  }
+  const float denom = 1.0f - k;
+  cOut = constrain(static_cast<int>(lroundf((1.0f - rf - k) / denom * 100.0f)), 0, 100);
+  mOut = constrain(static_cast<int>(lroundf((1.0f - gf - k) / denom * 100.0f)), 0, 100);
+  yOut = constrain(static_cast<int>(lroundf((1.0f - bf - k) / denom * 100.0f)), 0, 100);
+  kOut = constrain(static_cast<int>(lroundf(k * 100.0f)), 0, 100);
+}
+
+static void drawColor() {
+  JsonObjectConst col = g_state["color"];
+  const bool locked = col["locked"] | false;
+  const bool useLive = !locked && g_liveColorValid && (millis() - g_liveColorMs < 3500);
+  const int r = useLive ? g_liveColorR : (col["r"] | 217);
+  const int g = useLive ? g_liveColorG : (col["g"] | 119);
+  const int b = useLive ? g_liveColorB : (col["b"] | 87);
+  const uint16_t c565 = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+  const int luma = (r * 299 + g * 587 + b * 114) / 1000;
+  const uint16_t ink = (luma > 145) ? C_BLACK : C_TEXT;
+
+  char hexBuf[10];
+  snprintf(hexBuf, sizeof(hexBuf), "#%02X%02X%02X", r, g, b);
+  int h = 0, s = 0, l = 0;
+  rgbToHslC(r, g, b, h, s, l);
+  int cc = 0, mm = 0, yy = 0, kk = 0;
+  rgbToCmykC(r, g, b, cc, mm, yy, kk);
+
+  topBar(L().colorTitle, locked ? C_AMBER : C_CYAN);
+
+  // Left: Live color swatch
+  rrect(10, 28, 126, 114, 10, c565);
+  rrectLine(10, 28, 126, 114, 10, locked ? C_AMBER : C_SOFT);
+  rrect(18, 35, 54, 16, 4, C_BG);
+  textC(45, 47, locked ? trEn("KİLİTLİ", "LOCKED") : trEn("CANLI", "LIVE"), F_LABEL, locked ? C_AMBER : C_GREEN);
+  textC(73, 92, hexBuf, F_MED, ink);
+  char lumaBuf[16];
+  snprintf(lumaBuf, sizeof(lumaBuf), "LUMA %d%%", luma * 100 / 255);
+  textC(73, 126, lumaBuf, F_SMALL, ink);
+
+  // Right: Technical values (HEX + RGB + CMYK + HSL + R/G/B bars with %)
+  rrect(142, 28, 168, 114, 10, C_PANEL);
+  textFit(150, 44, hexBuf, F_MED, C_TEXT, 152);
+  char rgbBuf[26], cmykBuf[26], hslBuf[26];
+  snprintf(rgbBuf, sizeof(rgbBuf), "RGB  %d, %d, %d", r, g, b);
+  snprintf(cmykBuf, sizeof(cmykBuf), "CMYK %d %d %d %d%%", cc, mm, yy, kk);
+  snprintf(hslBuf, sizeof(hslBuf), "HSL  %d° %d%% %d%%", h, s, l);
+  textFit(150, 60, rgbBuf, F_MONO, C_SOFT, 156);
+  textFit(150, 74, cmykBuf, F_MONO, C_CYAN, 156);
+  textFit(150, 88, hslBuf, F_MONO, C_AMBER, 156);
+
+  const int rp = r * 100 / 255, gp = g * 100 / 255, bp = b * 100 / 255;
+  char pctB[8];
+  bar(150, 97, 112, 5, rp, C_RED, C_TRACK);
+  snprintf(pctB, sizeof(pctB), "%d%%", rp); textR(304, 103, pctB, F_SMALL, C_RED);
+  bar(150, 111, 112, 5, gp, C_GREEN, C_TRACK);
+  snprintf(pctB, sizeof(pctB), "%d%%", gp); textR(304, 117, pctB, F_SMALL, C_GREEN);
+  bar(150, 125, 112, 5, bp, C_CYAN, C_TRACK);
+  snprintf(pctB, sizeof(pctB), "%d%%", bp); textR(304, 131, pctB, F_SMALL, C_CYAN);
+
+  // History row (6 recent swatches)
+  JsonArrayConst hist = col["hist"].as<JsonArrayConst>();
+  for (int i = 0; i < 6; i++) {
+    const int hx = 12 + i * 50;
+    uint16_t hc = C_PANEL;
+    const char* hs = nullptr;
+    if (!hist.isNull() && i < static_cast<int>(hist.size())) {
+      hs = hist[i].as<const char*>();
+      hc = jcolor(hist[i], C_PANEL);
+    }
+    rrect(hx, 148, 46, 36, 6, hc);
+    rrectLine(hx, 148, 46, 36, 6, (hs && !strcmp(hs, hexBuf)) ? C_TEXT : C_TRACK);
+  }
+
+  rrect(12, 192, 92, 32, 8, C_ROW);
+  textC(58, 212, trEn("< Önceki", "< Prev"), F_LABEL, C_MUTED);
+  rrect(110, 192, 100, 32, 8, locked ? C_AMBER : C_ROW_SEL);
+  rrectLine(110, 192, 100, 32, 8, locked ? C_AMBER : C_CYAN);
+  textC(160, 212, locked ? trEn("Kilidi Aç", "Unlock") : trEn("Kilitle/Kopyala", "Lock/Copy"), F_LABEL, locked ? C_BG : C_TEXT);
+  rrect(216, 192, 92, 32, 8, C_ROW);
+  textC(262, 212, trEn("Sonraki >", "Next >"), F_LABEL, C_TEXT);
 }
 
 // ------------------------------------------------------------------ VOICE IDEAS
@@ -822,22 +1410,45 @@ static void drawVoice() {
 // ------------------------------------------------------------------ FACE MENU
 static void drawFaceMenu() {
   topBar(L().faceMenuTitle, C_MUTED);
-  for (uint8_t i = 0; i < FACE_THEME_COUNT; i++) {
-    const int col = i % 3;
-    const int row = i / 3;
+  // Top control pills: Left = Auto App Mascot toggle, Right = Page 1/2 (Apps / Fun)
+  rrect(10, 26, 146, 19, 5, C->faceAuto ? rgb(0x163822) : C_PANEL);
+  rrectLine(10, 26, 146, 19, 5, C->faceAuto ? C_GREEN : C_TRACK);
+  textC(83, 40, C->faceAuto ? trEn("OTO MASKOT: AÇIK", "AUTO FACE: ON")
+                            : trEn("OTO MASKOT: KAPALI", "AUTO FACE: OFF"),
+        F_LABEL, C->faceAuto ? C_GREEN : C_MUTED);
+
+  rrect(164, 26, 146, 19, 5, C_ROW_SEL);
+  rrectLine(164, 26, 146, 19, 5, C_CYAN);
+  textC(237, 40, (C->faceMenuPage == 0) ? trEn("SAYFA 1/2 · UYG.", "PAGE 1/2 · APPS")
+                                        : trEn("SAYFA 2/2 · EĞL.", "PAGE 2/2 · FUN"),
+        F_LABEL, C_CYAN);
+
+  const uint8_t base = (C->faceMenuPage % 2) * 6;
+  for (uint8_t k = 0; k < 6; k++) {
+    const uint8_t i = base + k;
+    if (i >= FACE_THEME_COUNT) break;
+    const int col = k % 3;
+    const int row = k / 3;
     const int x = 10 + col * 102;
-    const int y = 30 + row * 78;
+    const int y = 49 + row * 69;
     const bool cur = (i == C->faceTheme);
     const uint16_t bg = faceThemeBg(i);
-    rrect(x, y, 96, 70, 10, bg);
-    rrectLine(x, y, 96, 70, 10, cur ? C_TEXT : C_TRACK);
-    rrect(x + 6, y + 44, 84, 20, 5, rgb(0x141413));
-    textFit(x + 10, y + 58, faceThemeName(i), F_LABEL, cur ? C_CLAY_LT : C_TEXT, 76);
+    rrect(x, y, 96, 63, 9, bg);
+    rrectLine(x, y, 96, 63, 9, cur ? C_TEXT : C_TRACK);
+    if (faceIsAiTheme(i)) {
+      rrect(x + 6, y + 6, 22, 13, 3, rgb(0x141413));
+      textC(x + 17, y + 16, "AI", F_SMALL, C_GREEN);
+    }
+    rrect(x + 6, y + 38, 84, 19, 5, rgb(0x141413));
+    textFit(x + 10, y + 51, faceThemeName(i), F_LABEL, cur ? C_CLAY_LT : C_TEXT, 76);
   }
-  rrect(10, 194, 146, 32, 8, C_ROW);
-  textC(83, 215, "< Önceki", F_BODY_B, C_MUTED);
-  rrect(164, 194, 146, 32, 8, C_ROW);
-  textC(237, 215, "Sonraki >", F_BODY_B, C_TEXT);
+  rrect(10, 194, 94, 32, 8, C_ROW);
+  textC(57, 215, trEn("< Önceki", "< Prev"), F_LABEL, C_MUTED);
+  rrect(110, 194, 100, 32, 8, C_ROW_SEL);
+  rrectLine(110, 194, 100, 32, 8, C_CYAN);
+  textC(160, 215, L().percentFirst ? "DİL: TR" : "LANG: EN", F_BODY_B, C_CYAN);
+  rrect(216, 194, 94, 32, 8, C_ROW);
+  textC(263, 215, trEn("Sonraki >", "Next >"), F_LABEL, C_TEXT);
 }
 
 // ------------------------------------------------------------------ EDIT TIMER
@@ -924,21 +1535,118 @@ static void drawCalc() {
   textC(263, 216, "Sonraki >", F_LABEL, C_TEXT);
 }
 
+// ------------------------------------------------------------------ CAPTURE (SS + SCREEN REC)
+static void drawCapture() {
+  JsonObjectConst cap = g_state["capture"];
+  const char* cst = jstr(cap["state"], "idle");
+  const bool rec = !strcmp(cst, "rec");
+  const bool starting = !strcmp(cst, "starting");
+  const bool sending = !strcmp(cst, "sending") || (g_state["ss_busy"] | false);
+  const bool trashing = !strcmp(cst, "trashing");
+
+  char hdr[40];
+  if (rec) {
+    const int sec = cap["sec"] | 0;
+    snprintf(hdr, sizeof(hdr), "KAYITTA · %d:%02d", sec / 60, sec % 60);
+    topBar(hdr, C_RED);
+  } else if (sending) {
+    topBar("TELEGRAM'A ATILIYOR...", C_AMBER);
+  } else if (trashing) {
+    topBar("ÇÖP KUTUSUNA TAŞINIYOR...", C_RED);
+  } else if (starting) {
+    topBar("KAYIT BAŞLATILIYOR...", C_AMBER);
+  } else {
+    topBar(L().captureTitle, C_MUTED);
+  }
+
+  // Left Half: Ekran Görüntüsü -> Telegram
+  rrect(10, 28, 136, 158, 10, (g_state["ss_busy"] | false) ? C_ROW_SEL : C_PANEL);
+  rrectLine(10, 28, 136, 158, 10, (g_state["ss_busy"] | false) ? C_AMBER : C_CYAN);
+  textC(78, 56, "EKRAN", F_LARGE, C_TEXT);
+  textC(78, 76, "GÖRÜNTÜSÜ", F_BODY_B, C_SOFT);
+  // Crisp downward arrow -> Telegram
+  thickLine(78, 88, 78, 122, 2, C_CYAN);
+  thickLine(68, 112, 78, 124, 2, C_CYAN);
+  thickLine(88, 112, 78, 124, 2, C_CYAN);
+  textC(78, 148, "TELEGRAM", F_MED, C_CYAN);
+  textC(78, 170, (g_state["ss_busy"] | false) ? "Gönderiliyor..." : "Orijinal PNG", F_SMALL, C_MUTED);
+
+  // Right Top: Kayda Gir / Kayıtta
+  rrect(154, 28, 156, 76, 10, rec ? rgb(0x3D1216) : C_PANEL);
+  rrectLine(154, 28, 156, 76, 10, rec ? C_RED : C_TRACK);
+  if (rec) {
+    const int sec = cap["sec"] | 0;
+    char rb[24];
+    snprintf(rb, sizeof(rb), "KAYITTA · %d:%02d", sec / 60, sec % 60);
+    if ((C->frame % 2) == 0) circle(174, 54, 6, C_RED);
+    textC(236, 60, rb, F_MED, C_RED);
+    textC(232, 84, "Tam Ekran Kaydediliyor", F_SMALL, C_SOFT);
+  } else {
+    circle(176, 54, 6, C_RED);
+    text(190, 60, "KAYDA GİR", F_LARGE, C_TEXT);
+    textC(232, 86, "Win Tam Ekran Kayıt", F_SMALL, C_MUTED);
+  }
+
+  // Right Bottom-Left: Kaydı Çöp Kutusuna Taşı
+  rrect(154, 110, 75, 76, 10, trashing ? rgb(0x3A161B) : C_PANEL);
+  rrectLine(154, 110, 75, 76, 10, C_RED);
+  // Minimal trash icon
+  rrect(183, 120, 17, 2, 1, C_RED);
+  rrect(188, 117, 7, 3, 1, C_RED);
+  rrectLine(185, 123, 13, 13, 2, C_RED);
+  textC(191, 152, "ÇÖP", F_LABEL, C_RED);
+  textC(191, 165, "KUTUSUNA", F_SMALL, C_SOFT);
+  textC(191, 177, "TAŞI", F_SMALL, C_SOFT);
+
+  // Right Bottom-Right: Kaydı Bitir & Telegram'a At
+  rrect(235, 110, 75, 76, 10, sending ? rgb(0x163822) : C_PANEL);
+  rrectLine(235, 110, 75, 76, 10, C_GREEN);
+  rect(266, 120, 13, 13, C_GREEN);
+  textC(272, 152, "BİTİR &", F_LABEL, C_GREEN);
+  textC(272, 165, "TELEGRAM", F_SMALL, C_TEXT);
+  textC(272, 177, "AT", F_SMALL, C_GREEN);
+
+  // Bottom navigation + multi-monitor selector pill
+  const char* monLbl = jstr(cap["mon_lbl"], "E1");
+  const int monCnt = cap["mon_cnt"] | 1;
+  char monBtn[20];
+  snprintf(monBtn, sizeof(monBtn), "Ekran:%s", monLbl);
+  rrect(10, 194, 94, 32, 8, C_ROW);
+  textC(57, 215, "< Önceki", F_LABEL, C_MUTED);
+  rrect(110, 194, 100, 32, 8, monCnt > 1 ? C_ROW_SEL : C_PANEL);
+  rrectLine(110, 194, 100, 32, 8, monCnt > 1 ? C_CYAN : C_TRACK);
+  textC(160, 215, monBtn, F_BODY_B, monCnt > 1 ? C_CYAN : C_MUTED);
+  rrect(216, 194, 94, 32, 8, C_ROW);
+  textC(263, 215, "Sonraki >", F_LABEL, C_TEXT);
+}
+
 // ----------------------------------------------------------------------
 static void drawCurrent() {
   switch (C->screen) {
     case SCR_HOME:        drawHome(); break;
+    case SCR_DASH:        drawDash(); break;
     case SCR_PC:          drawPc(); break;
     case SCR_ANTIGRAVITY: drawAntigravity(); break;
     case SCR_AGENDA:      drawAgenda(); break;
-    case SCR_LIMITS:    drawLimits(); break;
-    case SCR_MUSIC:     musicDraw(C->clock, C->dotCount, C->dotActive, C->autoRotate); break;
-    case SCR_MACROS:    drawMacros(); break;
-    case SCR_TIMER:     drawTimer(); break;
+    case SCR_LIMITS:      drawLimits(); break;
+    case SCR_MUSIC:       musicDraw(C->clock, C->dotCount, C->dotActive, C->autoRotate); break;
+    case SCR_MACROS:      drawMacroGrid("macros", L().macros); break;
+    case SCR_MACROS2:     drawMacroGrid("macros2", L().macros2); break;
+    case SCR_POMODORO:    drawPomodoro(); break;
+    case SCR_MIXER:       drawMixer(); break;
+    case SCR_SCENES:      drawScenes(); break;
+    case SCR_DOWNLOADS:   drawDownloads(); break;
+    case SCR_PET:         extrasDrawPet(*C); break;
+    case SCR_GAMES:       extrasDrawGames(*C); break;
+    case SCR_MARKET:      extrasDrawMarket(*C); break;
+    case SCR_SPORTS:      extrasDrawSports(*C); break;
+    case SCR_TIMER:       drawTimer(); break;
     case SCR_CALC:      drawCalc(); break;
     case SCR_VOICE:     drawVoice(); break;
+    case SCR_CAPTURE:   drawCapture(); break;
     case SCR_EXPORTS:   drawExports(); break;
     case SCR_CLIPBOARD: drawClipboard(); break;
+    case SCR_COLOR:     drawColor(); break;
     case SCR_CHECKLIST: drawChecklist(); break;
     case SCR_SIGN:      drawSign(); break;
     case SCR_FACE_MENU: drawFaceMenu(); break;

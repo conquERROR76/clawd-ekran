@@ -210,3 +210,238 @@ void clawdDraw(int x, int y, int size, Mood mood, uint32_t f,
     px(x, oy, u, 5.0f + (f % 3) * 1.8f, 9.9f, 1.2f, 0.7f, C_GREEN);
   }
 }
+
+static void drawMascotEyes(int x, int oy, float u, Mood mood, uint32_t f, uint16_t eye) {
+  switch (mood) {
+    case MOOD_IDLE:
+      if (f % 14 == 0) {
+        px(x, oy, u, 4.4f, 4.2f, 1.4f, 0.5f, eye);
+        px(x, oy, u, 10.2f, 4.2f, 1.4f, 0.5f, eye);
+      } else {
+        px(x, oy, u, 4.4f, 3.2f, 1.4f, 2.2f, eye);
+        px(x, oy, u, 10.2f, 3.2f, 1.4f, 2.2f, eye);
+      }
+      break;
+    case MOOD_WORKING:
+      px(x, oy, u, 4.2f, 3.8f, 1.6f, 1.4f, eye);
+      px(x, oy, u, 10.2f, 3.8f, 1.6f, 1.4f, eye);
+      break;
+    case MOOD_WAITING:
+      px(x, oy, u, 4.2f, 2.8f, 1.5f, 2.6f, eye);
+      px(x, oy, u, 10.3f, 2.8f, 1.5f, 2.6f, eye);
+      if ((f / 2) % 2 == 0) {
+        px(x, oy, u, 13.5f, -2.0f, 1.1f, 2.3f, C_AMBER);
+        px(x, oy, u, 13.5f, 0.8f, 1.1f, 0.9f, C_AMBER);
+      }
+      break;
+    case MOOD_HAPPY:
+      px(x, oy, u, 3.4f, 4.3f, 1.0f, 1.0f, eye);
+      px(x, oy, u, 4.4f, 3.3f, 1.0f, 1.0f, eye);
+      px(x, oy, u, 5.4f, 4.3f, 1.0f, 1.0f, eye);
+      px(x, oy, u, 9.6f, 4.3f, 1.0f, 1.0f, eye);
+      px(x, oy, u, 10.6f, 3.3f, 1.0f, 1.0f, eye);
+      px(x, oy, u, 11.6f, 4.3f, 1.0f, 1.0f, eye);
+      break;
+    case MOOD_SLEEP:
+      px(x, oy, u, 4.0f, 4.2f, 2.0f, 0.6f, eye);
+      px(x, oy, u, 10.0f, 4.2f, 2.0f, 0.6f, eye);
+      break;
+  }
+}
+
+uint16_t mascotAccent(const char* app) {
+  if (!app || !*app) return C_CLAY;
+  if (!strcmp(app, "antigravity") || !strcmp(app, "gemini")) return rgb(0x4285F4);
+  if (!strcmp(app, "codex")) return C_ANTIGRAV;
+  if (!strcmp(app, "chatgpt")) return C_CHATGPT;
+  if (!strcmp(app, "t3code")) return rgb(0xE879F9);
+  if (!strcmp(app, "video")) return rgb(0xF59E0B);
+  if (!strcmp(app, "design")) return rgb(0x38BDF8);
+  if (!strcmp(app, "browser")) return rgb(0x60A5FA);
+  if (!strcmp(app, "cursor")) return C_CYAN;
+  return C_CLAY;
+}
+
+void mascotDraw(int x, int y, int size, const char* app, Mood mood, uint32_t f,
+                uint16_t eyeBg, const ClawdGear* gear) {
+  if (!app || !*app || !strcmp(app, "claude")) {
+    clawdDraw(x, y, size, mood, f, C_CLAY, eyeBg, gear);
+    return;
+  }
+  const float u = size / 16.0f;
+  const float bob = (mood == MOOD_HAPPY) ? (((f / 2) % 2) ? -1.1f : 0.1f)
+                  : (mood == MOOD_WORKING) ? ((f % 2) ? -0.45f : 0.25f)
+                  : (((f / 3) % 2) ? -0.35f : 0.15f);
+  const int oy = y + lroundf(bob * u);
+
+  // Google 4-color mascot for BOTH Antigravity & Gemini Desktop
+  if (!strcmp(app, "antigravity") || !strcmp(app, "gemini")) {
+    const uint16_t gBlue   = rgb(0x4285F4);
+    const uint16_t gRed    = rgb(0xEA4335);
+    const uint16_t gYellow = rgb(0xFBBC05);
+    const uint16_t gGreen  = rgb(0x34A853);
+    const uint16_t visor   = rgb(0x0F172A);
+    // 4-color Google spark crown at top
+    px(x, oy, u, 7.2f, -2.4f, 1.6f, 2.2f, gBlue);
+    px(x, oy, u, 5.2f, -1.6f, 2.0f, 1.2f, gRed);
+    px(x, oy, u, 8.8f, -1.6f, 2.0f, 1.2f, gYellow);
+    px(x, oy, u, 7.2f, -0.5f, 1.6f, 1.1f, gGreen);
+    // 4-quadrant rounded Google mascot body
+    px(x, oy, u, 2.8f, 0.7f, 5.2f, 4.1f, gRed);
+    px(x, oy, u, 8.0f, 0.7f, 5.2f, 4.1f, gBlue);
+    px(x, oy, u, 2.8f, 4.8f, 5.2f, 4.1f, gYellow);
+    px(x, oy, u, 8.0f, 4.8f, 5.2f, 4.1f, gGreen);
+    // Animated side ears in Blue / Yellow
+    const float fdy = (mood == MOOD_WAITING) ? -1.0f : (((f / 2) % 2) ? -0.3f : 0.3f);
+    px(x, oy, u, 1.1f, 3.0f + fdy, 1.5f, 3.2f, gBlue);
+    px(x, oy, u, 13.4f, 3.0f - fdy, 1.5f, 3.2f, gYellow);
+    // Clean dark visor + bright eyes
+    px(x, oy, u, 3.2f, 2.2f, 9.6f, 4.6f, visor);
+    drawMascotEyes(x, oy, u, mood, f, (mood == MOOD_WAITING) ? gYellow : C_TEXT);
+    // Levitating 4-dot Google bar under bot
+    px(x, oy, u, 4.2f, 9.8f, 1.6f, 1.0f, gBlue);
+    px(x, oy, u, 6.2f, 9.8f, 1.6f, 1.0f, gRed);
+    px(x, oy, u, 8.2f, 9.8f, 1.6f, 1.0f, gYellow);
+    px(x, oy, u, 10.2f, 9.8f, 1.6f, 1.0f, gGreen);
+    return;
+  }
+
+  // Codex: orbital levitating cyber-bot
+  if (!strcmp(app, "codex")) {
+    const uint16_t body = C_ANTIGRAV;
+    const uint16_t visor = rgb(0x101C32);
+    const uint16_t ringC = C_PURPLE;
+    const uint16_t glow = C_CYAN;
+    px(x, oy, u, 4.5f, -1.5f, 7.0f, 0.9f, ringC);
+    px(x, oy, u, 7.4f, -0.6f, 1.2f, 1.2f, glow);
+    px(x, oy, u, 3.2f, 0.6f, 9.6f, 1.1f, body);
+    px(x, oy, u, 2.0f, 1.6f, 12.0f, 6.2f, body);
+    px(x, oy, u, 3.2f, 7.8f, 9.6f, 1.1f, body);
+    const float fdy = (mood == MOOD_WAITING) ? -1.4f : (((f / 2) % 2) ? -0.4f : 0.4f);
+    px(x, oy, u, 0.3f, 3.2f + fdy, 1.3f, 3.0f, ringC);
+    px(x, oy, u, 14.4f, 3.2f - fdy, 1.3f, 3.0f, ringC);
+    px(x, oy, u, 3.0f, 2.3f, 10.0f, 4.4f, visor);
+    drawMascotEyes(x, oy, u, mood, f, (mood == MOOD_WAITING) ? C_AMBER : glow);
+    const float tw = (f % 2) ? 6.4f : 4.4f;
+    px(x, oy, u, 8.0f - tw * 0.5f, 9.8f, tw, 0.9f, glow);
+    px(x, oy, u, 6.2f, 11.1f, 3.6f, 0.7f, ringC);
+    if (mood == MOOD_WORKING) {
+      const float sx = (f % 4 < 2) ? 1.5f : 13.5f;
+      px(x, oy, u, sx, -1.8f, 1.1f, 1.1f, C_TEXT);
+      px(x, oy, u, 15.0f - sx, -2.5f, 0.9f, 0.9f, glow);
+    }
+    return;
+  }
+
+  // T3 Code: violet/magenta terminal bracket bot
+  if (!strcmp(app, "t3code")) {
+    const uint16_t vio = rgb(0x7C3AED);
+    const uint16_t mag = rgb(0xE879F9);
+    const uint16_t cya = rgb(0x22D3EE);
+    const uint16_t dark = rgb(0x160E29);
+    // Crown bar & antenna
+    px(x, oy, u, 7.3f, -1.6f, 1.4f, 1.8f, cya);
+    px(x, oy, u, 6.2f, -2.2f, 3.6f, 0.9f, mag);
+    // Code bracket ears "<" ">"
+    px(x, oy, u, 0.5f, 2.6f, 1.2f, 3.6f, mag);
+    px(x, oy, u, 14.3f, 2.6f, 1.2f, 3.6f, cya);
+    // Hexagon body + dark terminal face
+    px(x, oy, u, 2.2f, 0.6f, 11.6f, 8.2f, vio);
+    px(x, oy, u, 3.2f, 2.0f, 9.6f, 4.9f, dark);
+    drawMascotEyes(x, oy, u, mood, f, mag);
+    // T3 LED boots
+    px(x, oy, u, 4.2f, 9.1f, 2.4f, 1.6f, mag);
+    px(x, oy, u, 9.4f, 9.1f, 2.4f, 1.6f, cya);
+    return;
+  }
+
+  // Video Editing Apps: Premiere / After Effects / Resolve / CapCut / OBS / etc.
+  if (!strcmp(app, "video")) {
+    const uint16_t slate = rgb(0x3B2D6E);
+    const uint16_t amb   = rgb(0xF59E0B);
+    const uint16_t recC  = (f % 4 < 2) ? rgb(0xEF4444) : rgb(0x7F1D1D);
+    // Striped clapperboard bar on top (tilts subtly on working frames)
+    const float clapY = (mood == MOOD_WORKING && (f % 4 == 0)) ? -1.4f : -0.4f;
+    px(x, oy, u, 2.0f, clapY, 12.0f, 1.7f, rgb(0x1E293B));
+    px(x, oy, u, 2.6f, clapY + 0.2f, 1.8f, 1.3f, C_TEXT);
+    px(x, oy, u, 6.2f, clapY + 0.2f, 1.8f, 1.3f, amb);
+    px(x, oy, u, 9.8f, clapY + 0.2f, 1.8f, 1.3f, C_TEXT);
+    // Cinema monitor chassis
+    px(x, oy, u, 2.0f, 1.4f, 12.0f, 7.6f, slate);
+    px(x, oy, u, 1.0f, 3.0f, 1.0f, 4.0f, amb);   // timeline jog wheel left
+    px(x, oy, u, 14.0f, 3.0f, 1.0f, 4.0f, amb);  // jog wheel right
+    // Blinking REC dot
+    px(x, oy, u, 12.4f, 2.0f, 1.1f, 1.1f, recC);
+    // Screen visor + warm eyes
+    px(x, oy, u, 3.1f, 2.3f, 9.2f, 4.8f, rgb(0x0F172A));
+    drawMascotEyes(x, oy, u, mood, f, amb);
+    // Tripod feet
+    px(x, oy, u, 4.2f, 9.2f, 2.2f, 1.7f, amb);
+    px(x, oy, u, 9.6f, 9.2f, 2.2f, 1.7f, amb);
+    return;
+  }
+
+  // Graphic Design Apps: Photoshop / Illustrator / InDesign / Figma / etc.
+  if (!strcmp(app, "design")) {
+    const uint16_t sky   = rgb(0x0284C7);
+    const uint16_t navy  = rgb(0x0B1F3A);
+    const uint16_t cyan  = rgb(0x38BDF8);
+    // Canvas / Tablet body
+    px(x, oy, u, 2.0f, 0.4f, 11.4f, 8.6f, sky);
+    px(x, oy, u, 2.8f, 2.1f, 9.8f, 5.2f, navy);
+    // CMY + White color swatches along top bezel
+    px(x, oy, u, 3.0f, 0.9f, 1.4f, 0.9f, cyan);
+    px(x, oy, u, 5.0f, 0.9f, 1.4f, 0.9f, rgb(0xEC4899));
+    px(x, oy, u, 7.0f, 0.9f, 1.4f, 0.9f, rgb(0xFACC15));
+    px(x, oy, u, 9.0f, 0.9f, 1.4f, 0.9f, C_TEXT);
+    drawMascotEyes(x, oy, u, mood, f, cyan);
+    // Graphics stylus pen on right side
+    const float penDy = (f % 2) ? -0.4f : 0.3f;
+    px(x, oy, u, 14.0f, 1.2f + penDy, 1.3f, 6.2f, rgb(0xE2E8F0));
+    px(x, oy, u, 14.0f, 7.4f + penDy, 1.3f, 1.1f, rgb(0xEC4899));
+    // Tablet stand legs
+    px(x, oy, u, 4.0f, 9.2f, 2.2f, 1.5f, sky);
+    px(x, oy, u, 9.2f, 9.2f, 2.2f, 1.5f, sky);
+    return;
+  }
+
+  // Web Browsers: Chrome / Edge / Firefox / Brave / Opera / Arc / etc.
+  if (!strcmp(app, "browser")) {
+    const uint16_t royal = rgb(0x2563EB);
+    const uint16_t teal  = rgb(0x06B6D4);
+    const uint16_t head  = rgb(0x1E293B);
+    // Browser window chrome with 3 window dots
+    px(x, oy, u, 1.6f, 0.3f, 12.8f, 8.8f, royal);
+    px(x, oy, u, 2.2f, 0.8f, 11.6f, 1.6f, head);
+    px(x, oy, u, 2.8f, 1.1f, 0.9f, 0.9f, rgb(0xEF4444));
+    px(x, oy, u, 4.2f, 1.1f, 0.9f, 0.9f, rgb(0xFACC15));
+    px(x, oy, u, 5.6f, 1.1f, 0.9f, 0.9f, rgb(0x22C55E));
+    // Viewport visor
+    px(x, oy, u, 2.4f, 2.7f, 11.2f, 5.5f, rgb(0x091326));
+    drawMascotEyes(x, oy, u, mood, f, teal);
+    // Floating web-signal legs / dock
+    px(x, oy, u, 4.4f, 9.3f, 7.2f, 1.2f, teal);
+    return;
+  }
+
+  if (!strcmp(app, "chatgpt")) {
+    const uint16_t body = C_CHATGPT;
+    const uint16_t dark = rgb(0x0B2E24);
+    px(x, oy, u, 7.4f, -1.4f, 1.2f, 1.6f, C_TEXT);
+    px(x, oy, u, 6.8f, -2.2f, 2.4f, 1.0f, body);
+    px(x, oy, u, 2.6f, 0.5f, 10.8f, 8.0f, body);
+    px(x, oy, u, 1.6f, 2.0f, 12.8f, 5.0f, body);
+    px(x, oy, u, 3.4f, 2.2f, 9.2f, 4.4f, dark);
+    drawMascotEyes(x, oy, u, mood, f, C_TEXT);
+    px(x, oy, u, 4.5f, 9.0f, 2.0f, 1.8f, body);
+    px(x, oy, u, 9.5f, 9.0f, 2.0f, 1.8f, body);
+    return;
+  }
+
+  // Cursor / generic sleek cube mascot
+  const uint16_t body = rgb(0xCBD5E1);
+  px(x, oy, u, 2.2f, 0.8f, 11.6f, 8.2f, body);
+  px(x, oy, u, 3.2f, 2.0f, 9.6f, 5.2f, rgb(0x0F172A));
+  drawMascotEyes(x, oy, u, mood, f, C_CYAN);
+  px(x, oy, u, 5.0f, 9.4f, 6.0f, 1.1f, C_CYAN);
+}

@@ -29,13 +29,13 @@ void hwBegin() {
   pinMode(PIN_LDR, INPUT);
   analogSetPinAttenuation(PIN_LDR, ADC_0db);
 
-  // RGB LED is active-low
-  ledcSetup(CH_R, 5000, 8); ledcAttachPin(PIN_LED_R, CH_R);
-  ledcSetup(CH_G, 5000, 8); ledcAttachPin(PIN_LED_G, CH_G);
-  ledcSetup(CH_B, 5000, 8); ledcAttachPin(PIN_LED_B, CH_B);
+  // RGB LED is active-low (12 kHz eliminates visual PWM beat flicker)
+  ledcSetup(CH_R, 12000, 8); ledcAttachPin(PIN_LED_R, CH_R);
+  ledcSetup(CH_G, 12000, 8); ledcAttachPin(PIN_LED_G, CH_G);
+  ledcSetup(CH_B, 12000, 8); ledcAttachPin(PIN_LED_B, CH_B);
   hwLed(0, 0, 0);
 
-  ledcSetup(CH_BL, 5000, 8);
+  ledcSetup(CH_BL, 12000, 8);
   ledcAttachPin(PIN_BACKLIGHT, CH_BL);
   hwBacklight(BL_DAY);
 }
@@ -114,10 +114,18 @@ int hwReadLdr() {
   return static_cast<int>(ldrAvg);
 }
 
+static int16_t s_lastR = -1, s_lastG = -1, s_lastB = -1, s_lastBl = -1;
+
 void hwLed(uint8_t r, uint8_t g, uint8_t b) {
+  if (r == s_lastR && g == s_lastG && b == s_lastB) return;
+  s_lastR = r; s_lastG = g; s_lastB = b;
   ledcWrite(CH_R, 255 - r);
   ledcWrite(CH_G, 255 - g);
   ledcWrite(CH_B, 255 - b);
 }
 
-void hwBacklight(uint8_t level) { ledcWrite(CH_BL, level); }
+void hwBacklight(uint8_t level) {
+  if (level == s_lastBl) return;
+  s_lastBl = level;
+  ledcWrite(CH_BL, level);
+}

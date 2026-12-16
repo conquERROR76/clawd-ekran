@@ -1,5 +1,6 @@
 #include "data.h"
 #include "config.h"
+#include <qrcode.h>
 
 JsonDocument g_state;
 uint32_t g_stateVersion = 0;
@@ -8,28 +9,104 @@ bool g_haveLiveData = false;
 uint8_t g_audioBeat = 0;
 uint32_t g_audioBeatMs = 0;
 
-static char g_remoteCmd[32] = "";
+bool g_liveColorValid = false;
+uint8_t g_liveColorR = 217;
+uint8_t g_liveColorG = 119;
+uint8_t g_liveColorB = 87;
+uint32_t g_liveColorMs = 0;
+
+bool g_qrReady = false;
+uint32_t g_qrVersion = 0;
+uint8_t g_qrSize = 0;
+uint8_t g_qrModules[57 * 57 / 8 + 8] = {0};
+char g_qrText[64] = "";
+
+// 8-slot FIFO queue for instant hotkey delivery without dropping rapid presses
+static constexpr int CMD_Q_CAP = 8;
+static char g_cmdQ[CMD_Q_CAP][32];
+static uint8_t g_cmdHead = 0;
+static uint8_t g_cmdTail = 0;
 
 void setRemoteCmd(const char* cmd) {
   if (!cmd || !*cmd) return;
-  strlcpy(g_remoteCmd, cmd, sizeof(g_remoteCmd));
+  const uint8_t next = (g_cmdHead + 1) % CMD_Q_CAP;
+  if (next == g_cmdTail) {
+    g_cmdTail = (g_cmdTail + 1) % CMD_Q_CAP;
+  }
+  strlcpy(g_cmdQ[g_cmdHead], cmd, sizeof(g_cmdQ[0]));
+  g_cmdHead = next;
 }
 
 bool consumeRemoteCmd(char* out, size_t n) {
-  if (!g_remoteCmd[0]) return false;
-  strlcpy(out, g_remoteCmd, n);
-  g_remoteCmd[0] = 0;
+  if (g_cmdHead == g_cmdTail) return false;
+  strlcpy(out, g_cmdQ[g_cmdTail], n);
+  g_cmdTail = (g_cmdTail + 1) % CMD_Q_CAP;
   return true;
+}
+
+bool qrEncodeText(const char* text) {
+  if (!text || !*text) return false;
+  const size_t len = strlen(text);
+  // ECC_LOW byte-mode capacities for versions 1..10
+  static const uint16_t CAP[10] = {17, 32, 53, 78, 106, 134, 154, 192, 230, 271};
+  uint8_t ver = 10;
+  for (uint8_t i = 0; i < 10; i++) {
+    if (len <= CAP[i]) {
+      ver = i + 1;
+      break;
+    }
+  }
+  char buf[272];
+  strlcpy(buf, text, min<size_t>(sizeof(buf), CAP[ver - 1] + 1));
+
+  QRCode qrcode;
+  uint8_t qrcodeData[420];
+  if (qrcode_initText(&qrcode, qrcodeData, ver, ECC_LOW, buf) != 0) {
+    return false;
+  }
+  g_qrSize = qrcode.size;
+  memset(g_qrModules, 0, sizeof(g_qrModules));
+  for (uint8_t y = 0; y < qrcode.size; y++) {
+    for (uint8_t x = 0; x < qrcode.size; x++) {
+      if (qrcode_getModule(&qrcode, x, y)) {
+        const int bit = y * qrcode.size + x;
+        g_qrModules[bit >> 3] |= (1 << (bit & 7));
+      }
+    }
+  }
+  strlcpy(g_qrText, buf, sizeof(g_qrText));
+  g_qrReady = true;
+  g_qrVersion++;
+  return true;
+}
+
+bool qrGetModule(int x, int y) {
+  if (!g_qrReady || x < 0 || y < 0 || x >= g_qrSize || y >= g_qrSize) return false;
+  const int bit = y * g_qrSize + x;
+  return (g_qrModules[bit >> 3] & (1 << (bit & 7))) != 0;
 }
 
 // Shown until the PC companion sends real data.
 static const char DEMO_JSON[] PROGMEM = R"JSON({
-  "v": 2,
+  "v": 8,
   "lang": "tr",
   "mode": "working",
+  "dt": {
+    "y": 2026, "m": 12, "d": 16, "wd": 2, "dim": 31, "first_wd": 1,
+    "h": 20, "min": 55, "s": 0, "mn": "Aralık", "dn": "Çarşamba"
+  },
+  "weather": {
+    "city": "İstanbul", "temp": 12, "code": 1, "desc": "Parçalı Bulutlu",
+    "aqi": 24, "aqi_lbl": "İyi", "rain": 20
+  },
+  "color": {
+    "hex": "#D97757", "r": 217, "g": 119, "b": 87, "h": 15, "s": 63, "l": 60,
+    "locked": false, "hist": ["#D97757", "#60A5FA", "#8FC27A", "#F2C14E", "#A78BFA", "#E63946"]
+  },
   "home": {
+    "app": "antigravity",
     "title": "Çalışıyor",
-    "project": "clawd-ekran",
+    "project": "ClawdPad",
     "sub": "PC köprüsü bekleniyor",
     "gear": { "yuz": "gozluk", "job": "kod" }
   },
@@ -51,17 +128,12 @@ static const char DEMO_JSON[] PROGMEM = R"JSON({
       "r5": "3s 40d",
       "pw": 19,
       "rw": "Çar 12:00"
-    },
-    {
-      "name": "ChatGPT",
-      "short": "GPT",
-      "color": "#10A37F",
-      "p5": 15,
-      "r5": "4s 10d",
-      "pw": 12,
-      "rw": "Cum 18:00"
     }
   ],
+  "antigravity": {
+    "auto": false, "gem_w": 43, "gem_wr": "5g 3s", "gem_5": 63, "gem_5r": "4s 6d",
+    "cg_w": 82, "cg_wr": "6g 21s", "cg_5": 64, "cg_5r": "2s 47d"
+  },
   "music": {
     "app": "SPOTIFY",
     "title": "Clawd Lo-Fi Beats",
@@ -73,142 +145,20 @@ static const char DEMO_JSON[] PROGMEM = R"JSON({
   "live": {
     "project": "desk-buddy",
     "elapsed": "12:04",
-    "meta": "Claude Code · Opus · context 84k",
+    "meta": "Antigravity · Çalışıyor",
     "tag": "EDIT",
-    "target": "src/ui/limits.cpp",
-    "desc": "Polishing the ring chart",
+    "target": "src/ui.cpp",
+    "desc": "Polishing screens",
     "steps": [
-      {
-        "tag": "READ",
-        "text": "src/ui/screens.cpp",
-        "ago": "18s"
-      },
-      {
-        "tag": "BASH",
-        "text": "pio run -e cyd",
-        "ago": "41s"
-      },
-      {
-        "tag": "EDIT",
-        "text": "src/net/usage.cpp",
-        "ago": "1m"
-      }
+      {"tag": "READ", "text": "src/ui.cpp", "ago": "18s"},
+      {"tag": "BASH", "text": "pio run -e cyd2usb", "ago": "41s"}
     ],
     "todo_done": 3,
     "todo_total": 5
   },
   "attention": null,
   "done": null,
-  "sessions": [
-    {
-      "name": "desk-buddy",
-      "tool": "Claude Code",
-      "status": "working",
-      "status_label": "Working",
-      "ago": "now",
-      "prompt": "Add a ring chart to the limits screen and show Codex too",
-      "stats": [
-        [
-          "12m",
-          "TIME"
-        ],
-        [
-          "47",
-          "STEPS"
-        ],
-        [
-          "6",
-          "FILES"
-        ],
-        [
-          "84k",
-          "TOKENS"
-        ]
-      ],
-      "last": "Moved the ring drawing into one function. Building with PlatformIO now to check the size."
-    },
-    {
-      "name": "api-server",
-      "tool": "Codex",
-      "status": "waiting",
-      "status_label": "Needs approval",
-      "ago": "2 min",
-      "prompt": "Fix the build error and run the tests",
-      "stats": [
-        [
-          "8m",
-          "TIME"
-        ],
-        [
-          "21",
-          "STEPS"
-        ],
-        [
-          "3",
-          "FILES"
-        ],
-        [
-          "31k",
-          "TOKENS"
-        ]
-      ],
-      "last": "Fixed the type error. I want to run npm run build to confirm."
-    },
-    {
-      "name": "portfolio-site",
-      "tool": "Claude Code",
-      "status": "done",
-      "status_label": "Done",
-      "ago": "25 min",
-      "prompt": "Make the project cards a single column on mobile",
-      "stats": [
-        [
-          "14m",
-          "TIME"
-        ],
-        [
-          "33",
-          "STEPS"
-        ],
-        [
-          "4",
-          "FILES"
-        ],
-        [
-          "52k",
-          "TOKENS"
-        ]
-      ],
-      "last": "Cards are one column below 640px. Checked with a screenshot."
-    },
-    {
-      "name": "blog-draft",
-      "tool": "Codex",
-      "status": "idle",
-      "status_label": "Stopped",
-      "ago": "3 h",
-      "prompt": "Fix the typos in the draft post",
-      "stats": [
-        [
-          "4m",
-          "TIME"
-        ],
-        [
-          "9",
-          "STEPS"
-        ],
-        [
-          "1",
-          "FILES"
-        ],
-        [
-          "12k",
-          "TOKENS"
-        ]
-      ],
-      "last": "The fixes are ready, waiting for you."
-    }
-  ]
+  "sessions": []
 })JSON";
 
 bool applyStateJson(const char* json, size_t len) {

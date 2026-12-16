@@ -311,29 +311,41 @@ def get_gpu_info() -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ FOREGROUND APP
-def get_foreground_app() -> str:
+def get_foreground_info() -> tuple[str, str]:
+    """Return (process_exe_lower, window_title) of the foreground window."""
     try:
-        hwnd = ctypes.windll.user32.GetForegroundWindow()
+        u32 = ctypes.windll.user32
+        hwnd = u32.GetForegroundWindow()
         if not hwnd:
-            return ""
+            return "", ""
+        tlen = u32.GetWindowTextLengthW(hwnd)
+        title = ""
+        if tlen > 0:
+            tbuf = ctypes.create_unicode_buffer(tlen + 1)
+            u32.GetWindowTextW(hwnd, tbuf, len(tbuf))
+            title = " ".join(tbuf.value.split())
         pid = wintypes.DWORD(0)
-        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if not pid.value:
-            return ""
-        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-        hproc = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
-        if not hproc:
-            return ""
-        try:
-            buf = ctypes.create_unicode_buffer(512)
-            size = wintypes.DWORD(len(buf))
-            if ctypes.windll.kernel32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
-                return Path(buf.value).name.lower()
-        finally:
-            ctypes.windll.kernel32.CloseHandle(hproc)
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        exe = ""
+        if pid.value:
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            hproc = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+            if hproc:
+                try:
+                    buf = ctypes.create_unicode_buffer(512)
+                    size = wintypes.DWORD(len(buf))
+                    if ctypes.windll.kernel32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
+                        exe = Path(buf.value).name.lower()
+                finally:
+                    ctypes.windll.kernel32.CloseHandle(hproc)
+        return exe, title
     except Exception:
-        pass
-    return ""
+        return "", ""
+
+
+def get_foreground_app() -> str:
+    exe, _title = get_foreground_info()
+    return exe
 
 
 # ------------------------------------------------------------------ MIC ON AIR
@@ -489,7 +501,7 @@ class PCMonitor:
         disk_free, disk_tot, disk_pct = get_disk_info("C:\\")
         gpu = get_gpu_info()
         dl_kbps, ul_kbps = self.net_mon.poll()
-        fg_app = get_foreground_app()
+        fg_app, fg_title = get_foreground_info()
         mic = is_mic_active()
         render_obj, render_done, _has_ed = self.render_guard.poll(cpu_pct, gpu)
 
@@ -523,6 +535,7 @@ class PCMonitor:
             "mic": mic,
             "grading": grading,
             "fg_app": fg_app,
+            "fg_title": fg_title,
         }
 
 

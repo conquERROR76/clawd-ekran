@@ -3,43 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Clawd Desk installer</title>
-<meta name="description" content="Install Clawd Desk on an ESP32-2432S028R (Cheap Yellow Display) from your browser.">
+<title>ClawdPad Installer &amp; Setup</title>
+<meta name="description" content="Install ClawdPad on an ESP32-2432S028R (Cheap Yellow Display) from your browser and pick your weather city.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12'%3E%3Cpath fill='%23D97757' d='M2 0h12v7H2zM0 3h2v2H0zM14 3h2v2h-2zM3 7h1v3H3zM5 7h1v3H5zM10 7h1v3h-1zM12 7h1v3h-1z'/%3E%3Cpath fill='%23141413' d='M4 2h1v2H4zM11 2h1v2h-1z'/%3E%3C/svg%3E">
 <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
 <style>
   :root {
-    --bg: #141413; --panel: #1f1e1c; --line: #34322e; --text: #faf9f5;
-    --muted: #a8a49c; --clay: #d97757; --clay-dark: #b85c3f;
+    --bg: #141413; --panel: #1f1e1c; --card: #272522; --line: #34322e; --text: #faf9f5;
+    --muted: #a8a49c; --soft: #cfcbc2; --clay: #d97757; --clay-dark: #b85c3f; --green: #8fc27a;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
   }
-  main { max-width: 720px; margin: 0 auto; padding: 48px 20px 64px; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; position: relative; }
   header { display: flex; align-items: center; gap: 20px; margin-bottom: 36px; }
   h1 { margin: 0; font-size: 34px; line-height: 1.1; }
   header p { margin: 6px 0 0; color: var(--muted); }
   .clawd { width: 96px; height: 90px; position: relative; flex-shrink: 0; }
   .clawd i { position: absolute; background: var(--clay); }
   .clawd i.eye { background: var(--bg); }
-  ol { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: 16px; }
+  ol { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: 18px; }
   li {
     counter-increment: step; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 12px; padding: 20px 20px 20px 64px; position: relative;
+    border-radius: 14px; padding: 22px 22px 22px 66px; position: relative;
   }
   li::before {
-    content: counter(step); position: absolute; left: 20px; top: 20px;
+    content: counter(step); position: absolute; left: 20px; top: 22px;
     width: 30px; height: 30px; border-radius: 50%; background: var(--clay); color: var(--bg);
     font-weight: 700; display: grid; place-items: center;
   }
-  h2 { margin: 2px 0 6px; font-size: 19px; }
+  h2 { margin: 2px 0 8px; font-size: 19px; }
   li p { margin: 0 0 10px; color: var(--muted); }
   li p:last-child { margin-bottom: 0; }
   a { color: var(--clay); }
   a:hover { color: #e9997d; }
-  code { background: var(--bg); padding: 2px 6px; border-radius: 4px; font-size: 14px; }
+  code { background: var(--bg); padding: 2px 6px; border-radius: 4px; font-size: 14px; color: var(--soft); }
   fieldset { border: 0; padding: 0; margin: 12px 0 16px; display: grid; gap: 8px; }
   label {
     display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; cursor: pointer;
@@ -51,13 +51,15 @@
   label span { color: var(--muted); font-size: 14px; }
   .btn, esp-web-install-button button[slot="activate"] {
     display: inline-block; background: var(--clay); color: var(--bg); border: 0; border-radius: 8px;
-    padding: 12px 22px; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none;
+    padding: 11px 20px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none;
   }
   .btn:hover, esp-web-install-button button[slot="activate"]:hover { background: #e48867; color: var(--bg); }
+  .btn.sec { background: var(--card); color: var(--text); border: 1px solid var(--line); }
+  .btn.sec:hover { border-color: var(--soft); background: var(--card); color: var(--text); }
+  .btn.ok { background: #1d3824; color: var(--green); border: 1px solid #2d5938; }
   .note { font-size: 14px; color: var(--muted); }
   .warn { color: #f2c14e; }
   footer { margin-top: 40px; font-size: 14px; color: var(--muted); }
-  main { position: relative; }
   .lang {
     position: absolute; top: 14px; right: 20px; display: flex;
     border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
@@ -69,6 +71,29 @@
   .lang button + button { border-left: 1px solid var(--line); }
   .lang button:hover { color: var(--text); }
   .lang button[aria-pressed="true"] { background: var(--clay); color: var(--bg); }
+  .search-row { display: flex; gap: 8px; margin-top: 10px; }
+  .search-row input {
+    flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: inherit; font-size: 14px;
+  }
+  .search-row input:focus { outline: none; border-color: var(--clay); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .chip {
+    padding: 4px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line);
+    color: var(--soft); font-size: 12px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--clay); color: var(--text); }
+  .city-list { display: grid; gap: 6px; margin-top: 10px; }
+  .city-item {
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
+    border-radius: 8px; background: var(--bg); border: 1px solid var(--line); cursor: pointer;
+  }
+  .city-item:hover { border-color: var(--clay); }
+  .picked-box {
+    margin-top: 12px; padding: 10px 14px; border-radius: 8px;
+    background: var(--bg); border: 1px solid var(--clay); font-size: 14px;
+  }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -90,50 +115,73 @@
       <i class="eye" style="left:66px;top:30px;width:6px;height:12px"></i>
     </div>
     <div>
-      <h1 data-i18n="title">Clawd Desk installer</h1>
-      <p data-i18n="lead">Put Clawd Desk on your ESP32-2432S028R from the browser. No tools to install.</p>
+      <h1 data-i18n="title">ClawdPad Installer</h1>
+      <p data-i18n="lead">Flash ClawdPad onto your ESP32-2432S028R (CYD) from the browser and configure your city.</p>
     </div>
   </header>
 
   <ol>
     <li>
-      <h2 data-i18n="s1h">Plug in the board and install</h2>
-      <p data-i18n="s1p">Connect it to this computer with a USB <em>data</em> cable. Some cables only charge.</p>
-      <p class="note" data-i18n="s1n">Use Chrome or Edge on a computer. Other browsers can't talk to USB devices.</p>
-      <p data-i18n="s2p">Not sure? Pick the first one.</p>
+      <h2 data-i18n="s1h">Plug in the board and install firmware</h2>
+      <p data-i18n="s1p">Connect your ESP32 CYD to this computer with a USB <em>data</em> cable (some cables only charge).</p>
+      <p class="note" data-i18n="s1n">Use Chrome or Edge on desktop. Other browsers cannot access Web Serial.</p>
       <fieldset>
         <legend class="note" data-i18n="board">Board type</legend>
         <label><input type="radio" name="board" value="cyd" checked>
-          <div data-i18n="b1"><b>Most boards</b><span>One micro USB port</span></div></label>
+          <div data-i18n="b1"><b>Original CYD (ILI9341)</b><span>One micro USB port</span></div></label>
+        <label><input type="radio" name="board" value="cyd_inv">
+          <div data-i18n="b1i"><b>Original CYD — Inverted colors</b><span>ILI9341 panel with inverted palette</span></div></label>
         <label><input type="radio" name="board" value="cyd2usb">
-          <div data-i18n="b2"><b>Two USB ports</b><span>Both micro USB and USB-C</span></div></label>
+          <div data-i18n="b2"><b>Two USB ports (ST7789)</b><span>Both micro USB and USB-C</span></div></label>
       </fieldset>
       <esp-web-install-button id="install" manifest="firmware/cyd/manifest.json">
-        <button slot="activate" data-i18n="install">Install Clawd Desk</button>
+        <button slot="activate" data-i18n="install">Install ClawdPad</button>
         <span slot="unsupported" class="warn" data-i18n="unsupported">This browser can't flash boards. Please open this page in Chrome or Edge on a computer.</span>
         <span slot="not-allowed" class="warn" data-i18n="https">This page must be opened over https.</span>
       </esp-web-install-button>
-      <p class="note" style="margin-top:12px" data-i18n="port">Pick the port that says <code>USB-SERIAL CH340</code> or <code>CP210x</code>. If it doesn't connect, hold the <b>BOOT</b> button on the back of the board and try again.</p>
-      <p class="note" data-i18n="invert">Colors look like a photo negative afterwards? Hold <b>BOOT</b> for 2 seconds and let go. The board remembers it.</p>
+      <p class="note" style="margin-top:12px" data-i18n="port">Pick <code>USB-SERIAL CH340</code> or <code>CP210x</code>. If it won't connect, hold <b>BOOT</b> on the back and try again.</p>
+      <p class="note" data-i18n="invert">Colors look inverted afterwards? Hold <b>BOOT</b> for 2 seconds and release; the board remembers it.</p>
     </li>
 
     <li>
-      <h2 data-i18n="s3h">Connect it to Wi-Fi</h2>
-      <p data-i18n="s3p">When the screen says <b>Wi-Fi setup</b>, join the <code>ClawdDesk-Setup</code> network on your phone and pick your home Wi-Fi on the page that opens. If no page opens, go to <code>192.168.4.1</code>.</p>
+      <h2 data-i18n="s2h">Choose your city &amp; connect your calendar</h2>
+      <p data-i18n="s2p">Home Page 2 shows your local weather, AQI, and rain chance using Open-Meteo (no API key needed). Search your city below:</p>
+      <div class="search-row">
+        <input type="text" id="cityQuery" placeholder="Search city (e.g. Istanbul, Berlin, Tokyo)..." onkeydown="if(event.key==='Enter')findCity()">
+        <button type="button" class="btn" onclick="findCity()" data-i18n="searchBtn">Search</button>
+      </div>
+      <div class="chips">
+        <span class="chip" onclick="selectCity('İstanbul',41.0082,28.9784)">İstanbul</span>
+        <span class="chip" onclick="selectCity('Ankara',39.9334,32.8597)">Ankara</span>
+        <span class="chip" onclick="selectCity('İzmir',38.4237,27.1428)">İzmir</span>
+        <span class="chip" onclick="selectCity('London',51.5074,-0.1278)">London</span>
+        <span class="chip" onclick="selectCity('Berlin',52.5200,13.4050)">Berlin</span>
+        <span class="chip" onclick="selectCity('New York',40.7128,-74.0060)">New York</span>
+        <span class="chip" onclick="selectCity('Tokyo',35.6762,139.6503)">Tokyo</span>
+      </div>
+      <div class="city-list" id="cityResults"></div>
+      <div class="picked-box" id="pickedBox"></div>
+      <p style="margin-top:14px" data-i18n="calp"><b>Optional Google Calendar (.ics):</b> In Google Calendar → Settings → Integrate calendar → copy your <i>Secret address in iCal format</i>:</p>
+      <textarea id="icsInput" rows="2" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:.82rem" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"></textarea>
+      <div class="btn-row">
+        <button type="button" class="btn ok" onclick="pushCityToStudio()" data-i18n="sendStudio">Send to Local Studio</button>
+        <button type="button" class="btn sec" onclick="downloadStarterConfig()" data-i18n="dlCfg">Download config_user.json</button>
+        <button type="button" class="btn sec" onclick="downloadCalConfig()" data-i18n="dlCal">Download calendar_config.json</button>
+      </div>
+      <p class="note" id="cityMsg" style="margin-top:8px" data-i18n="cityHint">Drop downloaded files next to <code>ClawdPad_Studio.exe</code> (or inside <code>bridge/</code>), or edit them anytime in Studio.</p>
     </li>
 
     <li>
-      <h2 data-i18n="s4h">Set up your computer</h2>
-      <p data-i18n="s4p"><b>Windows:</b> download and run the setup. It finds your screen, connects Claude Code and starts with Windows.</p>
-      <p><a class="btn" href="https://github.com/Emiryz-162/clawd-desk/releases/latest/download/ClawdDesk-Setup.exe" data-i18n="download">Download ClawdDesk-Setup.exe</a></p>
-      <p class="note" data-i18n="unsigned">Windows may warn that the app is from an unknown publisher. Click <b>More info → Run anyway</b>.</p>
-      <p data-i18n="mac"><b>macOS / Linux:</b> see the <a href="https://github.com/Emiryz-162/clawd-desk#step-3-set-up-your-computer">guide on GitHub</a>.</p>
+      <h2 data-i18n="s3h">Run ClawdPad Studio &amp; connect AI</h2>
+      <p data-i18n="s3p"><b>Windows:</b> Download the portable <code>ClawdPad_Studio</code> release, plug in your CYD via USB (default Safe USB mode — no Wi-Fi needed), and run <code>ClawdPad_Studio.exe</code>.</p>
+      <p><a class="btn" href="https://github.com/conquERROR76/clawd-ekran/releases/latest" data-i18n="download">Download ClawdPad Studio</a></p>
+      <p class="note" data-i18n="wifiNote"><b>Optional Wi-Fi mode:</b> Hold <b>BOOT</b> for 5 seconds (or press <code>Ctrl+Shift+Alt+W</code>), join <code>ClawdPad-Setup</code> on your phone, and enter your Wi-Fi.</p>
+      <p class="note" data-i18n="sourceRun"><b>From source / Antigravity hooks:</b> Run <code>python bridge/kopru.py --auto --open-studio</code> and click <i>Install Antigravity Hook</i> inside Studio's Setup tab.</p>
     </li>
   </ol>
 
   <footer>
-    <p data-i18n="source"><a href="https://github.com/Emiryz-162/clawd-desk">Source code and full guide on GitHub</a> · MIT license</p>
-    <p data-i18n="fan">An independent fan project. Not affiliated with Anthropic or OpenAI.</p>
+    <p data-i18n="source"><a href="https://github.com/conquERROR76/clawd-ekran">Source code and guide on GitHub</a> · MIT license</p>
   </footer>
 </main>
 <script>
@@ -144,55 +192,152 @@
     });
   }
 
-  // ---- language: English is written in the page, Turkish lives here
+  let selectedCity = { city: 'Istanbul', lat: 41.0082, lon: 28.9784 };
+  let curLang = 'en';
+
+  function renderPicked() {
+    const lbl = curLang === 'tr' ? 'Seçili şehir:' : 'Selected city:';
+    document.getElementById('pickedBox').innerHTML =
+      `<b>${lbl}</b> ${selectedCity.city} <code>${selectedCity.lat}, ${selectedCity.lon}</code>`;
+  }
+
+  function selectCity(city, lat, lon) {
+    selectedCity = { city, lat: Number(lat), lon: Number(lon) };
+    document.getElementById('cityResults').innerHTML = '';
+    renderPicked();
+  }
+
+  async function findCity() {
+    const q = document.getElementById('cityQuery').value.trim();
+    if (q.length < 2) return;
+    const out = document.getElementById('cityResults');
+    out.innerHTML = `<span class="note">${curLang === 'tr' ? 'Aranıyor...' : 'Searching...'}</span>`;
+    try {
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=${curLang}&format=json`);
+      const d = await r.json();
+      const list = d.results || [];
+      if (!list.length) {
+        out.innerHTML = `<span class="note">${curLang === 'tr' ? 'Şehir bulunamadı.' : 'No matching city found.'}</span>`;
+        return;
+      }
+      out.innerHTML = list.map(it => {
+        const sub = [it.admin1, it.country].filter(Boolean).join(', ');
+        const safeName = String(it.name || '').replace(/'/g, "\\'");
+        return `<div class="city-item" onclick="selectCity('${safeName}',${it.latitude},${it.longitude})">
+          <div><b>${it.name}</b><br><span class="note">${sub}</span></div>
+          <span>${Number(it.latitude).toFixed(2)}, ${Number(it.longitude).toFixed(2)}</span>
+        </div>`;
+      }).join('');
+    } catch {
+      out.innerHTML = `<span class="warn">${curLang === 'tr' ? 'Bağlantı hatası.' : 'Lookup failed.'}</span>`;
+    }
+  }
+
+  async function pushCityToStudio() {
+    const msg = document.getElementById('cityMsg');
+    const icsTxt = (document.getElementById('icsInput').value || '').trim();
+    try {
+      const r = await fetch('http://127.0.0.1:8765/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ weather: selectedCity }),
+      });
+      if (icsTxt) {
+        await fetch('http://127.0.0.1:8765/api/setup/calendar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ics_text: icsTxt }),
+        });
+      }
+      if (r.ok) {
+        msg.textContent = curLang === 'tr'
+          ? `Şehir${icsTxt ? ' ve takvim' : ''} yerel ClawdPad Studio'ya (${selectedCity.city}) anında kaydedildi!`
+          : `Saved ${selectedCity.city}${icsTxt ? ' and calendar' : ''} directly to your running ClawdPad Studio!`;
+        return;
+      }
+    } catch {}
+    msg.textContent = curLang === 'tr'
+      ? 'Yerel ClawdPad Studio şu an açık değil — bunun yerine JSON dosyalarını indirebilirsin.'
+      : 'Local ClawdPad Studio is not running right now — you can download the JSON starter files instead.';
+  }
+
+  function downloadCalConfig() {
+    const urls = (document.getElementById('icsInput').value || '').split(/[\r\n,]+/).map(s => s.trim()).filter(Boolean);
+    const blob = new Blob([JSON.stringify({ ics_urls: urls }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'calendar_config.json';
+    a.click();
+  }
+
+  function downloadStarterConfig() {
+    const cfg = { weather: selectedCity };
+    const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'config_user.json';
+    a.click();
+  }
+
   const TR = {
-    doc: 'Clawd Desk yükleyicisi',
-    desc: "Clawd Desk'i ESP32-2432S028R (Cheap Yellow Display) kartına tarayıcıdan yükle.",
-    title: 'Clawd Desk yükleyicisi',
-    lead: "Clawd Desk'i ESP32-2432S028R kartına tarayıcıdan yükle. Hiçbir program kurman gerekmez.",
-    s1h: 'Kartı bağla ve yükle',
-    s1p: 'Kartı bu bilgisayara USB <em>veri</em> kablosuyla bağla. Bazı kablolar sadece şarj eder.',
-    s1n: 'Bilgisayarda Chrome ya da Edge kullan. Diğer tarayıcılar USB cihazlarla konuşamaz.',
-    s2p: 'Emin değil misin? İlkini seç.',
+    doc: 'ClawdPad Kurulum ve Yükleyici',
+    desc: "ClawdPad'i ESP32-2432S028R (CYD) kartına tarayıcıdan yükle ve şehrini seç.",
+    title: 'ClawdPad Yükleyicisi',
+    lead: "ClawdPad'i ESP32-2432S028R kartına tarayıcıdan yükle, şehrini seç ve hemen kullanmaya başla.",
+    s1h: 'Kartı bağla ve firmware yükle',
+    s1p: 'Kartı bu bilgisayara USB <em>veri</em> kablosuyla bağla (bazı kablolar sadece şarj eder).',
+    s1n: 'Masaüstünde Chrome veya Edge kullan. Diğer tarayıcılar Web Serial desteklemez.',
     board: 'Kart tipi',
-    b1: '<b>Çoğu kart</b><span>Tek micro USB girişi</span>',
-    b2: '<b>İki USB girişi</b><span>Hem micro USB hem USB-C</span>',
-    install: "Clawd Desk'i yükle",
-    unsupported: 'Bu tarayıcı kartlara yükleme yapamaz. Bu sayfayı bilgisayarda Chrome ya da Edge ile aç.',
-    https: 'Bu sayfa https üzerinden açılmalı.',
-    port: '<code>USB-SERIAL CH340</code> ya da <code>CP210x</code> yazan portu seç. Bağlanmazsa kartın arkasındaki <b>BOOT</b> düğmesini basılı tutup tekrar dene.',
-    invert: 'Yüklemeden sonra renkler fotoğraf negatifi gibi mi görünüyor? <b>BOOT</b> düğmesini 2 saniye basılı tutup bırak. Kart bunu hatırlar.',
-    s3h: "Wi-Fi'ye bağla",
-    s3p: 'Ekranda <b>Wi-Fi setup</b> yazınca telefonundan <code>ClawdDesk-Setup</code> ağına bağlan ve açılan sayfadan evdeki Wi-Fi\'yi seç. Sayfa açılmazsa <code>192.168.4.1</code> adresine git.',
-    s4h: 'Bilgisayarını hazırla',
-    s4p: '<b>Windows:</b> kurulum dosyasını indirip çalıştır. Ekranı bulur, Claude Code\'u bağlar ve Windows açılışında kendiliğinden başlar.',
-    download: 'ClawdDesk-Setup.exe dosyasını indir',
-    unsigned: 'Windows uygulamanın bilinmeyen bir yayıncıdan geldiği uyarısını verebilir. <b>Ek bilgi → Yine de çalıştır</b>\'a bas.',
-    mac: '<b>macOS / Linux:</b> <a href="https://github.com/Emiryz-162/clawd-desk#step-3-set-up-your-computer">GitHub\'daki rehbere</a> bak (İngilizce).',
-    source: '<a href="https://github.com/Emiryz-162/clawd-desk">Kaynak kod ve tam rehber GitHub\'da</a> · MIT lisansı',
-    fan: 'Bağımsız bir hayran projesi. Anthropic ya da OpenAI ile bir bağlantısı yoktur.',
+    b1: '<b>Orijinal CYD (ILI9341)</b><span>Tek micro USB girişi</span>',
+    b1i: '<b>Orijinal CYD — Ters Renk</b><span>Renkleri negatif çıkan ILI9341 panel</span>',
+    b2: '<b>Çift USB Portlu (ST7789)</b><span>Hem micro USB hem USB-C girişi</span>',
+    install: "ClawdPad'i Yükle",
+    unsupported: 'Bu tarayıcı yükleme yapamaz. Chrome veya Edge ile açın.',
+    https: 'Bu sayfa https üzerinden açılmalıdır.',
+    port: '<code>USB-SERIAL CH340</code> veya <code>CP210x</code> portunu seç. Bağlanmazsa arkadaki <b>BOOT</b> tuşuna basılı tutup tekrar dene.',
+    invert: 'Renkler fotoğraf negatifi gibi görünürse <b>BOOT</b> tuşuna 2 saniye basıp bırak; kart ayarı hatırlar.',
+    s2h: 'Şehrini seç ve takvimini bağla',
+    s2p: '2. Ana Ekran seçtiğin şehrin sıcaklığını, hava kalitesini (AQI) ve yağmur ihtimalini ücretsiz Open-Meteo üzerinden gösterir:',
+    calp: '<b>İsteğe bağlı Google Takvim (.ics):</b> Google Takvim → Ayarlar → Takvimi entegre et bölümünden <i>iCal biçimindeki gizli adresi</i> yapıştır:',
+    searchBtn: 'Ara',
+    sendStudio: "Yerel Studio'ya Gönder",
+    dlCfg: 'config_user.json İndir',
+    dlCal: 'calendar_config.json İndir',
+    cityHint: 'İndirdiğin dosyaları <code>ClawdPad_Studio.exe</code> yanına (veya <code>bridge/</code> içine) koy ya da Studio üzerinden dilediğin zaman değiştir.',
+    s3h: 'ClawdPad Studio’yu çalıştır ve AI bağla',
+    s3p: '<b>Windows:</b> Taşınabilir <code>ClawdPad_Studio</code> sürümünü indir, kartı USB ile bağla (varsayılan Saf USB modu — Wi-Fi gerektirmez) ve <code>ClawdPad_Studio.exe</code> dosyasını aç.',
+    download: 'ClawdPad Studio İndir',
+    wifiNote: '<b>İsteğe bağlı Wi-Fi modu:</b> Kartta <b>BOOT</b> tuşuna 5 saniye basılı tut (veya <code>Ctrl+Shift+Alt+W</code>), telefondan <code>ClawdPad-Setup</code> ağına bağlanıp ev Wi-Fi’ni gir.',
+    sourceRun: '<b>Kaynak koddan / Antigravity hook:</b> <code>python bridge/kopru.py --auto --open-studio</code> çalıştır ve Studio’daki Kurulum sekmesinden tek tıkla Antigravity Hook’unu kur.',
+    source: '<a href="https://github.com/conquERROR76/clawd-ekran">Kaynak kod ve rehber GitHub’da</a> · MIT lisansı',
   };
+
   const nodes = [...document.querySelectorAll('[data-i18n]')];
   const descMeta = document.querySelector('meta[name="description"]');
   const EN = { doc: document.title, desc: descMeta.content };
   for (const el of nodes) EN[el.dataset.i18n] = el.innerHTML;
 
   function setLang(lang) {
-    const t = lang === 'tr' ? TR : EN;
-    document.documentElement.lang = lang;
+    curLang = lang === 'tr' ? 'tr' : 'en';
+    const t = curLang === 'tr' ? TR : EN;
+    document.documentElement.lang = curLang;
     document.title = t.doc;
     descMeta.content = t.desc;
-    for (const el of nodes) el.innerHTML = t[el.dataset.i18n];
+    for (const el of nodes) if (t[el.dataset.i18n]) el.innerHTML = t[el.dataset.i18n];
     for (const b of document.querySelectorAll('.lang button')) {
-      b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+      b.setAttribute('aria-pressed', String(b.dataset.lang === curLang));
     }
+    document.getElementById('cityQuery').placeholder = curLang === 'tr'
+      ? 'Şehir ara (ör. İstanbul, Ankara, Berlin, Tokyo)...'
+      : 'Search city (e.g. Istanbul, Berlin, Tokyo)...';
+    renderPicked();
   }
 
   let saved = null;
   try { saved = localStorage.getItem('clawd-lang'); } catch {}
   const asked = new URLSearchParams(location.search).get('lang');
   const start = asked || saved || ((navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en');
-  if (start === 'tr') setLang('tr');
+  setLang(start);
 
   for (const b of document.querySelectorAll('.lang button')) {
     b.addEventListener('click', () => {

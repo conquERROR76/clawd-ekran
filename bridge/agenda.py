@@ -85,6 +85,42 @@ class AgendaLoader:
         except Exception:
             return ""
 
+    def get_ics_urls(self) -> list[str]:
+        try:
+            cfg = json.loads(self.config_path.read_text(encoding="utf-8"))
+            urls = cfg.get("ics_urls") or []
+            return [str(u).strip() for u in urls if isinstance(u, str) and str(u).strip()]
+        except Exception:
+            return []
+
+    def set_ics_urls(self, urls: list[str]) -> list[str]:
+        clean: list[str] = []
+        for u in urls:
+            s = str(u or "").strip()
+            if s.startswith("webcal://"):
+                s = "https://" + s[len("webcal://"):]
+            if (s.startswith("https://") or s.startswith("http://")) and s not in clean:
+                clean.append(s)
+        try:
+            cfg = json.loads(self.config_path.read_text(encoding="utf-8"))
+            if not isinstance(cfg, dict):
+                cfg = {}
+        except Exception:
+            cfg = {}
+        cfg["ics_urls"] = clean[:8]
+        self.config_path.parent.mkdir(parents=True, exist_ok=True)
+        self.config_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        with self._lock:
+            self._last_ics = 0.0
+            self._ics_events = []
+        self._refresh_ics()
+        if self.on_change:
+            try:
+                self.on_change()
+            except Exception:
+                pass
+        return list(cfg["ics_urls"])
+
     def sync_daily_if_needed(self, force: bool = False) -> None:
         today_s = datetime.now().strftime("%Y-%m-%d")
         with self._lock:
@@ -122,7 +158,7 @@ class AgendaLoader:
                     )
                     if er.returncode == 0 and er.stdout.strip():
                         fetched_any = True
-                        src_tag = "ders" if "conquerror" in str(cid).lower() else "primary"
+                        src_tag = "primary" if str(cid) == "primary" else "secondary"
                         for ev in json.loads(er.stdout):
                             if not isinstance(ev, dict) or not ev.get("summary"):
                                 continue
@@ -226,7 +262,7 @@ class AgendaLoader:
         for sdt, edt, all_day, ev in parsed[:max_items]:
             title = _clean_text(str(ev.get("title") or ""), 40)
             src = str(ev.get("src") or "primary")
-            color = "#D97757" if src == "ders" else "#60A5FA"
+            color = "#D97757" if src in ("ders", "secondary") else "#60A5FA"
             live = False
             if all_day:
                 t_lbl = "TÜM GÜN"
