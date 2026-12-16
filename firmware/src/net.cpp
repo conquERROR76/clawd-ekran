@@ -11,6 +11,7 @@
 static WebServer server(80);
 static WiFiManager wm;
 static bool servicesUp = false;
+static bool wifiEnabled = false;
 
 static String serialBuf;
 
@@ -77,28 +78,45 @@ static void startServices() {
   servicesUp = true;
 }
 
-void netBegin() {
+void netSetWifiEnabled(bool enable) {
+  wifiEnabled = enable;
+  if (!enable) {
+    if (wm.getConfigPortalActive()) wm.stopConfigPortal();
+    if (servicesUp) {
+      server.stop();
+      servicesUp = false;
+    }
+    WiFi.disconnect(false, false);
+    WiFi.mode(WIFI_OFF);
+    Serial.println("[net] Saf USB modu (Wi-Fi kapali)");
+    return;
+  }
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(CLAWD_HOSTNAME);
   WiFi.setAutoReconnect(true);
 
-  // Non-blocking: if there is no saved Wi-Fi (or it can't be reached), the
-  // setup hotspot stays open, with no time limit, while the screen keeps
-  // running. The moment Wi-Fi works, the hotspot closes by itself.
   wm.setConfigPortalBlocking(false);
-  wm.setConnectTimeout(20);
+  wm.setConnectTimeout(15);
   wm.setConfigPortalTimeout(0);
   if (wm.autoConnect(CLAWD_AP_NAME)) startServices();
-  else Serial.println("[net] no Wi-Fi yet, setup hotspot " CLAWD_AP_NAME " is open");
+  else Serial.println("[net] Wi-Fi modu: kurulum agi acik -> " CLAWD_AP_NAME);
+}
+
+bool netWifiEnabled() { return wifiEnabled; }
+
+void netBegin(bool enableWifi) {
+  netSetWifiEnabled(enableWifi);
 }
 
 void netLoop() {
-  wm.process();
-  if (WiFi.status() == WL_CONNECTED) {
-    if (wm.getConfigPortalActive()) wm.stopConfigPortal();
-    if (!servicesUp) startServices();
+  if (wifiEnabled) {
+    wm.process();
+    if (WiFi.status() == WL_CONNECTED) {
+      if (wm.getConfigPortalActive()) wm.stopConfigPortal();
+      if (!servicesUp) startServices();
+    }
+    if (servicesUp) server.handleClient();
   }
-  if (servicesUp) server.handleClient();
 
   // Same JSON (or ART:<base64>) can arrive over USB serial, one message per line.
   while (Serial.available()) {
@@ -119,9 +137,9 @@ void netLoop() {
   }
 }
 
-bool netConnected() { return WiFi.status() == WL_CONNECTED; }
+bool netConnected() { return wifiEnabled && WiFi.status() == WL_CONNECTED; }
 
-bool netSetupOpen() { return wm.getConfigPortalActive() && !netConnected(); }
+bool netSetupOpen() { return wifiEnabled && wm.getConfigPortalActive() && !netConnected(); }
 
 String netIp() { return netConnected() ? WiFi.localIP().toString() : String("USB"); }
 

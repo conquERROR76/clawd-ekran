@@ -24,6 +24,8 @@ static TFT_eSPI tft;
 static UiCtx ui;
 static Preferences prefs;
 static bool invertColors = false;
+static bool wifiMode = false;
+static const char* customToast = nullptr;
 enum DisplayMode : uint8_t { MODE_NORMAL, MODE_AUTO, MODE_FACE };
 static DisplayMode displayMode = (DisplayMode)DISPLAY_MODE_DEFAULT;
 static uint32_t happyUntil = 0;
@@ -198,9 +200,17 @@ static void handleRemoteCmd(const char* cmd) {
   } else if (!strcmp(cmd, "mode")) {
     displayMode = (DisplayMode)((displayMode + 1) % 3);
     prefs.putUChar("mode", displayMode);
+    customToast = nullptr;
     toastUntil = now + 1800;
     if (displayMode == MODE_FACE) go(SCR_FACE);
     else if (ui.screen == SCR_FACE) go(SCR_HOME);
+  } else if (!strcmp(cmd, "wifi_toggle")) {
+    wifiMode = !wifiMode;
+    prefs.putBool("wifi", wifiMode);
+    netSetWifiEnabled(wifiMode);
+    customToast = wifiMode ? "Wi-Fi Modu" : "Saf USB Modu";
+    toastUntil = now + 2200;
+    if (!wifiMode && ui.screen == SCR_MESSAGE) goHome();
   }
 }
 
@@ -251,7 +261,7 @@ static void fillCtx(uint32_t now) {
   ui.mood = homeMood();
   ui.autoRotate = displayMode == MODE_AUTO;
   const char* names[] = {L().modeNormal, L().modeAuto, L().modeFace};
-  ui.toast = now < toastUntil ? names[displayMode] : nullptr;
+  ui.toast = now < toastUntil ? (customToast ? customToast : names[displayMode]) : nullptr;
   const int ri = rotIndex(ui.screen);
   ui.dotCount = ri >= 0 ? rotN : 0;
   ui.dotActive = ri;
@@ -272,6 +282,7 @@ void setup() {
 #endif
   prefs.begin("clawd", false);
   invertColors = prefs.getBool("invert", defaultInvert);
+  wifiMode = prefs.getBool("wifi", false);  // Default: Saf USB modu (Wi-Fi kapalı)
   displayMode = (DisplayMode)min<uint8_t>(prefs.getUChar("mode", DISPLAY_MODE_DEFAULT), MODE_FACE);
   tft.invertDisplay(invertColors);
   tft.fillScreen(C_BG);
@@ -279,8 +290,8 @@ void setup() {
   uiBegin(tft);
   loadDemoState();
 
-  showMessage(L().hello, L().connecting);
-  netBegin();
+  if (wifiMode) showMessage(L().hello, L().connecting);
+  netBegin(wifiMode);
 
   buildRotation();
   goHome();
@@ -303,9 +314,8 @@ void loop() {
 
   const BootPress b = hwReadBoot();
   if (b == BOOT_LONG) {
-    showMessage(L().wifiReset, L().wifiResetBody);
-    delay(1500);
-    netResetWifi();
+    // 5 sn BOOT: Saf USB <-> Wi-Fi modu geçişi
+    handleRemoteCmd("wifi_toggle");
   } else if (b == BOOT_MEDIUM) {
     invertColors = !invertColors;
     tft.invertDisplay(invertColors);
@@ -319,6 +329,7 @@ void loop() {
     // hold anywhere: next display mode (saved on the board)
     displayMode = (DisplayMode)((displayMode + 1) % 3);
     prefs.putUChar("mode", displayMode);
+    customToast = nullptr;
     toastUntil = now + 1800;
     lastTouch = now;
     if (displayMode == MODE_FACE) go(SCR_FACE);
