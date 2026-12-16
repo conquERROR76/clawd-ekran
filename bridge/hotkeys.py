@@ -7,14 +7,17 @@ Bindings:
   Ctrl + Shift + Alt + Right -> "next"        (next screen)
   Ctrl + Shift + Alt + Left  -> "prev"        (previous screen)
   Ctrl + Shift + Alt + A     -> "agenda"      (Agenda screen)
+  Ctrl + Shift + Alt + B     -> "clipboard"   (Live Clipboard History screen)
+  Ctrl + Shift + Alt + E     -> "exports"     (Telegram Export Resend screen)
   Ctrl + Shift + Alt + G     -> "antigravity" (Antigravity 4-Quota screen)
   Ctrl + Shift + Alt + P     -> "pc"          (PC Monitor screen)
   Ctrl + Shift + Alt + M     -> "music"       (3D Vinyl Music Player)
-  Ctrl + Shift + Alt + K     -> "macros"      (6-Key Editing Macro Pad)
+  Ctrl + Shift + Alt + K     -> "macros"      (Dynamic Macro Pad)
   Ctrl + Shift + Alt + C     -> "checklist"   (Export Pre-Flight Checklist)
   Ctrl + Shift + Alt + S     -> "sign"        (Dorm ON AIR / Focus Sign)
   Ctrl + Shift + Alt + F     -> "face"        (toggle Full-Screen Clawd Face ON/OFF)
   Ctrl + Shift + Alt + L     -> "led_mode"    (cycle back RGB LED mode)
+  Ctrl + Shift + Alt + V     -> "voice_toggle"(toggle Voice Note Recording -> Whisper)
   Ctrl + Shift + Alt + W     -> "wifi_toggle" (toggle Safe USB <-> Wi-Fi mode)
 """
 from __future__ import annotations
@@ -35,7 +38,9 @@ COMBO = MOD_CONTROL | MOD_SHIFT | MOD_ALT | MOD_NOREPEAT
 VK_LEFT = 0x25
 VK_RIGHT = 0x27
 VK_A = 0x41
+VK_B = 0x42
 VK_C = 0x43
+VK_E = 0x45
 VK_F = 0x46
 VK_G = 0x47
 VK_K = 0x4B
@@ -43,6 +48,7 @@ VK_L = 0x4C
 VK_M = 0x4D
 VK_P = 0x50
 VK_S = 0x53
+VK_V = 0x56
 VK_W = 0x57
 
 HOTKEY_MAP = {
@@ -58,6 +64,9 @@ HOTKEY_MAP = {
     10: (COMBO, VK_L, "led_mode", "Ctrl+Shift+Alt+L"),
     11: (COMBO, VK_W, "wifi_toggle", "Ctrl+Shift+Alt+W"),
     12: (COMBO, VK_G, "antigravity", "Ctrl+Shift+Alt+G"),
+    13: (COMBO, VK_E, "exports", "Ctrl+Shift+Alt+E"),
+    14: (COMBO, VK_B, "clipboard", "Ctrl+Shift+Alt+B"),
+    15: (COMBO, VK_V, "voice_toggle", "Ctrl+Shift+Alt+V"),
 }
 
 

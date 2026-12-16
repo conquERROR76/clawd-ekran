@@ -229,13 +229,58 @@ void faceDraw() {
   // Full-screen project accessories (Fikret fular, Injector baret, gözlük, vb.)
   drawFaceGear();
 
-  // Animated music note badge in top-right when Spotify is playing
+  // Media-specific playful expressions & accessories when music/video is actively playing
   JsonObjectConst m = g_state["music"];
   if (!m.isNull() && (m["playing"] | false)) {
-    const float ny = (f.tick % 2) ? 2.0f : 2.6f;
-    block(35, ny, 1, 3.2f, C_BG);
-    block(35, ny, 2.8f, 0.9f, C_BG);
-    block(34.2f, ny + 2.6f, 1.8f, 1.3f, C_BG);
+    const char* app = jstr(m["app"], "MEDYA");
+    if (eq(app, "SPOTIFY") || eq(app, "APPLE MUSIC") || eq(app, "SOUNDCLOUD")) {
+      const uint16_t hc = rgb(0x1E1E1E);
+      const uint16_t ringC = eq(app, "SPOTIFY") ? C_SPOTIFY : (eq(app, "SOUNDCLOUD") ? C_AMBER : C_TEXT);
+      // Overhead headband
+      block(6, 2.2f, 28, 2.0f, hc);
+      block(3.0f, 3.8f, 3.4f, 8.0f, hc);
+      block(33.6f, 3.8f, 3.4f, 8.0f, hc);
+      // Left & right earcups + glowing LED ring
+      block(0.5f, 9.5f, 4.5f, 11.0f, hc);
+      block(35.0f, 9.5f, 4.5f, 11.0f, hc);
+      block(1.2f, 12.0f, 1.4f, 6.0f, (f.tick % 2) ? ringC : C_TRACK);
+      block(37.4f, 12.0f, 1.4f, 6.0f, (f.tick % 2) ? ringC : C_TRACK);
+      // Dancing music note top-right
+      const float ny = (f.tick % 2) ? 2.0f : 2.8f;
+      block(34.5f, ny, 1.0f, 3.2f, C_BG);
+      block(34.5f, ny, 2.8f, 0.9f, C_BG);
+      block(33.7f, ny + 2.6f, 1.8f, 1.3f, C_BG);
+    } else if (eq(app, "YOUTUBE")) {
+      // Red YouTube play badge + bright screen-watching reflection in eyes
+      block(31.5f, 1.5f, 7.0f, 4.8f, C_RED);
+      block(34.2f, 2.8f, 1.8f, 2.2f, C_TEXT);
+      block(35.6f, 3.3f, 0.9f, 1.2f, C_TEXT);
+      block(13.5f + f.dx * 0.5f, 11.5f + f.dy * 0.5f, 1.4f, 1.6f, C_TEXT);
+      block(27.5f + f.dx * 0.5f, 11.5f + f.dy * 0.5f, 1.4f, 1.6f, C_TEXT);
+    } else if (eq(app, "NETFLIX") || eq(app, "PRIME") || eq(app, "DISNEY") || eq(app, "VLC")) {
+      // Cinema 3D glasses + warm popcorn corner icon
+      const float ox = f.dx * 0.4f, oy = f.dy * 0.4f;
+      block(8 + ox, 9.5f + oy, 10, 8.5f, C_RED);
+      block(22 + ox, 9.5f + oy, 10, 8.5f, C_CYAN);
+      block(7 + ox, 8.5f + oy, 26, 1.2f, C_TEXT);
+      block(18 + ox, 12 + oy, 4, 1.5f, C_TEXT);
+    } else if (eq(app, "TWITCH") || eq(app, "KICK")) {
+      const uint16_t gc = eq(app, "TWITCH") ? rgb(0x9146FF) : C_GREEN;
+      block(6, 2.2f, 28, 2.0f, rgb(0x262626));
+      block(0.8f, 9.5f, 4.2f, 10.5f, gc);
+      block(35.0f, 9.5f, 4.2f, 10.5f, gc);
+      // Streamer boom mic extending toward mouth
+      block(4.5f, 18.5f, 7.5f, 1.1f, rgb(0x262626));
+      block(11.5f, 18.0f, 2.0f, 2.0f, C_TEXT);
+    } else {
+      // Generic player headphones + note
+      block(6, 2.4f, 28, 1.8f, rgb(0x262626));
+      block(1.0f, 10.0f, 3.8f, 9.5f, C_CYAN);
+      block(35.2f, 10.0f, 3.8f, 9.5f, C_CYAN);
+      const float ny = (f.tick % 2) ? 2.0f : 2.6f;
+      block(35, ny, 1, 3.2f, C_BG);
+      block(35, ny, 2.8f, 0.9f, C_BG);
+    }
   }
 
   if (f.spark) {
