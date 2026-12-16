@@ -37,7 +37,7 @@ def _friendly_app_name(aumid: str) -> str:
     if "chrome" in low or "msedge" in low or "firefox" in low or "brave" in low:
         return "TARAYICI"
     if "music" in low or "apple" in low:
-        return "MUZIK"
+        return "MÜZİK"
     return "MEDYA"
 
 

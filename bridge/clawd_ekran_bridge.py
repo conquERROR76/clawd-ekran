@@ -24,21 +24,48 @@ from hotkeys import HotkeyListener
 from smtc_spotify import poll_media
 
 DEFAULT_DURUM_DIR = Path(r"C:\isler\clawd\durum")
+DEFAULT_AKSESUAR_PATH = Path(r"C:\isler\clawd\aksesuar.json")
 
 STATUS_TR = {
-    "calisma": ("working", "Calisiyor"),
-    "kod": ("working", "Kod yaziyor"),
-    "arama": ("working", "Ariyor"),
-    "video": ("working", "Video isliyor"),
-    "dusun": ("working", "Dusunuyor"),
-    "plan": ("working", "Planliyor"),
-    "ajan": ("working", "Ajan calisiyor"),
+    "calisma": ("working", "Çalışıyor"),
+    "kod": ("working", "Kod yazıyor"),
+    "arama": ("working", "Arıyor"),
+    "video": ("working", "Video işliyor"),
+    "dusun": ("working", "Düşünüyor"),
+    "plan": ("working", "Planlıyor"),
+    "ajan": ("working", "Ajan çalışıyor"),
     "kurulum": ("working", "Kuruyor"),
+    "hata": ("working", "Hata düzeltiyor"),
     "onay": ("waiting", "Onay bekliyor"),
     "bitti": ("done", "Bitti"),
-    "kutlama": ("done", "Tamamlandi"),
-    "bosta": ("idle", "Bosta"),
+    "kutlama": ("done", "Tamamlandı"),
+    "bosta": ("idle", "Boşta"),
 }
+
+_TR_FOLD = str.maketrans("çğıİöşüÇĞÖŞÜ", "cgiiösuCGOSU".replace("ö", "o"))
+
+
+def _fold_tr(s: str) -> str:
+    return s.translate(_TR_FOLD).lower()
+
+
+def resolve_gear(title: str, cwd: str, job: str, aksesuar_path: Path = DEFAULT_AKSESUAR_PATH) -> dict[str, str]:
+    """Match Clawd accessories from C:\\isler\\clawd\\aksesuar.json (first match per slot)."""
+    gear: dict[str, str] = {"job": job or ""}
+    try:
+        rules = json.loads(aksesuar_path.read_text(encoding="utf-8")).get("kurallar", [])
+    except Exception:
+        return gear
+    t_fold = _fold_tr(title or "")
+    p_fold = _fold_tr((title or "") + " " + (cwd or ""))
+    for rule in rules:
+        hay = p_fold if rule.get("proje") else t_fold
+        keys = [_fold_tr(str(k)) for k in rule.get("anahtar", [])]
+        if any(k and k in hay for k in keys):
+            for slot in ("kafa", "boyun", "yuz", "el", "govde"):
+                if slot in rule and slot not in gear:
+                    gear[slot] = str(rule[slot])
+    return gear
 
 
 def _clean_text(s: str, limit: int = 80) -> str:
@@ -53,9 +80,10 @@ def read_clawd_sessions(durum_dir: Path) -> dict[str, Any]:
     now = time.time()
     sessions = []
     primary_mode = "idle"
-    home_title = "Bosta"
-    home_project = "Clawd hazir"
+    home_title = "Boşta"
+    home_project = "Clawd hazır"
     home_sub = "Aktif oturum yok"
+    home_gear: dict[str, str] = {}
     attention = None
 
     if durum_dir.is_dir():
@@ -70,12 +98,14 @@ def read_clawd_sessions(durum_dir: Path) -> dict[str, Any]:
                 cat = str(d.get("kategori") or d.get("durum") or "bosta").lower()
                 st, st_lbl = STATUS_TR.get(cat, ("working", cat.title()))
                 if age_sec > 300 and st == "working":
-                    st, st_lbl = "idle", "Bosta"
+                    st, st_lbl = "idle", "Boşta"
                 raw_lbl = str(d.get("etiket") or "").strip()
+                cwd_str = str(d.get("cwd") or "")
                 if not raw_lbl or raw_lbl.startswith("<"):
-                    raw_lbl = Path(d.get("cwd") or fp.stem).name
+                    raw_lbl = Path(cwd_str or fp.stem).name
                 label = _clean_text(raw_lbl, 36)
-                ago = "simdi" if age_sec < 60 else (f"{age_sec // 60} dk" if age_sec < 3600 else f"{age_sec // 3600} sa")
+                ago = "şimdi" if age_sec < 60 else (f"{age_sec // 60} dk" if age_sec < 3600 else f"{age_sec // 3600} sa")
+                gear = resolve_gear(label, cwd_str, cat)
                 sessions.append({
                     "name": label or fp.stem[:12],
                     "tool": "Claude Code",
@@ -85,6 +115,7 @@ def read_clawd_sessions(durum_dir: Path) -> dict[str, Any]:
                     "prompt": label,
                     "stats": [],
                     "last": st_lbl,
+                    "_gear": gear,
                 })
                 if st == "waiting" and attention is None:
                     attention = {
@@ -102,22 +133,26 @@ def read_clawd_sessions(durum_dir: Path) -> dict[str, Any]:
         home_title = "Onay bekliyor"
         home_project = waiting[0]["name"]
         home_sub = f"+{len(waiting) - 1} onay daha" if len(waiting) > 1 else "Bilgisayara bak"
+        home_gear = waiting[0]["_gear"]
     elif working:
         primary_mode = "working"
         home_title = working[0]["status_label"]
         home_project = working[0]["name"]
-        home_sub = f"+{len(working) - 1} is daha" if len(working) > 1 else "Aktif oturum"
+        home_sub = f"+{len(working) - 1} iş daha" if len(working) > 1 else "Aktif oturum"
+        home_gear = working[0]["_gear"]
     elif sessions:
         primary_mode = "idle"
-        home_title = "Bosta"
+        home_title = "Boşta"
         home_project = sessions[0]["name"]
-        home_sub = f"{len(sessions)} oturum acik"
+        home_sub = f"{len(sessions)} oturum açık"
+        home_gear = sessions[0]["_gear"]
 
+    clean_sessions = [{k: v for k, v in s.items() if k != "_gear"} for s in sessions]
     return {
         "mode": primary_mode,
-        "home": {"title": home_title, "project": home_project, "sub": home_sub},
+        "home": {"title": home_title, "project": home_project, "sub": home_sub, "gear": home_gear},
         "attention": attention,
-        "sessions": sessions,
+        "sessions": clean_sessions,
     }
 
 

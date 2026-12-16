@@ -26,9 +26,10 @@ static const char DEMO_JSON[] PROGMEM = R"JSON({
   "lang": "tr",
   "mode": "working",
   "home": {
-    "title": "Calisiyor",
+    "title": "Çalışıyor",
     "project": "clawd-ekran",
-    "sub": "PC koprusu bekleniyor"
+    "sub": "PC köprüsü bekleniyor",
+    "gear": { "yuz": "gozluk", "job": "kod" }
   },
   "limits": [
     {
@@ -47,7 +48,7 @@ static const char DEMO_JSON[] PROGMEM = R"JSON({
       "p5": 25,
       "r5": "3s 40d",
       "pw": 19,
-      "rw": "Car 12:00"
+      "rw": "Çar 12:00"
     },
     {
       "name": "ChatGPT",
