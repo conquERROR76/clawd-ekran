@@ -162,14 +162,22 @@ async def _poll_smtc_async() -> dict[str, Any] | None:
     playing = bool(pb and pb.playback_status == PlaybackStatus.PLAYING)
     pos_sec = 0
     dur_sec = 0
+    pos_f = 0.0
+    dur_f = 0.0
     if tl:
         try:
-            pos_sec = max(0, int(tl.position.total_seconds()))
-            dur_sec = max(0, int(tl.end_time.total_seconds()))
+            start_s = tl.start_time.total_seconds()
+            raw_pos = max(0.0, tl.position.total_seconds() - start_s)
+            dur_f = max(0.0, tl.end_time.total_seconds() - start_s)
+            pos_f = raw_pos
             if playing and tl.last_updated_time:
                 delta = time.time() - tl.last_updated_time.timestamp()
-                if 0 < delta < 600:
-                    pos_sec = min(dur_sec, pos_sec + int(delta)) if dur_sec > 0 else pos_sec + int(delta)
+                if -2.0 < delta < 3600.0:
+                    pos_f = raw_pos + max(0.0, delta)
+            if dur_f > 0:
+                pos_f = min(dur_f, pos_f)
+            pos_sec = int(round(pos_f))
+            dur_sec = int(round(dur_f))
         except Exception:
             pass
 
@@ -202,6 +210,8 @@ async def _poll_smtc_async() -> dict[str, Any] | None:
         "playing": playing,
         "pos": pos_sec,
         "dur": dur_sec,
+        "pos_f": round(pos_f, 3),
+        "dur_f": round(dur_f, 3),
         "art_bytes": art_bytes,
         "art_hash": art_hash,
     }
