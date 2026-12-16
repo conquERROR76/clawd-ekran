@@ -86,6 +86,7 @@ def default_config() -> dict[str, Any]:
             "cg_5": 64,
             "cg_5_reset_ts": now + 2 * 3600 + 47 * 60,
         },
+        "voice_dir": r"C:\ikincibeyin\📥 000-Inbox\Sesli-Notlar",
         "sign_mode": 0,
     }
 
@@ -120,6 +121,7 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         "active_macro_page": int(raw.get("active_macro_page", 0)),
         "macro_pages": [],
         "antigravity": {},
+        "voice_dir": str(raw.get("voice_dir") or base["voice_dir"]).strip(),
         "sign_mode": max(0, min(9, int(raw.get("sign_mode", 0) or 0))),
     }
 

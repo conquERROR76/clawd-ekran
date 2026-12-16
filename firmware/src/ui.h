@@ -4,7 +4,7 @@
 
 enum Screen : uint8_t {
   SCR_HOME, SCR_PC, SCR_ANTIGRAVITY, SCR_AGENDA, SCR_LIMITS, SCR_MUSIC,
-  SCR_MACROS, SCR_CHECKLIST, SCR_SIGN,
+  SCR_MACROS, SCR_EXPORTS, SCR_CLIPBOARD, SCR_CHECKLIST, SCR_SIGN,
   SCR_RENDER, SCR_LIVE,
   SCR_ATTENTION, SCR_DONE,                                // events
   SCR_SESSIONS, SCR_DETAIL,                               // opened by touch

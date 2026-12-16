@@ -668,6 +668,107 @@ static void drawMessage() {
   textWrap(24, 160, C->msgBody, F_BODY, C_MUTED, 272, 15, 4);
 }
 
+// Shared left-rail navigation + bottom voice/next strip for scrollable 4-row lists
+static void drawScrollRail(const char* voiceLbl, uint16_t voiceBg, uint16_t voiceFg) {
+  rrect(10, 28, 44, 78, 8, C_ROW);
+  textC(32, 72, "^", F_LARGE, C_TEXT);
+  rrect(10, 112, 44, 78, 8, C_ROW);
+  textC(32, 156, "v", F_LARGE, C_TEXT);
+  rrect(10, 196, 44, 30, 8, C_ROW);
+  textC(32, 216, "<", F_BODY_B, C_MUTED);
+
+  rrect(60, 196, 122, 30, 8, voiceBg);
+  textC(121, 215, voiceLbl, F_LABEL, voiceFg);
+  rrect(188, 196, 122, 30, 8, C_ROW);
+  textC(249, 215, "Sonraki >", F_LABEL, C_TEXT);
+}
+
+static uint16_t exportBadgeColor(const char* ext) {
+  if (!strcmp(ext, "VID")) return C_AMBER;
+  if (!strcmp(ext, "PDF")) return C_RED;
+  if (!strcmp(ext, "IMG")) return C_CYAN;
+  return C_GREEN;
+}
+
+// ------------------------------------------------------------ TELEGRAM EXPORTS
+static void drawExports() {
+  JsonObjectConst ex = g_state["exports"];
+  const int sc = ex["scroll"] | 0;
+  const int tot = ex["total"] | 0;
+  const bool busy = ex["busy"] | false;
+  char hdr[40];
+  if (busy) strlcpy(hdr, "TELEGRAM GÖNDERİLİYOR...", sizeof(hdr));
+  else if (tot > 0) snprintf(hdr, sizeof(hdr), "%s (%d-%d/%d)", L().exportsTitle, sc + 1, min(tot, sc + 4), tot);
+  else strlcpy(hdr, L().exportsTitle, sizeof(hdr));
+  topBar(hdr, busy ? C_AMBER : C_MUTED);
+
+  JsonArrayConst items = ex["items"].as<JsonArrayConst>();
+  if (items.isNull() || items.size() == 0) {
+    rrect(60, 28, 250, 162, 8, C_PANEL);
+    textC(185, 114, "Telegram export bulunamadı", F_BODY, C_MUTED);
+  } else {
+    int i = 0;
+    for (JsonObjectConst it : items) {
+      const int y = 28 + i * 41;
+      const char* ext = jstr(it["ext"], "DOC");
+      rrect(60, y, 250, 37, 7, C_PANEL);
+      rrect(66, y + 8, 30, 20, 4, exportBadgeColor(ext));
+      textC(81, y + 22, ext, F_LABEL, C_BG);
+      textFit(103, y + 17, jstr(it["name"], "-"), F_BODY_B, C_TEXT, 200);
+      textFit(103, y + 32, jstr(it["meta"], ""), F_SMALL, C_MUTED, 200);
+      if (++i >= 4) break;
+    }
+  }
+
+  JsonObjectConst v = g_state["voice"];
+  const char* vst = jstr(v["state"], "idle");
+  const bool rec = !strcmp(vst, "rec");
+  const bool stt = !strcmp(vst, "stt");
+  drawScrollRail(rec ? "BİTİR (SES)" : (stt ? "YAZIYOR..." : "Sesli Not"),
+                 rec ? C_RED : (stt ? C_AMBER : C_ROW_SEL),
+                 (rec || stt) ? C_BG : C_CLAY_LT);
+}
+
+// ------------------------------------------------------------------ CLIPBOARD
+static void drawClipboard() {
+  JsonObjectConst cl = g_state["clipboard"];
+  const int sc = cl["scroll"] | 0;
+  const int tot = cl["total"] | 0;
+  char hdr[40];
+  if (tot > 0) snprintf(hdr, sizeof(hdr), "%s (%d-%d/%d)", L().clipboardTitle, sc + 1, min(tot, sc + 4), tot);
+  else strlcpy(hdr, L().clipboardTitle, sizeof(hdr));
+  topBar(hdr, C_MUTED);
+
+  JsonArrayConst items = cl["items"].as<JsonArrayConst>();
+  if (items.isNull() || items.size() == 0) {
+    rrect(60, 28, 250, 162, 8, C_PANEL);
+    textC(185, 114, "Pano şu an boş", F_BODY, C_MUTED);
+  } else {
+    int i = 0;
+    for (JsonObjectConst it : items) {
+      const int y = 28 + i * 41;
+      const char* hx = jstr(it["hex"]);
+      rrect(60, y, 250, 37, 7, C_PANEL);
+      if (*hx) {
+        rrect(67, y + 7, 23, 23, 5, jcolor(it["hex"], C_CLAY));
+        rrectLine(67, y + 7, 23, 23, 5, C_SOFT);
+        textFit(98, y + 23, hx, F_MED, C_TEXT, 204);
+      } else {
+        textFit(70, y + 23, jstr(it["text"], "-"), F_BODY, C_TEXT, 230);
+      }
+      if (++i >= 4) break;
+    }
+  }
+
+  JsonObjectConst v = g_state["voice"];
+  const char* vst = jstr(v["state"], "idle");
+  const bool rec = !strcmp(vst, "rec");
+  const bool stt = !strcmp(vst, "stt");
+  drawScrollRail(rec ? "BİTİR (SES)" : (stt ? "YAZIYOR..." : "Sesli Not"),
+                 rec ? C_RED : (stt ? C_AMBER : C_ROW_SEL),
+                 (rec || stt) ? C_BG : C_CLAY_LT);
+}
+
 // ----------------------------------------------------------------------
 static void drawCurrent() {
   switch (C->screen) {
@@ -678,6 +779,8 @@ static void drawCurrent() {
     case SCR_LIMITS:    drawLimits(); break;
     case SCR_MUSIC:     musicDraw(C->clock, C->dotCount, C->dotActive, C->autoRotate); break;
     case SCR_MACROS:    drawMacros(); break;
+    case SCR_EXPORTS:   drawExports(); break;
+    case SCR_CLIPBOARD: drawClipboard(); break;
     case SCR_CHECKLIST: drawChecklist(); break;
     case SCR_SIGN:      drawSign(); break;
     case SCR_RENDER:    drawRender(); break;
@@ -700,8 +803,24 @@ static void drawToast() {
   textC(160, 206, C->toast, F_BODY_B, C_BG);
 }
 
+static void drawVoiceBanner() {
+  JsonObjectConst v = g_state["voice"];
+  if (v.isNull()) return;
+  const char* st = jstr(v["state"]);
+  if (!strcmp(st, "rec")) {
+    char b[32];
+    snprintf(b, sizeof(b), "SES KAYITTA · %ds", v["sec"] | 0);
+    rrect(76, 4, 168, 20, 6, C_RED);
+    textC(160, 18, b, F_LABEL, C_TEXT);
+  } else if (!strcmp(st, "stt")) {
+    rrect(72, 4, 176, 20, 6, C_AMBER);
+    textC(160, 18, "WHISPER YAZIYOR...", F_LABEL, C_BG);
+  }
+}
+
 static void drawAll() {
   drawCurrent();
+  drawVoiceBanner();
   drawToast();
 }
 

@@ -28,6 +28,9 @@ import webbrowser
 
 from agenda import AgendaLoader
 from ai_limits import QuotaCache
+from audio_meter import AudioPeakMeter
+from clipboard_mgr import ClipboardManager
+from exports_mgr import ExportsManager
 from hotkeys import HotkeyListener
 from macros import (
     execute_macro_button,
@@ -39,6 +42,7 @@ from pc_monitor import PCMonitor
 from smtc_spotify import poll_media
 from studio_app import STUDIO_HOST, STUDIO_PORT, StudioState, start_studio_server
 from user_config import UserConfig
+from voice_note import VoiceNoteRecorder
 
 DEFAULT_DURUM_DIR = Path(r"C:\isler\clawd\durum")
 DEFAULT_AKSESUAR_PATH = Path(r"C:\isler\clawd\aksesuar.json")
@@ -360,66 +364,85 @@ class Transport:
         self.auto_usb = auto_usb
         self.baud = baud
         self._ser = None
+        self._lock = threading.RLock()
 
     def _close_serial(self):
-        try:
-            if self._ser:
-                self._ser.close()
-        except Exception:
-            pass
-        self._ser = None
+        with self._lock:
+            try:
+                if self._ser:
+                    self._ser.close()
+            except Exception:
+                pass
+            self._ser = None
 
     def _ensure_serial(self):
-        if not self.port and not self.auto_usb:
-            return None
-        if self._ser and self._ser.is_open:
-            return self._ser
-        target_port = self.port or detect_cyd_port()
-        if not target_port:
-            return None
-        import serial  # type: ignore
+        with self._lock:
+            if not self.port and not self.auto_usb:
+                return None
+            if self._ser and self._ser.is_open:
+                return self._ser
+            target_port = self.port or detect_cyd_port()
+            if not target_port:
+                return None
+            import serial  # type: ignore
 
-        try:
-            self._ser = serial.Serial(target_port, self.baud, timeout=0.05)
-            time.sleep(0.15)
-            print(f"[usb] CYD baglandi -> {target_port} ({self.baud} baud)")
-            return self._ser
-        except Exception:
-            self._close_serial()
-            return None
+            try:
+                self._ser = serial.Serial(target_port, self.baud, timeout=0.05)
+                time.sleep(0.15)
+                print(f"[usb] CYD baglandi -> {target_port} ({self.baud} baud)")
+                return self._ser
+            except Exception:
+                self._close_serial()
+                return None
 
     def is_serial_connected(self) -> bool:
-        return bool(self._ser and self._ser.is_open)
+        with self._lock:
+            return bool(self._ser and self._ser.is_open)
 
     def poll_events(self) -> list[dict[str, Any]]:
         """Read any JSON event lines sent back from the ESP32 over USB Serial."""
         events: list[dict[str, Any]] = []
         if not self.port and not self.auto_usb:
             return events
-        try:
-            ser = self._ensure_serial()
-            while ser and ser.in_waiting:
-                raw = ser.readline().decode("utf-8", errors="ignore").strip()
-                if raw.startswith("{") and '"ev"' in raw:
-                    obj = json.loads(raw)
-                    if isinstance(obj, dict) and isinstance(obj.get("ev"), str):
-                        events.append(obj)
-        except Exception:
-            self._close_serial()
-        return events
-
-    def send_state(self, payload: dict[str, Any]) -> bool:
-        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        if self.port or self.auto_usb:
+        with self._lock:
             try:
                 ser = self._ensure_serial()
-                if not ser:
+                while ser and ser.in_waiting:
+                    raw = ser.readline().decode("utf-8", errors="ignore").strip()
+                    if raw.startswith("{") and '"ev"' in raw:
+                        obj = json.loads(raw)
+                        if isinstance(obj, dict) and isinstance(obj.get("ev"), str):
+                            events.append(obj)
+            except Exception:
+                self._close_serial()
+        return events
+
+    def send_beat(self, level: int) -> bool:
+        if not (self.port or self.auto_usb):
+            return False
+        with self._lock:
+            try:
+                if not (self._ser and self._ser.is_open):
                     return False
-                ser.write(raw + b"\n")
+                self._ser.write(f"BEAT:{max(0, min(100, int(level)))}\n".encode("ascii"))
                 return True
             except Exception:
                 self._close_serial()
                 return False
+
+    def send_state(self, payload: dict[str, Any]) -> bool:
+        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if self.port or self.auto_usb:
+            with self._lock:
+                try:
+                    ser = self._ensure_serial()
+                    if not ser:
+                        return False
+                    ser.write(raw + b"\n")
+                    return True
+                except Exception:
+                    self._close_serial()
+                    return False
         if self.host:
             try:
                 req = urllib.request.Request(
@@ -438,15 +461,16 @@ class Transport:
     def send_cmd(self, cmd: str) -> bool:
         raw = json.dumps({"cmd": cmd}, separators=(",", ":")).encode("utf-8")
         if self.port or self.auto_usb:
-            try:
-                ser = self._ensure_serial()
-                if not ser:
+            with self._lock:
+                try:
+                    ser = self._ensure_serial()
+                    if not ser:
+                        return False
+                    ser.write(raw + b"\n")
+                    return True
+                except Exception:
+                    self._close_serial()
                     return False
-                ser.write(raw + b"\n")
-                return True
-            except Exception:
-                self._close_serial()
-                return False
         if self.host:
             try:
                 req = urllib.request.Request(
@@ -464,16 +488,17 @@ class Transport:
 
     def send_art(self, rgb565_bytes: bytes) -> bool:
         if self.port or self.auto_usb:
-            try:
-                ser = self._ensure_serial()
-                if not ser:
+            with self._lock:
+                try:
+                    ser = self._ensure_serial()
+                    if not ser:
+                        return False
+                    b64 = base64.b64encode(rgb565_bytes)
+                    ser.write(b"ART:" + b64 + b"\n")
+                    return True
+                except Exception:
+                    self._close_serial()
                     return False
-                b64 = base64.b64encode(rgb565_bytes)
-                ser.write(b"ART:" + b64 + b"\n")
-                return True
-            except Exception:
-                self._close_serial()
-                return False
         if self.host:
             try:
                 req = urllib.request.Request(
@@ -510,6 +535,9 @@ def main() -> int:
     )
     tracker = SessionTracker(Path(args.durum_dir))
     pcmon = PCMonitor()
+    exports_mgr = ExportsManager()
+    clip_mgr = ClipboardManager()
+    voice_rec = VoiceNoteRecorder(get_out_dir=lambda: Path(user_cfg.get_copy()["voice_dir"]))
 
     if args.test_once:
         time.sleep(0.25)
@@ -517,14 +545,15 @@ def main() -> int:
         media = poll_media()
         agenda_rows, agenda_alert = agenda.get_upcoming()
         snap = pcmon.snapshot()
+        ag_live = quotas.get_antigravity(user_cfg.get_antigravity_payload, force=True)
         payload = {
-            "v": 4,
+            "v": 5,
             "lang": "tr",
             "clock": format_tr_datetime(),
             "mode": cs["mode"],
             "home": cs["home"],
             "limits": quotas.get_limits(force=True),
-            "antigravity": user_cfg.get_antigravity_payload(),
+            "antigravity": ag_live,
             "agenda": agenda_rows,
             "agenda_alert": agenda_alert,
             "pc": snap["pc"],
@@ -533,6 +562,9 @@ def main() -> int:
             "mic": snap["mic"],
             "grading": snap["grading"],
             "macros": get_active_macro_payload(user_cfg, snap["fg_app"]),
+            "exports": exports_mgr.get_payload(),
+            "clipboard": clip_mgr.get_payload(),
+            "voice": voice_rec.status(),
             "live": cs["live"],
             "music": {
                 "app": media["app"],
@@ -557,10 +589,20 @@ def main() -> int:
     wake_ev = threading.Event()
     manual_macro_until = 0.0
     studio_state = StudioState()
+    voice_rec.on_change = wake_ev.set
+    media_playing_flag = [False]
+
+    def _toggle_voice() -> str:
+        res = voice_rec.toggle()
+        wake_ev.set()
+        return res
 
     def _on_studio_cmd(cmd: str) -> None:
-        cmd_q.put(cmd)
-        wake_ev.set()
+        if cmd == "voice_toggle":
+            _toggle_voice()
+        else:
+            cmd_q.put(cmd)
+            wake_ev.set()
 
     def _on_studio_page(idx: int) -> None:
         nonlocal manual_macro_until
@@ -568,8 +610,20 @@ def main() -> int:
         manual_macro_until = time.time() + 45.0
         wake_ev.set()
 
-    hotkeys = HotkeyListener(on_cmd=lambda c: cmd_q.put(c))
+    hotkeys = HotkeyListener(on_cmd=_on_studio_cmd)
     hotkeys.start()
+
+    # Background 15 Hz WASAPI audio peak streamer (ESP32 applies ONLY when on SCR_MUSIC)
+    stop_beat = threading.Event()
+
+    def _beat_worker() -> None:
+        meter = AudioPeakMeter()
+        while not stop_beat.is_set():
+            if media_playing_flag[0] and transport.is_serial_connected():
+                transport.send_beat(meter.get_level())
+            time.sleep(0.065)
+
+    threading.Thread(target=_beat_worker, name="clawd-beat", daemon=True).start()
 
     studio_srv = None
     if not args.no_studio:
@@ -579,13 +633,14 @@ def main() -> int:
             on_cmd=_on_studio_cmd,
             on_wake=wake_ev.set,
             on_macro_page=_on_studio_page,
+            on_voice_toggle=_toggle_voice,
         )
         if studio_srv and args.open_studio:
             webbrowser.open(f"http://{STUDIO_HOST}:{STUDIO_PORT}")
 
     target = f"USB {args.port}" if args.port else ("USB OTO-ALGI" if use_auto else f"Wi-Fi http://{args.host}")
     print(f"Clawd Ekran Koprusu basladi -> {target}")
-    print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol | P (PC) | G (AGY) | A (Ajanda) | M (Muzik) | K (Makro) | C (Kontrol) | S (Tabela) | F (Yuz) | L (LED) | W (USB/Wi-Fi)")
+    print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol | P (PC) | G (AGY) | E (Export) | B (Pano) | V (Ses) | A (Ajanda) | M (Muzik) | K (Makro) | C (Kontrol) | S (Tabela) | F (Yuz) | L (LED) | W (USB/Wi-Fi)")
 
     last_art_hash = ""
     was_connected = False
@@ -621,6 +676,23 @@ def main() -> int:
                 elif etype == "ai_focus":
                     ok = focus_ai_window()
                     print(f"[screen] AI penceresi one getir -> {'OK' if ok else 'YOK'}")
+                elif etype == "voice_toggle":
+                    res = _toggle_voice()
+                    print(f"[voice] tetiklendi -> {res}")
+                elif etype == "exp_scroll":
+                    exports_mgr.scroll_by(int(ev.get("dir", 1)))
+                    wake_ev.set()
+                elif etype == "exp_send":
+                    name = exports_mgr.resend_visible(int(ev.get("row", 0)), on_done=wake_ev.set)
+                    if name:
+                        print(f"[export] Telegram tekrar atiliyor -> {name}")
+                elif etype == "clip_scroll":
+                    clip_mgr.scroll_by(int(ev.get("dir", 1)))
+                    wake_ev.set()
+                elif etype == "clip_paste":
+                    pasted = clip_mgr.paste_visible(int(ev.get("row", 0)))
+                    if pasted:
+                        print(f"[clipboard] yapistirildi -> {pasted}")
 
             while not cmd_q.empty():
                 cmd = cmd_q.get_nowait()
@@ -633,9 +705,12 @@ def main() -> int:
                 last_push = now
                 cs = tracker.read()
                 media = poll_media()
+                media_playing_flag[0] = bool(media and media.get("playing"))
                 agenda_rows, agenda_alert = agenda.get_upcoming()
                 snap = pcmon.snapshot()
                 current_fg_app = snap["fg_app"]
+                ag_live = quotas.get_antigravity(user_cfg.get_antigravity_payload)
+                v_stat = voice_rec.status()
 
                 if media and media.get("art_bytes") and media["art_hash"] != last_art_hash:
                     if transport.send_art(media["art_bytes"]):
@@ -649,16 +724,18 @@ def main() -> int:
                     fg_app=current_fg_app,
                     pc=snap["pc"],
                     active_macro_page=macro_payload["page"],
+                    voice=v_stat,
+                    antigravity=ag_live,
                 )
 
                 payload = {
-                    "v": 4,
+                    "v": 5,
                     "lang": "tr",
                     "clock": format_tr_datetime(),
                     "mode": cs["mode"],
                     "home": cs["home"],
                     "limits": quotas.get_limits(),
-                    "antigravity": user_cfg.get_antigravity_payload(),
+                    "antigravity": ag_live,
                     "agenda": agenda_rows,
                     "agenda_alert": agenda_alert,
                     "pc": snap["pc"],
@@ -667,6 +744,9 @@ def main() -> int:
                     "mic": snap["mic"],
                     "grading": snap["grading"],
                     "macros": macro_payload,
+                    "exports": exports_mgr.get_payload(),
+                    "clipboard": clip_mgr.get_payload(),
+                    "voice": v_stat,
                     "live": cs["live"],
                     "music": {
                         "app": media["app"],
@@ -683,6 +763,7 @@ def main() -> int:
                 transport.send_state(payload)
             time.sleep(0.05)
     except KeyboardInterrupt:
+        stop_beat.set()
         hotkeys.stop()
         if studio_srv:
             studio_srv.shutdown()

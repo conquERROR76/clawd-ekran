@@ -7,6 +7,8 @@ Extracts track metadata, real player name, and 80x80 RGB565 little-endian album 
 from __future__ import annotations
 
 import asyncio
+import ctypes
+from ctypes import wintypes
 import hashlib
 import io
 import time
@@ -65,6 +67,54 @@ def _friendly_app_name(aumid: str) -> str:
     if base and len(base) <= 16:
         return base.upper()
     return "MEDYA"
+
+
+def _refine_browser_platform(base_app: str, title: str, artist: str) -> str:
+    """Distinguish YouTube / Twitch / Netflix / Kick / Prime / Disney inside browsers."""
+    if base_app not in ("CHROME", "EDGE", "BRAVE", "OPERA", "FIREFOX"):
+        return base_app
+    blob = f"{title} {artist}".lower()
+    checks = [
+        ("youtube", "YOUTUBE"),
+        ("twitch", "TWITCH"),
+        ("netflix", "NETFLIX"),
+        ("kick", "KICK"),
+        ("prime video", "PRIME"),
+        ("disney+", "DISNEY"),
+        ("soundcloud", "SOUNDCLOUD"),
+        ("spotify", "SPOTIFY"),
+    ]
+    for needle, label in checks:
+        if needle in blob:
+            return label
+
+    # Inspect visible browser window titles for the active tab site
+    u32 = ctypes.windll.user32
+    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    wins: list[str] = []
+
+    def _cb(hwnd: int, _lp: int) -> bool:
+        if not u32.IsWindowVisible(hwnd):
+            return True
+        n = u32.GetWindowTextLengthW(hwnd)
+        if n > 0:
+            buf = ctypes.create_unicode_buffer(n + 1)
+            u32.GetWindowTextW(hwnd, buf, len(buf))
+            wins.append(buf.value.lower())
+        return True
+
+    try:
+        u32.EnumWindows(WNDENUMPROC(_cb), 0)
+        t_low = title[:24].lower().strip()
+        for w in wins:
+            if t_low and t_low not in w:
+                continue
+            for needle, label in checks:
+                if needle in w:
+                    return label
+    except Exception:
+        pass
+    return base_app
 
 
 async def _poll_smtc_async() -> dict[str, Any] | None:
@@ -140,8 +190,13 @@ async def _poll_smtc_async() -> dict[str, Any] | None:
         except Exception:
             art_bytes = None
 
+    app_name = _refine_browser_platform(
+        _friendly_app_name(chosen.source_app_user_model_id or ""),
+        title,
+        artist,
+    )
     return {
-        "app": _friendly_app_name(chosen.source_app_user_model_id or ""),
+        "app": app_name,
         "title": title,
         "artist": artist,
         "playing": playing,

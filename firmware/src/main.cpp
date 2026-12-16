@@ -63,6 +63,8 @@ static void buildRotation() {
   rot[rotN++] = SCR_LIMITS;
   rot[rotN++] = SCR_MUSIC;
   rot[rotN++] = SCR_MACROS;
+  rot[rotN++] = SCR_EXPORTS;
+  rot[rotN++] = SCR_CLIPBOARD;
   rot[rotN++] = SCR_CHECKLIST;
   rot[rotN++] = SCR_SIGN;
   if (!g_state["render"].isNull() && (g_state["render"]["active"] | false)) rot[rotN++] = SCR_RENDER;
@@ -251,6 +253,32 @@ static void handleTap(const TouchEvent& te) {
       Serial.printf("{\"ev\":\"macro\",\"id\":%d}\n", idx);
       return;
     }
+    if (ui.screen == SCR_EXPORTS || ui.screen == SCR_CLIPBOARD) {
+      const bool isExp = (ui.screen == SCR_EXPORTS);
+      if (x < 56) {
+        if (y < 108) Serial.printf("{\"ev\":\"%s\",\"dir\":-1}\n", isExp ? "exp_scroll" : "clip_scroll");
+        else if (y < 192) Serial.printf("{\"ev\":\"%s\",\"dir\":1}\n", isExp ? "exp_scroll" : "clip_scroll");
+        else go(rot[(ri - 1 + rotN) % rotN]);
+        return;
+      }
+      if (y >= 194) {
+        if (x < 185) {
+          Serial.println("{\"ev\":\"voice_toggle\"}");
+          customToast = "Sesli Not Tetiklendi";
+          toastUntil = now + 1100;
+        } else {
+          go(rot[(ri + 1) % rotN]);
+        }
+        return;
+      }
+      if (y >= 26) {
+        const int row = constrain((y - 28) / 41, 0, 3);
+        Serial.printf("{\"ev\":\"%s\",\"row\":%d}\n", isExp ? "exp_send" : "clip_paste", row);
+        customToast = isExp ? "Telegram'a Atılıyor..." : "Yapıştırıldı!";
+        toastUntil = now + 1400;
+      }
+      return;
+    }
     if (ui.screen == SCR_CHECKLIST) {
       if (y >= 196) {
         if (x < 160) {
@@ -360,6 +388,10 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_AGENDA);
   } else if (!strcmp(cmd, "macros")) {
     go(SCR_MACROS);
+  } else if (!strcmp(cmd, "exports")) {
+    go(SCR_EXPORTS);
+  } else if (!strcmp(cmd, "clipboard")) {
+    go(SCR_CLIPBOARD);
   } else if (!strcmp(cmd, "checklist")) {
     go(SCR_CHECKLIST);
   } else if (!strcmp(cmd, "sign")) {
@@ -443,6 +475,12 @@ static void updateLed(uint32_t now) {
   if (ui.screen == SCR_NIGHT || (ui.screen == SCR_FACE && night) || stale) { hwLed(0, 0, 0); return; }
 
   const bool micNow = g_state["mic"] | false;
+  const char* vst = jstr(g_state["voice"]["state"]);
+  if (!strcmp(vst, "rec")) {
+    if ((now / 250) % 2) hwLed(LED_MAX, 0, 0);
+    else hwLed(0, 0, 0);
+    return;
+  }
   if (micNow || (ui.screen == SCR_SIGN && (ui.signMode % 10) == 2)) {
     hwLed(LED_MAX, 0, 0);  // Solid red ON AIR
     return;
@@ -477,11 +515,18 @@ static void updateLed(uint32_t now) {
     hwLed(LED_MAX * v, LED_MAX * v * 0.45f, 0);  // Render breathing amber
     return;
   }
-  // Spotify / Media breathing green on Music screen
+  // Beat-reactive LED ONLY on the 3D Vinyl Music screen (SCR_MUSIC)
   JsonObjectConst m = g_state["music"];
   if (ui.screen == SCR_MUSIC && !m.isNull() && (m["playing"] | false)) {
-    const float v = 0.25f + 0.75f * (0.5f + 0.5f * sinf(now / 600.0f));
-    hwLed(0, LED_MAX * v, LED_MAX * v * 0.25f);
+    if (now - g_audioBeatMs < 700) {
+      const uint8_t b = g_audioBeat;
+      const uint8_t inten = max<uint8_t>(6, static_cast<uint8_t>((b * LED_MAX) / 100));
+      if (b > 55) hwLed(0, inten, inten * 65 / 100);     // strong beat: bright emerald-cyan flash
+      else hwLed(0, inten, inten * 25 / 100);            // soft beat: deep Spotify green
+    } else {
+      const float v = 0.25f + 0.75f * (0.5f + 0.5f * sinf(now / 600.0f));
+      hwLed(0, LED_MAX * v, LED_MAX * v * 0.25f);
+    }
     return;
   }
   // D65 6500K Bias Light while Color Grading / Premiere / AE / DaVinci active

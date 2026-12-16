@@ -5,6 +5,8 @@ JsonDocument g_state;
 uint32_t g_stateVersion = 0;
 uint32_t g_lastUpdateMs = 0;
 bool g_haveLiveData = false;
+uint8_t g_audioBeat = 0;
+uint32_t g_audioBeatMs = 0;
 
 static char g_remoteCmd[32] = "";
 

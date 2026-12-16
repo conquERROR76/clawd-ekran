@@ -129,6 +129,9 @@ void netLoop() {
         if (musicSetArtBase64(serialBuf.c_str() + 4, serialBuf.length() - 4)) {
           Serial.println("{\"ok\":true,\"art\":true}");
         }
+      } else if (serialBuf.startsWith("BEAT:")) {
+        g_audioBeat = static_cast<uint8_t>(constrain(atoi(serialBuf.c_str() + 5), 0, 100));
+        g_audioBeatMs = millis();
       }
       serialBuf = "";
     } else if (serialBuf.length() < 24576) {

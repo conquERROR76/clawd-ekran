@@ -33,14 +33,29 @@ class StudioState:
         self.fg_app = ""
         self.pc: dict[str, Any] = {}
         self.active_macro_page = 0
+        self.voice: dict[str, Any] = {"state": "idle"}
+        self.antigravity: dict[str, Any] = {}
 
-    def update(self, connected: bool, port: str, fg_app: str, pc: dict[str, Any], active_macro_page: int) -> None:
+    def update(
+        self,
+        connected: bool,
+        port: str,
+        fg_app: str,
+        pc: dict[str, Any],
+        active_macro_page: int,
+        voice: dict[str, Any] | None = None,
+        antigravity: dict[str, Any] | None = None,
+    ) -> None:
         with self._lock:
             self.connected = connected
             self.port = port
             self.fg_app = fg_app
             self.pc = dict(pc)
             self.active_macro_page = active_macro_page
+            if voice is not None:
+                self.voice = dict(voice)
+            if antigravity is not None:
+                self.antigravity = dict(antigravity)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -50,6 +65,8 @@ class StudioState:
                 "fg_app": self.fg_app,
                 "pc": dict(self.pc),
                 "active_macro_page": self.active_macro_page,
+                "voice": dict(self.voice),
+                "antigravity": dict(self.antigravity),
             }
 
 
@@ -62,6 +79,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
         on_cmd: Callable[[str], None] | None,
         on_wake: Callable[[], None] | None,
         on_macro_page: Callable[[int], None] | None,
+        on_voice_toggle: Callable[[], str] | None,
         ui_path: Path,
         **kwargs: Any,
     ):
@@ -70,6 +88,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
         self.on_cmd = on_cmd
         self.on_wake = on_wake
         self.on_macro_page = on_macro_page
+        self.on_voice_toggle = on_voice_toggle
         self.ui_path = ui_path
         super().__init__(*args, **kwargs)
 
@@ -109,11 +128,13 @@ class _StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/state":
+            snap = self.live_state.snapshot()
+            ag_live = snap.get("antigravity") or self.user_cfg.get_antigravity_payload()
             self._send_json(HTTPStatus.OK, {
                 "ok": True,
                 "config": self.user_cfg.get_copy(),
-                "antigravity_live": self.user_cfg.get_antigravity_payload(),
-                "live": self.live_state.snapshot(),
+                "antigravity_live": ag_live,
+                "live": snap,
                 "now": int(time.time()),
             })
             return
@@ -168,6 +189,11 @@ class _StudioHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"ok": bool(lbl), "label": lbl})
             return
 
+        if path == "/api/voice/toggle":
+            res = self.on_voice_toggle() if self.on_voice_toggle else "unavailable"
+            self._send_json(HTTPStatus.OK, {"ok": res != "unavailable", "status": res})
+            return
+
         self.send_error(HTTPStatus.NOT_FOUND)
 
 
@@ -177,6 +203,7 @@ def start_studio_server(
     on_cmd: Callable[[str], None] | None = None,
     on_wake: Callable[[], None] | None = None,
     on_macro_page: Callable[[int], None] | None = None,
+    on_voice_toggle: Callable[[], str] | None = None,
     port: int = STUDIO_PORT,
 ) -> ThreadingHTTPServer | None:
     ui_path = Path(__file__).with_name("studio_ui.html")
@@ -187,6 +214,7 @@ def start_studio_server(
         on_cmd=on_cmd,
         on_wake=on_wake,
         on_macro_page=on_macro_page,
+        on_voice_toggle=on_voice_toggle,
         ui_path=ui_path,
     )
     try:

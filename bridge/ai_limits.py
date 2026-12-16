@@ -11,11 +11,14 @@ import glob
 import json
 import os
 from pathlib import Path
+import subprocess
+import threading
 import time
 from typing import Any
 import urllib.request
 
 CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+CREATE_NO_WINDOW = 0x08000000
 TR_DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 
 
@@ -154,13 +157,56 @@ def load_manual_limits(manual_path: Path) -> dict[str, dict[str, Any]]:
 
 
 class QuotaCache:
-    """Caches AI quota lookups so we poll Claude API at most once every 3 minutes."""
+    """Caches AI quota lookups (Claude OAuth + automatic Antigravity `agy usage --json`)."""
 
-    def __init__(self, manual_path: Path, interval_sec: float = 180.0):
+    def __init__(self, manual_path: Path, interval_sec: float = 120.0):
         self.manual_path = manual_path
         self.interval_sec = interval_sec
+        self._lock = threading.Lock()
         self._last_fetch = 0.0
         self._cached: list[dict[str, Any]] = []
+        self._agy_live: dict[str, Any] | None = None
+        self._agy_last = 0.0
+        self._agy_busy = False
+
+    def fetch_antigravity_now(self) -> dict[str, Any] | None:
+        res = fetch_antigravity_usage()
+        if res:
+            with self._lock:
+                self._agy_live = res
+                self._agy_last = time.time()
+        return res
+
+    def get_antigravity(self, fallback_fn=None, force: bool = False) -> dict[str, Any]:
+        now = time.time()
+        if force:
+            self.fetch_antigravity_now()
+        else:
+            with self._lock:
+                need = (not self._agy_live) or ((now - self._agy_last) >= self.interval_sec)
+                busy = self._agy_busy
+                if need and not busy:
+                    self._agy_busy = True
+                    threading.Thread(target=self._refresh_agy_bg, name="clawd-agy-usage", daemon=True).start()
+        with self._lock:
+            if self._agy_live:
+                # Recompute countdown strings dynamically from cached reset timestamps
+                ag = dict(self._agy_live)
+                ag["gem_wr"] = _fmt_countdown(ag.get("_gem_w_ts", 0)) if ag.get("_gem_w_ts") else ag.get("gem_wr", "-")
+                ag["gem_5r"] = _fmt_countdown(ag.get("_gem_5_ts", 0)) if ag.get("_gem_5_ts") else ag.get("gem_5r", "-")
+                ag["cg_wr"] = _fmt_countdown(ag.get("_cg_w_ts", 0)) if ag.get("_cg_w_ts") else ag.get("cg_wr", "-")
+                ag["cg_5r"] = _fmt_countdown(ag.get("_cg_5_ts", 0)) if ag.get("_cg_5_ts") else ag.get("cg_5r", "-")
+                return {k: v for k, v in ag.items() if not k.startswith("_")}
+        if fallback_fn:
+            return fallback_fn()
+        return {"auto": False, "gem_w": 0, "gem_wr": "-", "gem_5": 0, "gem_5r": "-", "cg_w": 0, "cg_wr": "-", "cg_5": 0, "cg_5r": "-"}
+
+    def _refresh_agy_bg(self) -> None:
+        try:
+            self.fetch_antigravity_now()
+        finally:
+            with self._lock:
+                self._agy_busy = False
 
     def get_limits(self, force: bool = False) -> list[dict[str, Any]]:
         now = time.time()
@@ -173,23 +219,93 @@ class QuotaCache:
         if claude["p5"] < 0 and "claude" in manual:
             claude.update({k: v for k, v in manual["claude"].items() if v is not None})
 
-        agy = {
-            "name": "Antigravity",
-            "short": "AGY",
-            "color": "#60A5FA",
-            "p5": -1,
-            "r5": "manuel",
-            "pw": -1,
-            "rw": "-",
-        }
-        if "antigravity" in manual:
-            agy.update({k: v for k, v in manual["antigravity"].items() if v is not None})
+        ag_live = self.get_antigravity(force=force)
+        if ag_live.get("auto"):
+            agy = {
+                "name": "Antigravity",
+                "short": "AGY",
+                "color": "#60A5FA",
+                "p5": max(0, min(100, 100 - int(ag_live["gem_5"]))),
+                "r5": ag_live["gem_5r"],
+                "pw": max(0, min(100, 100 - int(ag_live["gem_w"]))),
+                "rw": ag_live["gem_wr"],
+            }
+        else:
+            agy = {
+                "name": "Antigravity",
+                "short": "AGY",
+                "color": "#60A5FA",
+                "p5": -1,
+                "r5": "manuel",
+                "pw": -1,
+                "rw": "-",
+            }
+            if "antigravity" in manual:
+                agy.update({k: v for k, v in manual["antigravity"].items() if v is not None})
 
         self._cached = [claude, agy]
         self._last_fetch = now
         return self._cached
 
 
+def fetch_antigravity_usage() -> dict[str, Any] | None:
+    """Query local `agy usage --json` for live Gemini + Claude/GPT 5h & weekly quotas."""
+    for exe in ("agy", "agy.exe", r"C:\Users\Kaan\AppData\Local\Programs\Antigravity\bin\agy.cmd"):
+        try:
+            res = subprocess.run(
+                [exe, "usage", "--json"],
+                capture_output=True,
+                text=True,
+                timeout=12,
+                creationflags=CREATE_NO_WINDOW,
+            )
+            if res.returncode != 0 or not res.stdout.strip():
+                continue
+            obj = json.loads(res.stdout)
+            groups = ((obj.get("command") or {}).get("data") or {}).get("groups") or []
+            buckets: dict[str, dict[str, Any]] = {}
+            for grp in groups:
+                for b in grp.get("buckets") or []:
+                    bid = b.get("id")
+                    if bid:
+                        buckets[bid] = b
+            if not buckets:
+                continue
+
+            def _pct(bid: str) -> int:
+                b = buckets.get(bid) or {}
+                frac = b.get("remaining_fraction")
+                return max(0, min(100, int(round(float(frac) * 100)))) if frac is not None else 0
+
+            def _ts(bid: str) -> float:
+                b = buckets.get(bid) or {}
+                return _parse_iso(b.get("reset_time"))
+
+            gw_ts = _ts("gemini-weekly")
+            g5_ts = _ts("gemini-5h")
+            cw_ts = _ts("3p-weekly")
+            c5_ts = _ts("3p-5h")
+            return {
+                "auto": True,
+                "gem_w": _pct("gemini-weekly"),
+                "gem_wr": _fmt_countdown(gw_ts),
+                "_gem_w_ts": gw_ts,
+                "gem_5": _pct("gemini-5h"),
+                "gem_5r": _fmt_countdown(g5_ts),
+                "_gem_5_ts": g5_ts,
+                "cg_w": _pct("3p-weekly"),
+                "cg_wr": _fmt_countdown(cw_ts),
+                "_cg_w_ts": cw_ts,
+                "cg_5": _pct("3p-5h"),
+                "cg_5r": _fmt_countdown(c5_ts),
+                "_cg_5_ts": c5_ts,
+            }
+        except Exception:
+            continue
+    return None
+
+
 if __name__ == "__main__":
     qc = QuotaCache(Path(__file__).with_name("limits_manual.json"))
-    print(json.dumps(qc.get_limits(force=True), ensure_ascii=False, indent=2))
+    print("LIMITS:", json.dumps(qc.get_limits(force=True), ensure_ascii=False, indent=2))
+    print("ANTIGRAVITY:", json.dumps(qc.get_antigravity(force=True), ensure_ascii=False, indent=2))

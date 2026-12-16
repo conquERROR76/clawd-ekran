@@ -96,6 +96,7 @@
   </div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <div class="status-pill"><span class="dot" id="connDot"></span><span id="connText">Köprü aranıyor...</span></div>
+    <button class="btn danger" id="voiceBtn" onclick="toggleVoice()">Sesli Not (V)</button>
     <button class="btn primary" onclick="saveConfig(true)">Kaydet &amp; Ekrana Gönder</button>
   </div>
 </header>
@@ -115,6 +116,9 @@
         <h2>Makro Sayfaları <button class="btn sm primary" onclick="addMacroPage()">+ Yeni Sayfa</button></h2>
         <div id="pageList"></div>
         <label class="fld"><input type="checkbox" id="autoSwitch" onchange="cfg.auto_switch_macros=this.checked;saveConfig(false)"> Aktif uygulamaya göre sayfayı otomatik değiştir</label>
+        <label class="fld">Sesli Not Kayıt Klasörü (Whisper → İkinci Beyin)</label>
+        <input type="text" id="voiceDir" oninput="cfg.voice_dir=this.value">
+        <div id="voicePreview" style="font-size:12px;color:var(--soft);margin-top:6px"></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
           <button class="btn sm" onclick="exportJson()">JSON İndir</button>
           <button class="btn sm" onclick="document.getElementById('importFile').click()">JSON Yükle</button>
@@ -239,8 +243,8 @@
   <section id="pane-agy" class="pane">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <div>
-        <h2 style="font-size:16px;margin-bottom:4px">Antigravity 4'lü Kota Sayfası</h2>
-        <small style="color:var(--muted)">Antigravity içinde sağ üst Usage penceresinden kalan yüzdeleri ve sıfırlanma süresini gir — canlı geri sayım ekrana otomatik işlenir.</small>
+        <h2 style="font-size:16px;margin-bottom:4px">Antigravity 4'lü Kota Sayfası <span id="agyAutoTag" style="font-size:11px;padding:3px 8px;border-radius:6px;background:#1D3824;color:var(--green);margin-left:8px">Otomatik agy usage</span></h2>
+        <small style="color:var(--muted)"><code>agy usage --json</code> üzerinden 2 dakikada bir otomatik güncellenir; aşağıdaki alanlar çevrimdışı yedektir.</small>
       </div>
       <div style="display:flex;gap:8px">
         <button class="btn" onclick="sendCmd('antigravity')">Ekranda Antigravity Sayfasını Aç</button>
@@ -271,6 +275,8 @@
           <button class="btn sm" onclick="sendCmd('home')">Ana Ekran</button>
           <button class="btn sm" onclick="sendCmd('pc')">PC Durumu</button>
           <button class="btn sm" onclick="sendCmd('antigravity')">Antigravity</button>
+          <button class="btn sm" onclick="sendCmd('exports')">Telegram Export (E)</button>
+          <button class="btn sm" onclick="sendCmd('clipboard')">Canlı Pano (B)</button>
           <button class="btn sm" onclick="sendCmd('agenda')">Ajanda</button>
           <button class="btn sm" onclick="sendCmd('limits')">AI Limitler</button>
           <button class="btn sm" onclick="sendCmd('music')">3D Plak</button>
@@ -291,7 +297,10 @@
         <tr><th>Kısayol</th><th>Ekrandaki İşlev</th></tr>
         <tr><td><code>Sağ / Sol Ok</code></td><td>Sonraki / Önceki sayfa</td></tr>
         <tr><td><code>P</code></td><td>PC Durumu (CPU % &amp; °C, GPU % &amp; °C, VRAM, RAM, Ağ DL/UL, Disk C:)</td></tr>
-        <tr><td><code>G</code></td><td>Antigravity 4'lü Kota Sayfası (Gemini + Claude &amp; GPT)</td></tr>
+        <tr><td><code>G</code></td><td>Antigravity 4'lü Kota Sayfası (Otomatik agy usage)</td></tr>
+        <tr><td><code>E</code></td><td>Telegram Export Geçmişi &amp; Tekrar Gönder</td></tr>
+        <tr><td><code>B</code></td><td>Canlı Windows Pano &amp; Tek Dokunuş Yapıştır</td></tr>
+        <tr><td><code>V</code></td><td>Sesli Not Başlat / Durdur → Yerel Whisper</td></tr>
         <tr><td><code>A</code></td><td>Google Takvim Ajanda</td></tr>
         <tr><td><code>M</code></td><td>3D Dönen Plak Müzik Çalar</td></tr>
         <tr><td><code>K</code></td><td>Çoklu Sayfa / Izgara Makro Pedi</td></tr>
@@ -349,6 +358,7 @@ async function loadState(){
       cfg=d.config;
       selPage=cfg.active_macro_page||0;
       document.getElementById("autoSwitch").checked=!!cfg.auto_switch_macros;
+      document.getElementById("voiceDir").value=cfg.voice_dir||"";
       renderAll();
     }
     updateLive(d.live,d.antigravity_live);
@@ -372,9 +382,22 @@ function updateLive(live,ag){
     <div class="stat"><small>İnternet Download / Upload</small><b style="font-size:17px">↓ ${esc(pc.net_dl||"0 KB/s")}<br>↑ ${esc(pc.net_ul||"0 KB/s")}</b></div>
     <div class="stat"><small>Disk C: Boş Alan</small><b>${pc.disk_free??0} GB</b></div>
   `;
-  if(ag && !document.getElementById("pane-agy").dataset.dirty){
-    // update live badges if shown
-  }
+  const v=live.voice||{};
+  const vb=document.getElementById("voiceBtn");
+  const vp=document.getElementById("voicePreview");
+  if(v.state==="rec"){vb.textContent=`Kaydı Bitir (${v.sec||0}s)`;vb.className="btn primary";}
+  else if(v.state==="stt"){vb.textContent="Whisper Yazıyor...";vb.className="btn";}
+  else{vb.textContent="Sesli Not (V)";vb.className="btn danger";}
+  if(vp) vp.textContent=v.file?`Son not (${v.file}): ${v.text||""}`:(v.err?`Hata: ${v.err}`:"");
+  const tag=document.getElementById("agyAutoTag");
+  if(tag && ag) tag.textContent=ag.auto?"Otomatik agy usage senkronu aktif":"Manuel mod (agy bekleniyor)";
+}
+
+async function toggleVoice(){
+  const r=await fetch("/api/voice/toggle",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  const d=await r.json();
+  showToast(d.status==="started"?"Mikrofon kaydı başladı! Bitirmek için tekrar bas":(d.status==="stopping"?"Whisper yazıya döküyor...":"Durum: "+d.status));
+  loadState();
 }
 
 function renderAll(){
