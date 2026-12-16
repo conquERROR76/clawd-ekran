@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import sys
 import threading
 import time
 from typing import Any
@@ -32,6 +33,7 @@ from audio_meter import AudioPeakMeter
 from clipboard_mgr import ClipboardManager
 from exports_mgr import ExportsManager
 from hotkeys import HotkeyListener
+from lyrics import LyricsFetcher
 from macros import (
     execute_macro_button,
     focus_ai_window,
@@ -46,9 +48,14 @@ from voice_note import VoiceNoteRecorder
 
 DEFAULT_DURUM_DIR = Path(r"C:\isler\clawd\durum")
 DEFAULT_AKSESUAR_PATH = Path(r"C:\isler\clawd\aksesuar.json")
+BRIDGE_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else BRIDGE_DIR
 
-TR_MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
-TR_DAYS_SHORT = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+TR_MONTHS_LONG = [
+    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+    "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+]
+TR_DAYS_LONG = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 
 STATUS_TR = {
     "calisma": ("working", "Çalışıyor"),
@@ -99,7 +106,7 @@ def _clean_text(s: str, limit: int = 80) -> str:
 
 def format_tr_datetime() -> str:
     now = datetime.now()
-    return f"{now.day} {TR_MONTHS[now.month - 1]} {TR_DAYS_SHORT[now.weekday()]} · {now.strftime('%H:%M')}"
+    return f"{now.day} {TR_MONTHS_LONG[now.month - 1]}, {TR_DAYS_LONG[now.weekday()]} {now.year}"
 
 
 def detect_cyd_port() -> str | None:
@@ -526,18 +533,19 @@ def main() -> int:
     ap.add_argument("--open-studio", action="store_true", help="Open Clawd Ekran Studio in default browser")
     args = ap.parse_args()
 
-    user_cfg = UserConfig()
-    manual_path = Path(__file__).with_name("limits_manual.json")
+    user_cfg = UserConfig(DATA_DIR / "config_user.json")
+    manual_path = DATA_DIR / "limits_manual.json"
     quotas = QuotaCache(manual_path)
     agenda = AgendaLoader(
-        Path(__file__).with_name("agenda_cache.json"),
-        Path(__file__).with_name("calendar_config.json"),
+        DATA_DIR / "agenda_cache.json",
+        DATA_DIR / "calendar_config.json",
     )
     tracker = SessionTracker(Path(args.durum_dir))
     pcmon = PCMonitor()
     exports_mgr = ExportsManager()
     clip_mgr = ClipboardManager()
     voice_rec = VoiceNoteRecorder(get_out_dir=lambda: Path(user_cfg.get_copy()["voice_dir"]))
+    lyrics = LyricsFetcher()
 
     if args.test_once:
         time.sleep(0.25)
@@ -546,10 +554,12 @@ def main() -> int:
         agenda_rows, agenda_alert = agenda.get_upcoming()
         snap = pcmon.snapshot()
         ag_live = quotas.get_antigravity(user_cfg.get_antigravity_payload, force=True)
+        lyr = lyrics.get_payload(media["title"], media["artist"], media["pos"]) if media else None
         payload = {
-            "v": 5,
+            "v": 6,
             "lang": "tr",
             "clock": format_tr_datetime(),
+            "time": datetime.now().strftime("%H:%M"),
             "mode": cs["mode"],
             "home": cs["home"],
             "limits": quotas.get_limits(force=True),
@@ -573,6 +583,7 @@ def main() -> int:
                 "playing": media["playing"],
                 "pos": media["pos"],
                 "dur": media["dur"],
+                "lyrics": lyr,
             } if media else None,
             "attention": cs["attention"],
             "done": cs["done"],
@@ -590,6 +601,8 @@ def main() -> int:
     manual_macro_until = 0.0
     studio_state = StudioState()
     voice_rec.on_change = wake_ev.set
+    lyrics.on_change = wake_ev.set
+    agenda.on_change = wake_ev.set
     media_playing_flag = [False]
 
     def _toggle_voice() -> str:
@@ -634,13 +647,14 @@ def main() -> int:
             on_wake=wake_ev.set,
             on_macro_page=_on_studio_page,
             on_voice_toggle=_toggle_voice,
+            on_agenda_sync=lambda: agenda.sync_daily_if_needed(force=True),
         )
         if studio_srv and args.open_studio:
             webbrowser.open(f"http://{STUDIO_HOST}:{STUDIO_PORT}")
 
     target = f"USB {args.port}" if args.port else ("USB OTO-ALGI" if use_auto else f"Wi-Fi http://{args.host}")
-    print(f"Clawd Ekran Koprusu basladi -> {target}")
-    print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol | P (PC) | G (AGY) | E (Export) | B (Pano) | V (Ses) | A (Ajanda) | M (Muzik) | K (Makro) | C (Kontrol) | S (Tabela) | F (Yuz) | L (LED) | W (USB/Wi-Fi)")
+    print(f"ClawdPad Koprusu basladi -> {target}")
+    print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol/Yukari/Asagi | P G E B V A M K C S F L W")
 
     last_art_hash = ""
     was_connected = False
@@ -679,6 +693,20 @@ def main() -> int:
                 elif etype == "voice_toggle":
                     res = _toggle_voice()
                     print(f"[voice] tetiklendi -> {res}")
+                elif etype == "voice_start":
+                    res = voice_rec.start()
+                    wake_ev.set()
+                    print(f"[voice] baslat -> {res}")
+                elif etype == "voice_stop":
+                    res = voice_rec.stop()
+                    wake_ev.set()
+                    print(f"[voice] durdur -> {res}")
+                elif etype == "voice_scroll":
+                    voice_rec.scroll_by(int(ev.get("dir", 1)))
+                    wake_ev.set()
+                elif etype == "lyrics_scroll":
+                    lyrics.scroll_by(int(ev.get("dir", 1)))
+                    wake_ev.set()
                 elif etype == "exp_scroll":
                     exports_mgr.scroll_by(int(ev.get("dir", 1)))
                     wake_ev.set()
@@ -729,9 +757,10 @@ def main() -> int:
                 )
 
                 payload = {
-                    "v": 5,
+                    "v": 6,
                     "lang": "tr",
                     "clock": format_tr_datetime(),
+                    "time": datetime.now().strftime("%H:%M"),
                     "mode": cs["mode"],
                     "home": cs["home"],
                     "limits": quotas.get_limits(),
@@ -755,6 +784,7 @@ def main() -> int:
                         "playing": media["playing"],
                         "pos": media["pos"],
                         "dur": media["dur"],
+                        "lyrics": lyrics.get_payload(media["title"], media["artist"], media["pos"]),
                     } if media else None,
                     "attention": cs["attention"],
                     "done": cs["done"],

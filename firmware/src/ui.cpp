@@ -33,8 +33,8 @@ static uint16_t tagColor(const char* tag) {
 }
 
 static void topBar(const char* left, uint16_t color) {
-  text(14, 21, left, F_LABEL, color);
-  textR(306, 21, C->clock, F_LABEL, color);
+  textFit(14, 21, left, F_LABEL, color, 136);
+  textR(306, 21, C->clock, F_SMALL, color);
 }
 
 static void dots() {
@@ -635,16 +635,8 @@ static void drawDone() {
 
 // ---------------------------------------------------------------- NIGHT
 static void drawNight() {
-  // C->clock may be "16 Ara Çar · 14:58"; extract trailing HH:MM for giant numeric font
-  const size_t clen = strlen(C->clock);
-  const char* hhmm = (clen >= 5) ? (C->clock + clen - 5) : C->clock;
-  if (clen > 8) {
-    char dateOnly[32];
-    size_t dlen = min<size_t>(clen - 7, sizeof(dateOnly) - 1);
-    memcpy(dateOnly, C->clock, dlen);
-    dateOnly[dlen] = 0;
-    textC(160, 42, dateOnly, F_BODY, C_NIGHT_TXT);
-  }
+  textC(160, 42, C->clock, F_BODY, C_NIGHT_TXT);
+  const char* hhmm = jstr(g_state["time"], "--:--");
   textC(160, 112, hhmm, F_CLOCK, C_NIGHT_TXT);
   char line[64] = "";
   int n = 0;
@@ -769,6 +761,85 @@ static void drawClipboard() {
                  (rec || stt) ? C_BG : C_CLAY_LT);
 }
 
+// ------------------------------------------------------------------ VOICE IDEAS
+static void drawVoice() {
+  topBar(L().voiceTitle, C_MUTED);
+  JsonObjectConst v = g_state["voice"];
+  const char* vst = jstr(v["state"], "idle");
+  const bool rec = !strcmp(vst, "rec");
+  const bool stt = !strcmp(vst, "stt");
+
+  // Top split: Left = Start Recording, Right = Stop Recording
+  rrect(10, 28, 146, 62, 10, rec ? C_RED : C_PANEL);
+  rrectLine(10, 28, 146, 62, 10, rec ? C_TEXT : C_GREEN);
+  if (rec) {
+    char rb[24];
+    snprintf(rb, sizeof(rb), "KAYITTA · %ds", v["sec"] | 0);
+    textC(83, 64, rb, F_BODY_B, C_TEXT);
+  } else {
+    circle(42, 59, 6, C_RED);
+    text(54, 64, "BAŞLAT", F_MED, C_TEXT);
+  }
+
+  rrect(164, 28, 146, 62, 10, stt ? C_AMBER : C_PANEL);
+  rrectLine(164, 28, 146, 62, 10, stt ? C_TEXT : (rec ? C_RED : C_TRACK));
+  if (stt) {
+    textC(237, 64, "YAZIYOR...", F_BODY_B, C_BG);
+  } else {
+    rect(192, 53, 12, 12, rec ? C_RED : C_MUTED);
+    text(210, 64, "DURDUR", F_MED, rec ? C_TEXT : C_MUTED);
+  }
+
+  // Lower half: Recent voice notes
+  const int sc = v["scroll"] | 0;
+  const int tot = v["total"] | 0;
+  char hdr[32];
+  if (tot > 0) snprintf(hdr, sizeof(hdr), "Son Fikirler (%d-%d/%d)", sc + 1, min(tot, sc + 3), tot);
+  else strlcpy(hdr, "Son Alınan Fikirler", sizeof(hdr));
+  text(12, 106, hdr, F_LABEL, C_MUTED);
+
+  JsonArrayConst notes = v["notes"].as<JsonArrayConst>();
+  if (notes.isNull() || notes.size() == 0) {
+    rrect(10, 112, 300, 76, 8, C_PANEL);
+    textC(160, 155, "Henüz sesli fikir kaydı yok", F_BODY, C_MUTED);
+  } else {
+    int i = 0;
+    for (JsonObjectConst nt : notes) {
+      const int y = 112 + i * 26;
+      rrect(10, y, 300, 23, 5, C_PANEL);
+      text(16, y + 16, jstr(nt["t"], "--:--"), F_LABEL, C_CLAY_LT);
+      textFit(56, y + 16, jstr(nt["txt"], "-"), F_SMALL, C_TEXT, 248);
+      if (++i >= 3) break;
+    }
+  }
+
+  rrect(10, 195, 146, 31, 8, C_ROW);
+  textC(83, 215, "< Önceki", F_BODY_B, C_MUTED);
+  rrect(164, 195, 146, 31, 8, C_ROW);
+  textC(237, 215, "Sonraki >", F_BODY_B, C_TEXT);
+}
+
+// ------------------------------------------------------------------ FACE MENU
+static void drawFaceMenu() {
+  topBar(L().faceMenuTitle, C_MUTED);
+  for (uint8_t i = 0; i < FACE_THEME_COUNT; i++) {
+    const int col = i % 3;
+    const int row = i / 3;
+    const int x = 10 + col * 102;
+    const int y = 30 + row * 78;
+    const bool cur = (i == C->faceTheme);
+    const uint16_t bg = faceThemeBg(i);
+    rrect(x, y, 96, 70, 10, bg);
+    rrectLine(x, y, 96, 70, 10, cur ? C_TEXT : C_TRACK);
+    rrect(x + 6, y + 44, 84, 20, 5, rgb(0x141413));
+    textFit(x + 10, y + 58, faceThemeName(i), F_LABEL, cur ? C_CLAY_LT : C_TEXT, 76);
+  }
+  rrect(10, 194, 146, 32, 8, C_ROW);
+  textC(83, 215, "< Önceki", F_BODY_B, C_MUTED);
+  rrect(164, 194, 146, 32, 8, C_ROW);
+  textC(237, 215, "Sonraki >", F_BODY_B, C_TEXT);
+}
+
 // ----------------------------------------------------------------------
 static void drawCurrent() {
   switch (C->screen) {
@@ -779,10 +850,12 @@ static void drawCurrent() {
     case SCR_LIMITS:    drawLimits(); break;
     case SCR_MUSIC:     musicDraw(C->clock, C->dotCount, C->dotActive, C->autoRotate); break;
     case SCR_MACROS:    drawMacros(); break;
+    case SCR_VOICE:     drawVoice(); break;
     case SCR_EXPORTS:   drawExports(); break;
     case SCR_CLIPBOARD: drawClipboard(); break;
     case SCR_CHECKLIST: drawChecklist(); break;
     case SCR_SIGN:      drawSign(); break;
+    case SCR_FACE_MENU: drawFaceMenu(); break;
     case SCR_RENDER:    drawRender(); break;
     case SCR_LIVE:      drawLive(); break;
     case SCR_ATTENTION: drawAttention(); break;
@@ -832,6 +905,6 @@ void uiRender(const UiCtx& ctx) {
   if (ctx.screen == SCR_ATTENTION) bg = C_CLAY;
   if (ctx.screen == SCR_SIGN) bg = signBgColor(effectiveSignMode(ctx));
   if (ctx.screen == SCR_NIGHT) bg = C_BLACK;
-  if (ctx.screen == SCR_FACE) bg = C_CLAY;
+  if (ctx.screen == SCR_FACE) bg = faceThemeBg(ctx.faceTheme);
   gfx::frame(bg, drawAll);
 }

@@ -15,10 +15,12 @@ Bindings:
   Ctrl + Shift + Alt + K     -> "macros"      (Dynamic Macro Pad)
   Ctrl + Shift + Alt + C     -> "checklist"   (Export Pre-Flight Checklist)
   Ctrl + Shift + Alt + S     -> "sign"        (Dorm ON AIR / Focus Sign)
-  Ctrl + Shift + Alt + F     -> "face"        (toggle Full-Screen Clawd Face ON/OFF)
+  Ctrl + Shift + Alt + F     -> "face"        (toggle Full-Screen Face ON/OFF)
   Ctrl + Shift + Alt + L     -> "led_mode"    (cycle back RGB LED mode)
-  Ctrl + Shift + Alt + V     -> "voice_toggle"(toggle Voice Note Recording -> Whisper)
+  Ctrl + Shift + Alt + V     -> "voice"       (open Voice Ideas screen / toggle rec)
   Ctrl + Shift + Alt + W     -> "wifi_toggle" (toggle Safe USB <-> Wi-Fi mode)
+  Ctrl + Shift + Alt + Up    -> "sub_up"      (previous sub-page / scroll up)
+  Ctrl + Shift + Alt + Down  -> "sub_down"    (next sub-page / scroll down)
 """
 from __future__ import annotations
 
@@ -36,7 +38,9 @@ WM_HOTKEY = 0x0312
 COMBO = MOD_CONTROL | MOD_SHIFT | MOD_ALT | MOD_NOREPEAT
 
 VK_LEFT = 0x25
+VK_UP = 0x26
 VK_RIGHT = 0x27
+VK_DOWN = 0x28
 VK_A = 0x41
 VK_B = 0x42
 VK_C = 0x43
@@ -66,7 +70,9 @@ HOTKEY_MAP = {
     12: (COMBO, VK_G, "antigravity", "Ctrl+Shift+Alt+G"),
     13: (COMBO, VK_E, "exports", "Ctrl+Shift+Alt+E"),
     14: (COMBO, VK_B, "clipboard", "Ctrl+Shift+Alt+B"),
-    15: (COMBO, VK_V, "voice_toggle", "Ctrl+Shift+Alt+V"),
+    15: (COMBO, VK_V, "voice", "Ctrl+Shift+Alt+V"),
+    16: (COMBO, VK_UP, "sub_up", "Ctrl+Shift+Alt+Yukarı"),
+    17: (COMBO, VK_DOWN, "sub_down", "Ctrl+Shift+Alt+Aşağı"),
 }
 
 

@@ -17,8 +17,6 @@ import time
 from typing import Any
 import wave
 
-import numpy as np
-
 DEFAULT_VOICE_DIR = Path(r"C:\ikincibeyin\📥 000-Inbox\Sesli-Notlar")
 MODEL_CANDIDATES = [
     Path(r"C:\AI_Modelleri\whisper_claudelocal\tr-turbo-rsgoksel"),
@@ -92,18 +90,34 @@ _MODEL = _ModelHolder()
 
 
 def transcribe_wav(wav_path: Path, lang: str = "tr") -> tuple[str, str]:
-    model, mname = _MODEL.get()
-    with wave.open(str(wav_path), "rb") as wf:
-        raw = wf.readframes(wf.getnframes())
-    audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-    segments, _info = model.transcribe(
-        audio,
-        language=lang,
-        vad_filter=True,
-        beam_size=3,
-    )
-    text = " ".join(s.text.strip() for s in segments if s.text.strip()).strip()
-    return text, mname
+    try:
+        import numpy as np
+        model, mname = _MODEL.get()
+        with wave.open(str(wav_path), "rb") as wf:
+            raw = wf.readframes(wf.getnframes())
+        audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        segments, _info = model.transcribe(
+            audio,
+            language=lang,
+            vad_filter=True,
+            beam_size=3,
+        )
+        text = " ".join(s.text.strip() for s in segments if s.text.strip()).strip()
+        return text, mname
+    except ImportError:
+        # When running from frozen portable EXE without bundled faster_whisper,
+        # delegate transcription cleanly to host Python if available.
+        import subprocess
+        script = Path(__file__).resolve()
+        if script.exists():
+            res = subprocess.run(
+                ["python", str(script), "--transcribe-wav", str(wav_path)],
+                capture_output=True, text=True, timeout=90,
+                creationflags=0x08000000,
+            )
+            if res.returncode == 0:
+                return res.stdout.strip(), "host-whisper"
+        raise RuntimeError("Yerel faster-whisper bulunamadı")
 
 
 def write_voice_markdown(out_dir: Path, wav_path: Path, text: str, duration_sec: int, model_name: str) -> Path:
@@ -113,7 +127,7 @@ def write_voice_markdown(out_dir: Path, wav_path: Path, text: str, duration_sec:
     body = text if text else "(Ses algılanamadı / sessiz kayıt)"
     content = (
         f"# Sesli Not — {now:%d.%m.%Y %H:%M:%S}\n\n"
-        f"- **Kaynak:** Clawd Desk (`ESP32 CYD`)\n"
+        f"- **Kaynak:** ClawdPad (`ESP32 CYD`)\n"
         f"- **Süre:** {duration_sec} sn\n"
         f"- **Model:** `{model_name}`\n"
         f"- **Ses Kaydı:** `{wav_path}`\n\n"
@@ -121,6 +135,27 @@ def write_voice_markdown(out_dir: Path, wav_path: Path, text: str, duration_sec:
     )
     md_path.write_text(content, encoding="utf-8")
     return md_path
+
+
+def list_recent_notes(out_dir: Path, limit: int = 12) -> list[dict[str, str]]:
+    if not out_dir.is_dir():
+        return []
+    files = sorted(out_dir.glob("*.md"), key=lambda p: p.stat().st_mtime, reverse=True)
+    rows: list[dict[str, str]] = []
+    for fp in files[:limit]:
+        try:
+            raw = fp.read_text(encoding="utf-8", errors="ignore")
+            ts_lbl = fp.name[11:16].replace("-", ":") if len(fp.name) >= 16 else ""
+            body = ""
+            if "## Deşifre" in raw:
+                body = raw.split("## Deşifre", 1)[1].strip()
+            else:
+                body = raw.strip()
+            body = " ".join(body.split())[:34] or fp.stem
+            rows.append({"t": ts_lbl, "txt": body})
+        except Exception:
+            continue
+    return rows
 
 
 class VoiceNoteRecorder:
@@ -138,6 +173,9 @@ class VoiceNoteRecorder:
         self._last_file = ""
         self._done_until = 0.0
         self._err = ""
+        self._scroll = 0
+        self._notes_cache: list[dict[str, str]] = []
+        self._notes_ts = 0.0
 
     def _notify(self) -> None:
         if self.on_change:
@@ -145,6 +183,38 @@ class VoiceNoteRecorder:
                 self.on_change()
             except Exception:
                 pass
+
+    def start(self) -> str:
+        with self._lock:
+            if self._state == "rec":
+                return "already_rec"
+            if self._state == "stt":
+                return "busy"
+            return "started" if self._start_locked() else "error"
+
+    def stop(self) -> str:
+        with self._lock:
+            if self._state != "rec":
+                return "not_recording"
+            self._stop_locked()
+            return "stopping"
+
+    def scroll_by(self, delta: int) -> int:
+        with self._lock:
+            self._refresh_notes_locked(force=True)
+            max_sc = max(0, len(self._notes_cache) - 3)
+            self._scroll = max(0, min(max_sc, self._scroll + delta))
+            return self._scroll
+
+    def _refresh_notes_locked(self, force: bool = False) -> None:
+        now = time.time()
+        if not force and (now - self._notes_ts) < 3.0 and self._notes_cache:
+            return
+        self._notes_ts = now
+        self._notes_cache = list_recent_notes(Path(self.get_out_dir() or DEFAULT_VOICE_DIR))
+        max_sc = max(0, len(self._notes_cache) - 3)
+        if self._scroll > max_sc:
+            self._scroll = max_sc
 
     def toggle(self) -> str:
         with self._lock:
@@ -193,6 +263,8 @@ class VoiceNoteRecorder:
                     self._last_file = str(md)
                     self._state = "done"
                     self._done_until = time.time() + 6.0
+                    self._scroll = 0
+                    self._notes_ts = 0.0
                 print(f"[voice] kaydedildi -> {md.name}: {self._last_text[:80]}")
             except Exception as e:
                 with self._lock:
@@ -228,7 +300,9 @@ class VoiceNoteRecorder:
             now = time.time()
             if self._state in ("done", "err") and now > self._done_until:
                 self._state = "idle"
+            self._refresh_notes_locked()
             el = int(now - self._started_at) if self._state == "rec" else 0
+            win = self._notes_cache[self._scroll : self._scroll + 3]
             return {
                 "state": self._state,
                 "sec": el,
@@ -236,14 +310,23 @@ class VoiceNoteRecorder:
                 "file": Path(self._last_file).name if self._last_file else "",
                 "path": self._last_file,
                 "err": self._err,
+                "scroll": self._scroll,
+                "total": len(self._notes_cache),
+                "notes": win,
             }
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Clawd Sesli Fikir Yakalayici")
+    ap = argparse.ArgumentParser(description="ClawdPad Sesli Fikir Yakalayici")
     ap.add_argument("--test-sec", type=int, default=4, help="N saniye test kaydi al ve Whisper ile yaz")
     ap.add_argument("--out-dir", default=str(DEFAULT_VOICE_DIR))
+    ap.add_argument("--transcribe-wav", default=None, help="Transcribe existing wav to stdout")
     args = ap.parse_args()
+
+    if args.transcribe_wav:
+        txt, _ = transcribe_wav(Path(args.transcribe_wav))
+        print(txt)
+        return 0
 
     out_dir = Path(args.out_dir)
     rec = VoiceNoteRecorder(get_out_dir=lambda: out_dir)

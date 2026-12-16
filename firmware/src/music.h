@@ -15,5 +15,10 @@ bool musicHasArt();
 // Advances rotation angle & tonearm animation; call every frame on SCR_MUSIC.
 void musicTick(uint32_t nowMs);
 
+// Toggle or inspect Spotify/LRCLIB lyrics overlay on SCR_MUSIC.
+void musicToggleLyrics();
+void musicSetLyricsView(bool on);
+bool musicIsLyricsView();
+
 // Draws the full music player screen inside gfx::frame().
 void musicDraw(const char* clockStr, int dotCount, int dotActive, bool autoRotate);

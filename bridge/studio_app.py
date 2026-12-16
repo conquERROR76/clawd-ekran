@@ -11,6 +11,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import sys
 import threading
 import time
 from typing import Any, Callable
@@ -80,6 +81,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
         on_wake: Callable[[], None] | None,
         on_macro_page: Callable[[int], None] | None,
         on_voice_toggle: Callable[[], str] | None,
+        on_agenda_sync: Callable[[], None] | None,
         ui_path: Path,
         **kwargs: Any,
     ):
@@ -89,6 +91,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
         self.on_wake = on_wake
         self.on_macro_page = on_macro_page
         self.on_voice_toggle = on_voice_toggle
+        self.on_agenda_sync = on_agenda_sync
         self.ui_path = ui_path
         super().__init__(*args, **kwargs)
 
@@ -194,7 +197,22 @@ class _StudioHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"ok": res != "unavailable", "status": res})
             return
 
+        if path == "/api/agenda/sync":
+            if self.on_agenda_sync:
+                self.on_agenda_sync()
+            self._send_json(HTTPStatus.OK, {"ok": True})
+            return
+
         self.send_error(HTTPStatus.NOT_FOUND)
+
+
+def _find_ui_html() -> Path:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        cand = Path(meipass) / "studio_ui.html"
+        if cand.exists():
+            return cand
+    return Path(__file__).with_name("studio_ui.html")
 
 
 def start_studio_server(
@@ -204,9 +222,10 @@ def start_studio_server(
     on_wake: Callable[[], None] | None = None,
     on_macro_page: Callable[[int], None] | None = None,
     on_voice_toggle: Callable[[], str] | None = None,
+    on_agenda_sync: Callable[[], None] | None = None,
     port: int = STUDIO_PORT,
 ) -> ThreadingHTTPServer | None:
-    ui_path = Path(__file__).with_name("studio_ui.html")
+    ui_path = _find_ui_html()
     handler = partial(
         _StudioHandler,
         user_cfg=user_cfg,
@@ -215,6 +234,7 @@ def start_studio_server(
         on_wake=on_wake,
         on_macro_page=on_macro_page,
         on_voice_toggle=on_voice_toggle,
+        on_agenda_sync=on_agenda_sync,
         ui_path=ui_path,
     )
     try:
@@ -224,7 +244,7 @@ def start_studio_server(
         return None
     t = threading.Thread(target=srv.serve_forever, name="clawd-studio", daemon=True)
     t.start()
-    print(f"[studio] Clawd Ekran Studio hazir -> http://{STUDIO_HOST}:{port}")
+    print(f"[studio] ClawdPad Studio hazir -> http://{STUDIO_HOST}:{port}")
     return srv
 
 

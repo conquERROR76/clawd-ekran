@@ -10,11 +10,14 @@ from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
+import subprocess
+import threading
 import time
 from typing import Any
 import urllib.request
 
 TR_DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+CREATE_NO_WINDOW = 0x08000000
 
 
 def _clean_text(s: str, limit: int = 44) -> str:
@@ -65,11 +68,99 @@ def _parse_ics(text: str) -> list[dict[str, Any]]:
 
 
 class AgendaLoader:
-    def __init__(self, cache_path: Path, config_path: Path):
+    def __init__(self, cache_path: Path, config_path: Path, on_change=None):
         self.cache_path = cache_path
         self.config_path = config_path
+        self.on_change = on_change
+        self._lock = threading.Lock()
         self._ics_events: list[dict[str, Any]] = []
         self._last_ics = 0.0
+        self._syncing = False
+        self._last_sync_date = self._read_last_sync_date()
+
+    def _read_last_sync_date(self) -> str:
+        try:
+            data = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            return str(data.get("last_sync_date") or "")
+        except Exception:
+            return ""
+
+    def sync_daily_if_needed(self, force: bool = False) -> None:
+        today_s = datetime.now().strftime("%Y-%m-%d")
+        with self._lock:
+            if self._syncing:
+                return
+            if not force and self._last_sync_date == today_s:
+                return
+            self._syncing = True
+        threading.Thread(target=self._sync_worker, args=(today_s,), name="clawd-gcal-sync", daemon=True).start()
+
+    def _sync_worker(self, today_s: str) -> None:
+        try:
+            self._last_ics = 0.0
+            self._refresh_ics()
+            # Fetch primary + secondary calendars via official gcalendar CLI if available
+            new_events: list[dict[str, Any]] = []
+            cals = ["primary"]
+            try:
+                cr = subprocess.run(
+                    ["gcalendar", "readonly", "calendars", "--json"],
+                    capture_output=True, text=True, timeout=15, creationflags=CREATE_NO_WINDOW,
+                )
+                if cr.returncode == 0 and cr.stdout.strip():
+                    cals = [c.get("id") for c in json.loads(cr.stdout) if isinstance(c, dict) and c.get("id") and "holiday" not in str(c.get("id"))] or cals
+            except Exception:
+                pass
+            now_iso = datetime.now().astimezone().isoformat(timespec="seconds")
+            end_iso = (datetime.now().astimezone() + timedelta(days=14)).isoformat(timespec="seconds")
+            fetched_any = False
+            for cid in cals[:4]:
+                try:
+                    er = subprocess.run(
+                        ["gcalendar", "readonly", "events", "--cal", str(cid), "--start", now_iso, "--end", end_iso, "--max", "20", "--json"],
+                        capture_output=True, text=True, timeout=15, creationflags=CREATE_NO_WINDOW,
+                    )
+                    if er.returncode == 0 and er.stdout.strip():
+                        fetched_any = True
+                        src_tag = "ders" if "conquerror" in str(cid).lower() else "primary"
+                        for ev in json.loads(er.stdout):
+                            if not isinstance(ev, dict) or not ev.get("summary"):
+                                continue
+                            st = ev.get("start") or {}
+                            en = ev.get("end") or {}
+                            all_day = "date" in st and "dateTime" not in st
+                            new_events.append({
+                                "src": src_tag,
+                                "title": str(ev["summary"]),
+                                "start": str(st.get("dateTime") or st.get("date") or ""),
+                                "end": str(en.get("dateTime") or en.get("date") or ""),
+                                "all_day": all_day,
+                            })
+                except Exception:
+                    continue
+
+            old_data: dict[str, Any] = {}
+            try:
+                old_data = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            except Exception:
+                old_data = {}
+            old_data["last_sync_date"] = today_s
+            old_data["last_sync_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+            if fetched_any and new_events:
+                old_data["events"] = new_events
+                print(f"[takvim] Gunluk kontrol tamam -> {len(new_events)} etkinlik guncellendi.")
+            else:
+                print(f"[takvim] Gunluk kontrol tamam -> mevcut onbellek korundu.")
+            self.cache_path.write_text(json.dumps(old_data, ensure_ascii=False, indent=2), encoding="utf-8")
+            with self._lock:
+                self._last_sync_date = today_s
+            if self.on_change:
+                self.on_change()
+        except Exception as e:
+            print(f"[takvim] senkron hatasi: {e}")
+        finally:
+            with self._lock:
+                self._syncing = False
 
     def _refresh_ics(self) -> None:
         now = time.time()
@@ -96,6 +187,7 @@ class AgendaLoader:
 
     def get_upcoming(self, max_items: int = 4) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
         """Returns (up to 4 formatted agenda rows, optional <=10-min reminder alert)."""
+        self.sync_daily_if_needed()
         self._refresh_ics()
         raw: list[dict[str, Any]] = []
         try:

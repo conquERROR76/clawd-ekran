@@ -141,7 +141,7 @@ class ExportsManager:
         def _worker() -> None:
             try:
                 if GONDER_PY.exists():
-                    baslik = f"Clawd Desk üzerinden tekrar atıldı · {item['name']}"
+                    baslik = f"ClawdPad üzerinden tekrar atıldı · {item['name']}"
                     cmd = [
                         sys.executable, "-I", str(GONDER_PY),
                         item["path"],

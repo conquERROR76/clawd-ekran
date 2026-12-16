@@ -8,16 +8,26 @@ static constexpr int U = 8;
 static constexpr uint16_t EYE = C_BG;
 static constexpr uint16_t FACE = C_CLAY;
 
-enum Look : uint8_t {
-  L_OPEN,     // normal eyes (can glance with dx/dy)
-  L_BLINK,    // thin lines
-  L_FOCUS,    // narrowed, reading code
-  L_WIDE,     // surprised
-  L_HAPPY,    // ^ ^
-  L_WINK,     // one eye closed
-  L_HEARTS,   // heart eyes
-  L_SLEEP,    // closed + z z
-};
+static uint8_t g_theme = 0;
+
+void faceSetTheme(uint8_t idx) { g_theme = idx % FACE_THEME_COUNT; }
+uint8_t faceGetTheme() { return g_theme; }
+
+const char* faceThemeName(uint8_t idx) {
+  static const char* NAMES[FACE_THEME_COUNT] = {
+    "Klasik Clawd", "Neko-chan", "Hoshino", "Akane", "Retro B-MO", "Cyber Visor"
+  };
+  return NAMES[idx % FACE_THEME_COUNT];
+}
+
+uint16_t faceThemeBg(uint8_t idx) {
+  static const uint16_t BGS[FACE_THEME_COUNT] = {
+    C_CLAY, rgb(0xF9C6D0), rgb(0x9B87F5), rgb(0xE57A84), rgb(0x63C5A8), rgb(0x141418)
+  };
+  return BGS[idx % FACE_THEME_COUNT];
+}
+
+enum Look : uint8_t { L_OPEN, L_BLINK, L_FOCUS, L_WIDE, L_HAPPY, L_WINK, L_HEARTS, L_SLEEP };
 
 static struct {
   Look look = L_OPEN;
@@ -27,7 +37,6 @@ static struct {
   uint32_t tick = 0;
 } f;
 
-// idle pose scheduler
 static Look idlePose = L_OPEN;
 static float idleDx = 0, idleDy = 0;
 static uint32_t poseUntil = 0, nextBlink = 0, blinkUntil = 0;
@@ -73,7 +82,6 @@ void faceUpdate(Mood mood, bool happy, bool night, uint32_t now) {
     f.dy = ((now / 300) % 2) ? -1 : 0;
     return;
   }
-
   if (now >= nextBlink) {
     blinkUntil = now + 300;
     nextBlink = now + rnd(2500, 6000);
@@ -91,7 +99,6 @@ void faceUpdate(Mood mood, bool happy, bool night, uint32_t now) {
     f.spark = (now / 280) % 4 == 0;
     return;
   }
-
   if (now >= poseUntil) pickIdlePose(now);
   f.look = idlePose;
   f.dx = idleDx;
@@ -100,22 +107,20 @@ void faceUpdate(Mood mood, bool happy, bool night, uint32_t now) {
   if (idlePose == L_HAPPY) f.dy = ((now / 300) % 2) ? -1 : 0;
 }
 
-// ---------------------------------------------------------------- drawing
 static void block(float x, float y, float w, float h, uint16_t c) {
   const int x0 = lroundf(x * U), y0 = lroundf(y * U);
   gfx::rect(x0, y0, lroundf((x + w) * U) - x0, lroundf((y + h) * U) - y0, c);
 }
 
-// eye centers: x 13 and 27, y 14
-static void eyePair(float w, float h, float dx, float dy) {
-  block(13 - w / 2 + dx, 14 - h / 2 + dy, w, h, EYE);
-  block(27 - w / 2 + dx, 14 - h / 2 + dy, w, h, EYE);
+static void eyePair(float w, float h, float dx, float dy, uint16_t col = EYE) {
+  block(13 - w / 2 + dx, 14 - h / 2 + dy, w, h, col);
+  block(27 - w / 2 + dx, 14 - h / 2 + dy, w, h, col);
 }
 
-static void caret(float cx, float cy) {
-  block(cx - 3, cy, 2, 2, EYE);
-  block(cx - 1, cy - 2, 2, 2, EYE);
-  block(cx + 1, cy, 2, 2, EYE);
+static void caret(float cx, float cy, uint16_t col = EYE) {
+  block(cx - 3, cy, 2, 2, col);
+  block(cx - 1, cy - 2, 2, 2, col);
+  block(cx + 1, cy, 2, 2, col);
 }
 
 static void heart(float cx, float cy) {
@@ -133,11 +138,9 @@ static void drawFaceGear() {
   const char* yuz   = jstr(g["yuz"]);
   const char* govde = jstr(g["govde"]);
 
-  // Subtle blush cheeks on full face
   block(6, 19, 3, 1.2f, C_CLAY_LT);
   block(31, 19, 3, 1.2f, C_CLAY_LT);
 
-  // Headwear along top edge of the face
   if (eq(kafa, "baret")) {
     block(4, 0, 32, 3.8f, rgb(0xFACC15));
     block(2, 3.6f, 36, 1.4f, rgb(0xCA8A04));
@@ -161,18 +164,14 @@ static void drawFaceGear() {
     block(19, 0, 2.4f, 1.0f, rgb(0x1F2937));
   }
 
-  // Eyewear over the eyes (moves subtly with f.dx/f.dy)
   if (eq(yuz, "gozluk")) {
     const uint16_t fr = rgb(0xFAF9F5);
     const float ox = f.dx * 0.4f, oy = f.dy * 0.4f;
-    // Left lens frame
     block(8 + ox, 9 + oy, 10, 1, fr);
     block(8 + ox, 18 + oy, 10, 1, fr);
     block(8 + ox, 9 + oy, 1, 10, fr);
     block(17 + ox, 9 + oy, 1, 10, fr);
-    // Bridge
     block(18 + ox, 12.5f + oy, 4, 1.2f, fr);
-    // Right lens frame
     block(22 + ox, 9 + oy, 10, 1, fr);
     block(22 + ox, 18 + oy, 10, 1, fr);
     block(22 + ox, 9 + oy, 1, 10, fr);
@@ -185,7 +184,6 @@ static void drawFaceGear() {
     block(18 + ox, 12 + oy, 4, 1.5f, C_TEXT);
   }
 
-  // Neckwear / Suit along bottom edge of the face
   if (eq(govde, "takim-mor")) {
     block(0, 24.5f, 40, 5.5f, rgb(0x6D3FC0));
     block(15, 24.5f, 10, 3.0f, C_TEXT);
@@ -204,87 +202,160 @@ static void drawFaceGear() {
   }
 }
 
-void faceDraw() {
-  // The screen itself is the face: fill it with the case color
-  gfx::rect(0, 0, gfx::W, gfx::H, FACE);
-  switch (f.look) {
-    case L_OPEN:  eyePair(4, 8, f.dx, f.dy); break;
-    case L_BLINK: eyePair(4, 1, f.dx, f.dy + 1); break;
-    case L_FOCUS: eyePair(4, 4, f.dx, f.dy + 1); break;
-    case L_WIDE:  eyePair(5, 9, 0, -1); break;
-    case L_HAPPY: caret(13, 13 + f.dy); caret(27, 13 + f.dy); break;
-    case L_WINK:
-      block(11, 10, 4, 8, EYE);
-      block(25, 14, 4, 1, EYE);
-      break;
-    case L_HEARTS: heart(13, 14); heart(27, 14); break;
-    case L_SLEEP:
-      block(11, 15, 4, 1, EYE);
-      block(25, 15, 4, 1, EYE);
-      if (f.z >= 1) block(31, 7, 1, 1, C_TEXT);
-      if (f.z >= 2) block(33, 4.5f, 1.5f, 1.5f, C_TEXT);
-      break;
-  }
-
-  // Full-screen project accessories (Fikret fular, Injector baret, gözlük, vb.)
-  drawFaceGear();
-
-  // Media-specific playful expressions & accessories when music/video is actively playing
+static void drawMediaOverlay() {
   JsonObjectConst m = g_state["music"];
-  if (!m.isNull() && (m["playing"] | false)) {
-    const char* app = jstr(m["app"], "MEDYA");
-    if (eq(app, "SPOTIFY") || eq(app, "APPLE MUSIC") || eq(app, "SOUNDCLOUD")) {
-      const uint16_t hc = rgb(0x1E1E1E);
-      const uint16_t ringC = eq(app, "SPOTIFY") ? C_SPOTIFY : (eq(app, "SOUNDCLOUD") ? C_AMBER : C_TEXT);
-      // Overhead headband
-      block(6, 2.2f, 28, 2.0f, hc);
-      block(3.0f, 3.8f, 3.4f, 8.0f, hc);
-      block(33.6f, 3.8f, 3.4f, 8.0f, hc);
-      // Left & right earcups + glowing LED ring
-      block(0.5f, 9.5f, 4.5f, 11.0f, hc);
-      block(35.0f, 9.5f, 4.5f, 11.0f, hc);
-      block(1.2f, 12.0f, 1.4f, 6.0f, (f.tick % 2) ? ringC : C_TRACK);
-      block(37.4f, 12.0f, 1.4f, 6.0f, (f.tick % 2) ? ringC : C_TRACK);
-      // Dancing music note top-right
-      const float ny = (f.tick % 2) ? 2.0f : 2.8f;
-      block(34.5f, ny, 1.0f, 3.2f, C_BG);
-      block(34.5f, ny, 2.8f, 0.9f, C_BG);
-      block(33.7f, ny + 2.6f, 1.8f, 1.3f, C_BG);
-    } else if (eq(app, "YOUTUBE")) {
-      // Red YouTube play badge + bright screen-watching reflection in eyes
-      block(31.5f, 1.5f, 7.0f, 4.8f, C_RED);
-      block(34.2f, 2.8f, 1.8f, 2.2f, C_TEXT);
-      block(35.6f, 3.3f, 0.9f, 1.2f, C_TEXT);
-      block(13.5f + f.dx * 0.5f, 11.5f + f.dy * 0.5f, 1.4f, 1.6f, C_TEXT);
-      block(27.5f + f.dx * 0.5f, 11.5f + f.dy * 0.5f, 1.4f, 1.6f, C_TEXT);
-    } else if (eq(app, "NETFLIX") || eq(app, "PRIME") || eq(app, "DISNEY") || eq(app, "VLC")) {
-      // Cinema 3D glasses + warm popcorn corner icon
-      const float ox = f.dx * 0.4f, oy = f.dy * 0.4f;
-      block(8 + ox, 9.5f + oy, 10, 8.5f, C_RED);
-      block(22 + ox, 9.5f + oy, 10, 8.5f, C_CYAN);
-      block(7 + ox, 8.5f + oy, 26, 1.2f, C_TEXT);
-      block(18 + ox, 12 + oy, 4, 1.5f, C_TEXT);
-    } else if (eq(app, "TWITCH") || eq(app, "KICK")) {
-      const uint16_t gc = eq(app, "TWITCH") ? rgb(0x9146FF) : C_GREEN;
-      block(6, 2.2f, 28, 2.0f, rgb(0x262626));
-      block(0.8f, 9.5f, 4.2f, 10.5f, gc);
-      block(35.0f, 9.5f, 4.2f, 10.5f, gc);
-      // Streamer boom mic extending toward mouth
-      block(4.5f, 18.5f, 7.5f, 1.1f, rgb(0x262626));
-      block(11.5f, 18.0f, 2.0f, 2.0f, C_TEXT);
-    } else {
-      // Generic player headphones + note
-      block(6, 2.4f, 28, 1.8f, rgb(0x262626));
-      block(1.0f, 10.0f, 3.8f, 9.5f, C_CYAN);
-      block(35.2f, 10.0f, 3.8f, 9.5f, C_CYAN);
-      const float ny = (f.tick % 2) ? 2.0f : 2.6f;
-      block(35, ny, 1, 3.2f, C_BG);
-      block(35, ny, 2.8f, 0.9f, C_BG);
+  if (m.isNull() || !(m["playing"] | false)) return;
+  const char* app = jstr(m["app"], "MEDYA");
+  if (eq(app, "SPOTIFY") || eq(app, "APPLE MUSIC") || eq(app, "SOUNDCLOUD")) {
+    const uint16_t hc = rgb(0x1E1E1E);
+    const uint16_t ringC = eq(app, "SPOTIFY") ? C_SPOTIFY : (eq(app, "SOUNDCLOUD") ? C_AMBER : C_TEXT);
+    block(6, 2.2f, 28, 2.0f, hc);
+    block(3.0f, 3.8f, 3.4f, 8.0f, hc);
+    block(33.6f, 3.8f, 3.4f, 8.0f, hc);
+    block(0.5f, 9.5f, 4.5f, 11.0f, hc);
+    block(35.0f, 9.5f, 4.5f, 11.0f, hc);
+    block(1.2f, 12.0f, 1.4f, 6.0f, (f.tick % 2) ? ringC : C_TRACK);
+    block(37.4f, 12.0f, 1.4f, 6.0f, (f.tick % 2) ? ringC : C_TRACK);
+  } else if (eq(app, "YOUTUBE")) {
+    block(31.5f, 1.5f, 7.0f, 4.8f, C_RED);
+    block(34.2f, 2.8f, 1.8f, 2.2f, C_TEXT);
+  } else if (eq(app, "TWITCH") || eq(app, "KICK")) {
+    const uint16_t gc = eq(app, "TWITCH") ? rgb(0x9146FF) : C_GREEN;
+    block(0.8f, 9.5f, 4.2f, 10.5f, gc);
+    block(35.0f, 9.5f, 4.2f, 10.5f, gc);
+    block(4.5f, 18.5f, 7.5f, 1.1f, rgb(0x262626));
+  }
+}
+
+static void drawAnimeEyes(uint16_t iris, uint16_t dark, bool starSparkle) {
+  if (f.look == L_BLINK || f.look == L_SLEEP) {
+    block(9, 14, 7, 1.2f, dark);
+    block(24, 14, 7, 1.2f, dark);
+    if (f.look == L_SLEEP && f.z >= 1) block(32, 7, 1.5f, 1.5f, C_TEXT);
+    return;
+  }
+  if (f.look == L_HAPPY) {
+    caret(12.5f, 13.5f + f.dy, dark);
+    caret(27.5f, 13.5f + f.dy, dark);
+    return;
+  }
+  const float ox = f.dx * 0.45f, oy = f.dy * 0.45f;
+  for (int side = 0; side < 2; side++) {
+    const float ex = (side == 0 ? 12.5f : 27.5f) + ox;
+    const float ey = 14.0f + oy;
+    // Upper lash & sclera
+    block(ex - 4.2f, ey - 5.2f, 8.4f, 1.4f, dark);
+    block(ex - 4.0f, ey - 3.8f, 8.0f, 8.6f, C_TEXT);
+    // Colored iris + pupil + shiny anime highlights
+    block(ex - 2.8f, ey - 3.2f, 5.6f, 7.4f, iris);
+    block(ex - 1.5f, ey - 1.4f, 3.0f, 3.6f, dark);
+    block(ex - 2.2f, ey - 2.6f, 2.0f, 2.0f, C_TEXT);
+    block(ex + 0.8f, ey + 1.6f, 1.2f, 1.2f, C_TEXT);
+    if (starSparkle) block(ex - 0.5f, ey - 0.2f, 1.4f, 1.4f, C_AMBER);
+  }
+}
+
+static void drawAnimeMouthAndBlush(uint16_t hairCol, uint16_t blushCol, bool catMouth) {
+  block(6, 19.8f, 4.2f, 1.8f, blushCol);
+  block(29.8f, 19.8f, 4.2f, 1.8f, blushCol);
+  if (catMouth) {
+    // Cute ":3 / w" smile
+    block(16.5f, 21.2f, 1.6f, 1.4f, hairCol);
+    block(18.1f, 22.4f, 1.4f, 1.1f, hairCol);
+    block(19.5f, 21.4f, 1.2f, 1.1f, hairCol);
+    block(20.7f, 22.4f, 1.4f, 1.1f, hairCol);
+    block(22.1f, 21.2f, 1.6f, 1.4f, hairCol);
+  } else {
+    block(17.5f, 21.8f, 5.0f, 1.1f, hairCol);
+    block(16.6f, 21.1f, 1.2f, 0.9f, hairCol);
+    block(22.2f, 21.1f, 1.2f, 0.9f, hairCol);
+  }
+}
+
+void faceDraw() {
+  const uint16_t bg = faceThemeBg(g_theme);
+  gfx::rect(0, 0, gfx::W, gfx::H, bg);
+
+  if (g_theme == 0) {
+    // Classic Clawd
+    switch (f.look) {
+      case L_OPEN:   eyePair(4, 8, f.dx, f.dy); break;
+      case L_BLINK:  eyePair(4, 1, f.dx, f.dy + 1); break;
+      case L_FOCUS:  eyePair(4, 4, f.dx, f.dy + 1); break;
+      case L_WIDE:   eyePair(5, 9, 0, -1); break;
+      case L_HAPPY:  caret(13, 13 + f.dy); caret(27, 13 + f.dy); break;
+      case L_WINK:   block(11, 10, 4, 8, EYE); block(25, 14, 4, 1, EYE); break;
+      case L_HEARTS: heart(13, 14); heart(27, 14); break;
+      case L_SLEEP:
+        block(11, 15, 4, 1, EYE); block(25, 15, 4, 1, EYE);
+        if (f.z >= 1) block(31, 7, 1, 1, C_TEXT);
+        if (f.z >= 2) block(33, 4.5f, 1.5f, 1.5f, C_TEXT);
+        break;
     }
+    drawFaceGear();
+  } else if (g_theme == 1) {
+    // Neko-chan (SFW pastel pink cat-girl anime pixel face)
+    const uint16_t hair = rgb(0x4A2545);
+    const uint16_t earIn = rgb(0xFF7EB6);
+    block(0, 0, 40, 4.5f, hair);
+    block(5, 4.5f, 6, 3.0f, hair);
+    block(16, 4.5f, 8, 2.5f, hair);
+    block(29, 4.5f, 6, 3.0f, hair);
+    // Cat ears
+    block(5, 0, 5, 4, earIn);
+    block(30, 0, 5, 4, earIn);
+    drawAnimeEyes(rgb(0xEC4899), rgb(0x2D102A), false);
+    drawAnimeMouthAndBlush(hair, rgb(0xF48FB1), true);
+  } else if (g_theme == 2) {
+    // Hoshino (SFW lavender starlight anime face)
+    const uint16_t hair = rgb(0x2E1F5E);
+    block(0, 0, 40, 5.2f, hair);
+    block(2, 5.2f, 5, 6, hair);
+    block(33, 5.2f, 5, 6, hair);
+    // Gold star hairpin
+    block(29, 2.0f, 3.2f, 3.2f, C_AMBER);
+    block(30.0f, 1.2f, 1.2f, 4.8f, C_AMBER);
+    drawAnimeEyes(rgb(0x7C3AED), rgb(0x1A103D), true);
+    drawAnimeMouthAndBlush(hair, rgb(0xE879F9), false);
+  } else if (g_theme == 3) {
+    // Akane (SFW coral-rose anime girl with ribbons & round glasses)
+    const uint16_t hair = rgb(0x3B1D24);
+    block(0, 0, 40, 4.6f, hair);
+    block(4, 2.2f, 4.2f, 2.5f, C_RED);
+    block(31.8f, 2.2f, 4.2f, 2.5f, C_RED);
+    drawAnimeEyes(rgb(0xE11D48), rgb(0x220B10), false);
+    drawAnimeMouthAndBlush(hair, rgb(0xFB7185), false);
+    // Cute round glasses
+    const float ox = f.dx * 0.35f, oy = f.dy * 0.35f;
+    block(7.5f + ox, 8.2f + oy, 10, 0.9f, C_TEXT);
+    block(7.5f + ox, 19.2f + oy, 10, 0.9f, C_TEXT);
+    block(22.5f + ox, 8.2f + oy, 10, 0.9f, C_TEXT);
+    block(22.5f + ox, 19.2f + oy, 10, 0.9f, C_TEXT);
+    block(17.5f + ox, 12.8f + oy, 5, 0.9f, C_TEXT);
+  } else if (g_theme == 4) {
+    // Retro B-MO console face
+    const uint16_t ink = rgb(0x102922);
+    eyePair(3.2f, 4.2f, f.dx * 0.5f, f.dy * 0.5f, ink);
+    block(14, 19.5f, 12, 1.8f, ink);
+    block(15.5f, 21.3f, 9, 2.2f, rgb(0x1E6B52));
+    block(3, 25, 3, 2, C_RED);
+    block(8, 25, 3, 2, C_AMBER);
+  } else {
+    // Cyber Visor
+    const float oy = f.dy * 0.4f;
+    block(5, 11 + oy, 30, 6, rgb(0x0B0B10));
+    block(7, 12.5f + oy, 11, 3, C_CYAN);
+    block(22, 12.5f + oy, 11, 3, (f.tick % 4 == 0) ? rgb(0xF472B6) : C_CYAN);
+    block(12, 21, 16, 1.2f, rgb(0x38BDF8));
   }
 
+  drawMediaOverlay();
   if (f.spark) {
     block(19, 5, 1, 1, C_TEXT);
     block(21.5f, 3.5f, 1, 1, C_TEXT);
   }
+
+  // Subtle bottom-right "Tema" pill so user can open SCR_FACE_MENU with 1 tap
+  gfx::rrect(264, 212, 48, 22, 6, rgb(0x141413));
+  gfx::textC(288, 227, "Tema", F_LABEL, C_TEXT);
 }

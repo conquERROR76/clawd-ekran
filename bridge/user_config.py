@@ -62,6 +62,62 @@ def default_config() -> dict[str, Any]:
                 ],
             },
             {
+                "name": "DaVinci Resolve",
+                "match_exe": "resolve.exe",
+                "cols": 3,
+                "rows": 2,
+                "buttons": [
+                    {"label": "Kaydet", "color": "#D97757", "type": "hotkey", "value": "ctrl+s"},
+                    {"label": "Kes (Ctrl+B)", "color": "#38BDF8", "type": "hotkey", "value": "ctrl+b"},
+                    {"label": "Marker", "color": "#F2C14E", "type": "hotkey", "value": "m"},
+                    {"label": "Oynat", "color": "#8FC27A", "type": "hotkey", "value": "space"},
+                    {"label": "Geri Al", "color": "#A78BFA", "type": "hotkey", "value": "ctrl+z"},
+                    {"label": "Tam Ekran", "color": "#A8A49C", "type": "hotkey", "value": "ctrl+f"},
+                ],
+            },
+            {
+                "name": "Photoshop",
+                "match_exe": "photoshop.exe",
+                "cols": 3,
+                "rows": 2,
+                "buttons": [
+                    {"label": "Kaydet", "color": "#38BDF8", "type": "hotkey", "value": "ctrl+s"},
+                    {"label": "Fırça (B)", "color": "#D97757", "type": "hotkey", "value": "b"},
+                    {"label": "Seçim (V)", "color": "#8FC27A", "type": "hotkey", "value": "v"},
+                    {"label": "Yeni Katman", "color": "#F2C14E", "type": "hotkey", "value": "ctrl+shift+n"},
+                    {"label": "Dönüştür", "color": "#A78BFA", "type": "hotkey", "value": "ctrl+t"},
+                    {"label": "Geri Al", "color": "#A8A49C", "type": "hotkey", "value": "ctrl+z"},
+                ],
+            },
+            {
+                "name": "Illustrator",
+                "match_exe": "illustrator.exe",
+                "cols": 3,
+                "rows": 2,
+                "buttons": [
+                    {"label": "Kaydet", "color": "#F2C14E", "type": "hotkey", "value": "ctrl+s"},
+                    {"label": "Kalem (P)", "color": "#D97757", "type": "hotkey", "value": "p"},
+                    {"label": "Seçim (V)", "color": "#8FC27A", "type": "hotkey", "value": "v"},
+                    {"label": "Doğrudan (A)", "color": "#38BDF8", "type": "hotkey", "value": "a"},
+                    {"label": "Grup (Ctrl+G)", "color": "#A78BFA", "type": "hotkey", "value": "ctrl+g"},
+                    {"label": "Geri Al", "color": "#A8A49C", "type": "hotkey", "value": "ctrl+z"},
+                ],
+            },
+            {
+                "name": "CapCut",
+                "match_exe": "capcut.exe",
+                "cols": 3,
+                "rows": 2,
+                "buttons": [
+                    {"label": "Böl (Ctrl+B)", "color": "#38BDF8", "type": "hotkey", "value": "ctrl+b"},
+                    {"label": "Oynat", "color": "#8FC27A", "type": "hotkey", "value": "space"},
+                    {"label": "Sil (Del)", "color": "#E63946", "type": "hotkey", "value": "delete"},
+                    {"label": "Geri Al", "color": "#A78BFA", "type": "hotkey", "value": "ctrl+z"},
+                    {"label": "Yakınlaş", "color": "#F2C14E", "type": "hotkey", "value": "ctrl+="},
+                    {"label": "Dışa Aktar", "color": "#D97757", "type": "hotkey", "value": "ctrl+e"},
+                ],
+            },
+            {
                 "name": "Genel & Medya",
                 "match_exe": "",
                 "cols": 3,
@@ -87,6 +143,7 @@ def default_config() -> dict[str, Any]:
             "cg_5_reset_ts": now + 2 * 3600 + 47 * 60,
         },
         "voice_dir": r"C:\ikincibeyin\📥 000-Inbox\Sesli-Notlar",
+        "face_theme": 0,
         "sign_mode": 0,
     }
 
@@ -122,13 +179,14 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         "macro_pages": [],
         "antigravity": {},
         "voice_dir": str(raw.get("voice_dir") or base["voice_dir"]).strip(),
+        "face_theme": max(0, min(5, int(raw.get("face_theme", 0) or 0))),
         "sign_mode": max(0, min(9, int(raw.get("sign_mode", 0) or 0))),
     }
 
     pages = raw.get("macro_pages")
     if not isinstance(pages, list) or not pages:
         pages = base["macro_pages"]
-    for idx, p in enumerate(pages[:8]):
+    for idx, p in enumerate(pages[:12]):
         if not isinstance(p, dict):
             continue
         cols = max(2, min(4, int(p.get("cols", 3) or 3)))
@@ -190,7 +248,19 @@ class UserConfig:
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
                 if isinstance(raw, dict):
-                    return normalize_config(raw)
+                    cfg = normalize_config(raw)
+                    # Merge newly introduced app macro templates without disturbing existing pages
+                    existing_exes = {p.get("match_exe") for p in cfg["macro_pages"] if p.get("match_exe")}
+                    added = False
+                    for dp in default_config()["macro_pages"]:
+                        mexe = dp.get("match_exe")
+                        if mexe and mexe not in existing_exes and len(cfg["macro_pages"]) < 12:
+                            cfg["macro_pages"].append(dp)
+                            existing_exes.add(mexe)
+                            added = True
+                    if added:
+                        self.path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+                    return cfg
             except Exception:
                 pass
         cfg = normalize_config(default_config())
