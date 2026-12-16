@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clawd Desk installer</title>
+<meta name="description" content="Install Clawd Desk on an ESP32-2432S028R (Cheap Yellow Display) from your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12'%3E%3Cpath fill='%23D97757' d='M2 0h12v7H2zM0 3h2v2H0zM14 3h2v2h-2zM3 7h1v3H3zM5 7h1v3H5zM10 7h1v3h-1zM12 7h1v3h-1z'/%3E%3Cpath fill='%23141413' d='M4 2h1v2H4zM11 2h1v2h-1z'/%3E%3C/svg%3E">
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+  :root {
+    --bg: #141413; --panel: #1f1e1c; --line: #34322e; --text: #faf9f5;
+    --muted: #a8a49c; --clay: #d97757; --clay-dark: #b85c3f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 48px 20px 64px; }
+  header { display: flex; align-items: center; gap: 20px; margin-bottom: 36px; }
+  h1 { margin: 0; font-size: 34px; line-height: 1.1; }
+  header p { margin: 6px 0 0; color: var(--muted); }
+  .clawd { width: 96px; height: 90px; position: relative; flex-shrink: 0; }
+  .clawd i { position: absolute; background: var(--clay); }
+  .clawd i.eye { background: var(--bg); }
+  ol { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: 16px; }
+  li {
+    counter-increment: step; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 20px 20px 20px 64px; position: relative;
+  }
+  li::before {
+    content: counter(step); position: absolute; left: 20px; top: 20px;
+    width: 30px; height: 30px; border-radius: 50%; background: var(--clay); color: var(--bg);
+    font-weight: 700; display: grid; place-items: center;
+  }
+  h2 { margin: 2px 0 6px; font-size: 19px; }
+  li p { margin: 0 0 10px; color: var(--muted); }
+  li p:last-child { margin-bottom: 0; }
+  a { color: var(--clay); }
+  a:hover { color: #e9997d; }
+  code { background: var(--bg); padding: 2px 6px; border-radius: 4px; font-size: 14px; }
+  fieldset { border: 0; padding: 0; margin: 12px 0 16px; display: grid; gap: 8px; }
+  label {
+    display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--bg);
+  }
+  label:has(input:checked) { border-color: var(--clay); }
+  label input { margin-top: 5px; accent-color: var(--clay); }
+  label b { display: block; }
+  label span { color: var(--muted); font-size: 14px; }
+  .btn, esp-web-install-button button[slot="activate"] {
+    display: inline-block; background: var(--clay); color: var(--bg); border: 0; border-radius: 8px;
+    padding: 12px 22px; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none;
+  }
+  .btn:hover, esp-web-install-button button[slot="activate"]:hover { background: #e48867; color: var(--bg); }
+  .note { font-size: 14px; color: var(--muted); }
+  .warn { color: #f2c14e; }
+  footer { margin-top: 40px; font-size: 14px; color: var(--muted); }
+  main { position: relative; }
+  .lang {
+    position: absolute; top: 14px; right: 20px; display: flex;
+    border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  }
+  .lang button {
+    background: var(--panel); color: var(--muted); border: 0; padding: 5px 11px;
+    font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .lang button + button { border-left: 1px solid var(--line); }
+  .lang button:hover { color: var(--text); }
+  .lang button[aria-pressed="true"] { background: var(--clay); color: var(--bg); }
+</style>
+</head>
+<body>
+<main>
+  <div class="lang" role="group" aria-label="Language / Dil">
+    <button type="button" data-lang="en" aria-pressed="true">EN</button>
+    <button type="button" data-lang="tr" aria-pressed="false">TR</button>
+  </div>
+  <header>
+    <div class="clawd" aria-hidden="true">
+      <i style="left:12px;top:18px;width:72px;height:42px"></i>
+      <i style="left:0;top:42px;width:12px;height:12px"></i>
+      <i style="left:84px;top:30px;width:12px;height:12px"></i>
+      <i style="left:18px;top:60px;width:6px;height:18px"></i>
+      <i style="left:30px;top:60px;width:6px;height:18px"></i>
+      <i style="left:60px;top:60px;width:6px;height:18px"></i>
+      <i style="left:72px;top:60px;width:6px;height:18px"></i>
+      <i class="eye" style="left:24px;top:30px;width:6px;height:12px"></i>
+      <i class="eye" style="left:66px;top:30px;width:6px;height:12px"></i>
+    </div>
+    <div>
+      <h1 data-i18n="title">Clawd Desk installer</h1>
+      <p data-i18n="lead">Put Clawd Desk on your ESP32-2432S028R from the browser. No tools to install.</p>
+    </div>
+  </header>
+
+  <ol>
+    <li>
+      <h2 data-i18n="s1h">Plug in the board and install</h2>
+      <p data-i18n="s1p">Connect it to this computer with a USB <em>data</em> cable. Some cables only charge.</p>
+      <p class="note" data-i18n="s1n">Use Chrome or Edge on a computer. Other browsers can't talk to USB devices.</p>
+      <p data-i18n="s2p">Not sure? Pick the first one.</p>
+      <fieldset>
+        <legend class="note" data-i18n="board">Board type</legend>
+        <label><input type="radio" name="board" value="cyd" checked>
+          <div data-i18n="b1"><b>Most boards</b><span>One micro USB port</span></div></label>
+        <label><input type="radio" name="board" value="cyd2usb">
+          <div data-i18n="b2"><b>Two USB ports</b><span>Both micro USB and USB-C</span></div></label>
+      </fieldset>
+      <esp-web-install-button id="install" manifest="firmware/cyd/manifest.json">
+        <button slot="activate" data-i18n="install">Install Clawd Desk</button>
+        <span slot="unsupported" class="warn" data-i18n="unsupported">This browser can't flash boards. Please open this page in Chrome or Edge on a computer.</span>
+        <span slot="not-allowed" class="warn" data-i18n="https">This page must be opened over https.</span>
+      </esp-web-install-button>
+      <p class="note" style="margin-top:12px" data-i18n="port">Pick the port that says <code>USB-SERIAL CH340</code> or <code>CP210x</code>. If it doesn't connect, hold the <b>BOOT</b> button on the back of the board and try again.</p>
+      <p class="note" data-i18n="invert">Colors look like a photo negative afterwards? Hold <b>BOOT</b> for 2 seconds and let go. The board remembers it.</p>
+    </li>
+
+    <li>
+      <h2 data-i18n="s3h">Connect it to Wi-Fi</h2>
+      <p data-i18n="s3p">When the screen says <b>Wi-Fi setup</b>, join the <code>ClawdDesk-Setup</code> network on your phone and pick your home Wi-Fi on the page that opens. If no page opens, go to <code>192.168.4.1</code>.</p>
+    </li>
+
+    <li>
+      <h2 data-i18n="s4h">Set up your computer</h2>
+      <p data-i18n="s4p"><b>Windows:</b> download and run the setup. It finds your screen, connects Claude Code and starts with Windows.</p>
+      <p><a class="btn" href="https://github.com/Emiryz-162/clawd-desk/releases/latest/download/ClawdDesk-Setup.exe" data-i18n="download">Download ClawdDesk-Setup.exe</a></p>
+      <p class="note" data-i18n="unsigned">Windows may warn that the app is from an unknown publisher. Click <b>More info → Run anyway</b>.</p>
+      <p data-i18n="mac"><b>macOS / Linux:</b> see the <a href="https://github.com/Emiryz-162/clawd-desk#step-3-set-up-your-computer">guide on GitHub</a>.</p>
+    </li>
+  </ol>
+
+  <footer>
+    <p data-i18n="source"><a href="https://github.com/Emiryz-162/clawd-desk">Source code and full guide on GitHub</a> · MIT license</p>
+    <p data-i18n="fan">An independent fan project. Not affiliated with Anthropic or OpenAI.</p>
+  </footer>
+</main>
+<script>
+  const button = document.getElementById('install');
+  for (const radio of document.querySelectorAll('input[name="board"]')) {
+    radio.addEventListener('change', () => {
+      button.setAttribute('manifest', `firmware/${radio.value}/manifest.json`);
+    });
+  }
+
+  // ---- language: English is written in the page, Turkish lives here
+  const TR = {
+    doc: 'Clawd Desk yükleyicisi',
+    desc: "Clawd Desk'i ESP32-2432S028R (Cheap Yellow Display) kartına tarayıcıdan yükle.",
+    title: 'Clawd Desk yükleyicisi',
+    lead: "Clawd Desk'i ESP32-2432S028R kartına tarayıcıdan yükle. Hiçbir program kurman gerekmez.",
+    s1h: 'Kartı bağla ve yükle',
+    s1p: 'Kartı bu bilgisayara USB <em>veri</em> kablosuyla bağla. Bazı kablolar sadece şarj eder.',
+    s1n: 'Bilgisayarda Chrome ya da Edge kullan. Diğer tarayıcılar USB cihazlarla konuşamaz.',
+    s2p: 'Emin değil misin? İlkini seç.',
+    board: 'Kart tipi',
+    b1: '<b>Çoğu kart</b><span>Tek micro USB girişi</span>',
+    b2: '<b>İki USB girişi</b><span>Hem micro USB hem USB-C</span>',
+    install: "Clawd Desk'i yükle",
+    unsupported: 'Bu tarayıcı kartlara yükleme yapamaz. Bu sayfayı bilgisayarda Chrome ya da Edge ile aç.',
+    https: 'Bu sayfa https üzerinden açılmalı.',
+    port: '<code>USB-SERIAL CH340</code> ya da <code>CP210x</code> yazan portu seç. Bağlanmazsa kartın arkasındaki <b>BOOT</b> düğmesini basılı tutup tekrar dene.',
+    invert: 'Yüklemeden sonra renkler fotoğraf negatifi gibi mi görünüyor? <b>BOOT</b> düğmesini 2 saniye basılı tutup bırak. Kart bunu hatırlar.',
+    s3h: "Wi-Fi'ye bağla",
+    s3p: 'Ekranda <b>Wi-Fi setup</b> yazınca telefonundan <code>ClawdDesk-Setup</code> ağına bağlan ve açılan sayfadan evdeki Wi-Fi\'yi seç. Sayfa açılmazsa <code>192.168.4.1</code> adresine git.',
+    s4h: 'Bilgisayarını hazırla',
+    s4p: '<b>Windows:</b> kurulum dosyasını indirip çalıştır. Ekranı bulur, Claude Code\'u bağlar ve Windows açılışında kendiliğinden başlar.',
+    download: 'ClawdDesk-Setup.exe dosyasını indir',
+    unsigned: 'Windows uygulamanın bilinmeyen bir yayıncıdan geldiği uyarısını verebilir. <b>Ek bilgi → Yine de çalıştır</b>\'a bas.',
+    mac: '<b>macOS / Linux:</b> <a href="https://github.com/Emiryz-162/clawd-desk#step-3-set-up-your-computer">GitHub\'daki rehbere</a> bak (İngilizce).',
+    source: '<a href="https://github.com/Emiryz-162/clawd-desk">Kaynak kod ve tam rehber GitHub\'da</a> · MIT lisansı',
+    fan: 'Bağımsız bir hayran projesi. Anthropic ya da OpenAI ile bir bağlantısı yoktur.',
+  };
+  const nodes = [...document.querySelectorAll('[data-i18n]')];
+  const descMeta = document.querySelector('meta[name="description"]');
+  const EN = { doc: document.title, desc: descMeta.content };
+  for (const el of nodes) EN[el.dataset.i18n] = el.innerHTML;
+
+  function setLang(lang) {
+    const t = lang === 'tr' ? TR : EN;
+    document.documentElement.lang = lang;
+    document.title = t.doc;
+    descMeta.content = t.desc;
+    for (const el of nodes) el.innerHTML = t[el.dataset.i18n];
+    for (const b of document.querySelectorAll('.lang button')) {
+      b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+    }
+  }
+
+  let saved = null;
+  try { saved = localStorage.getItem('clawd-lang'); } catch {}
+  const asked = new URLSearchParams(location.search).get('lang');
+  const start = asked || saved || ((navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en');
+  if (start === 'tr') setLang('tr');
+
+  for (const b of document.querySelectorAll('.lang button')) {
+    b.addEventListener('click', () => {
+      setLang(b.dataset.lang);
+      try { localStorage.setItem('clawd-lang', b.dataset.lang); } catch {}
+    });
+  }
+</script>
+</body>
+</html>

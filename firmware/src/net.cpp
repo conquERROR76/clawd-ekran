@@ -1,0 +1,139 @@
+#include "net.h"
+#include <ESPmDNS.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include <WiFiManager.h>
+#include <time.h>
+#include "config.h"
+#include "data.h"
+#include "music.h"
+
+static WebServer server(80);
+static WiFiManager wm;
+static bool servicesUp = false;
+
+static String serialBuf;
+
+static void handleState() {
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"empty body\"}");
+    return;
+  }
+  const String& body = server.arg("plain");
+  if (applyStateJson(body.c_str(), body.length())) {
+    server.send(200, "application/json", "{\"ok\":true}");
+  } else {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad json\"}");
+  }
+}
+
+static void handleCmd() {
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  JsonDocument doc;
+  if (deserializeJson(doc, server.arg("plain")) || !doc["cmd"].is<const char*>()) {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad cmd\"}");
+    return;
+  }
+  setRemoteCmd(doc["cmd"].as<const char*>());
+  server.send(200, "application/json", "{\"ok\":true}");
+}
+
+static void handleArt() {
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  const String& body = server.arg("plain");
+  if (body.length() == MUSIC_ART_BYTES) {
+    musicSetArt(reinterpret_cast<const uint8_t*>(body.c_str()), body.length());
+    server.send(200, "application/json", "{\"ok\":true}");
+  } else if (musicSetArtBase64(body.c_str(), body.length())) {
+    server.send(200, "application/json", "{\"ok\":true}");
+  } else {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad art\"}");
+  }
+}
+
+static void handleRoot() {
+  String s = "Clawd Desk\nip: " + WiFi.localIP().toString() +
+             "\nstate updates: " + String(g_stateVersion) +
+             "\nlive data: " + (g_haveLiveData ? "yes" : "no (demo)") + "\n";
+  server.send(200, "text/plain; charset=utf-8", s);
+}
+
+// Runs once, the first time we are on Wi-Fi.
+static void startServices() {
+  Serial.printf("[net] connected, ip=%s\n", WiFi.localIP().toString().c_str());
+  if (MDNS.begin(CLAWD_HOSTNAME)) MDNS.addService("http", "tcp", 80);
+  configTzTime(CLAWD_TZ, "pool.ntp.org", "time.google.com");
+  server.on("/", HTTP_GET, handleRoot);
+  server.on("/state", HTTP_POST, handleState);
+  server.on("/cmd", HTTP_POST, handleCmd);
+  server.on("/art", HTTP_POST, handleArt);
+  server.begin();
+  servicesUp = true;
+}
+
+void netBegin() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(CLAWD_HOSTNAME);
+  WiFi.setAutoReconnect(true);
+
+  // Non-blocking: if there is no saved Wi-Fi (or it can't be reached), the
+  // setup hotspot stays open, with no time limit, while the screen keeps
+  // running. The moment Wi-Fi works, the hotspot closes by itself.
+  wm.setConfigPortalBlocking(false);
+  wm.setConnectTimeout(20);
+  wm.setConfigPortalTimeout(0);
+  if (wm.autoConnect(CLAWD_AP_NAME)) startServices();
+  else Serial.println("[net] no Wi-Fi yet, setup hotspot " CLAWD_AP_NAME " is open");
+}
+
+void netLoop() {
+  wm.process();
+  if (WiFi.status() == WL_CONNECTED) {
+    if (wm.getConfigPortalActive()) wm.stopConfigPortal();
+    if (!servicesUp) startServices();
+  }
+  if (servicesUp) server.handleClient();
+
+  // Same JSON (or ART:<base64>) can arrive over USB serial, one message per line.
+  while (Serial.available()) {
+    const char ch = static_cast<char>(Serial.read());
+    if (ch == '\n') {
+      serialBuf.trim();
+      if (serialBuf.startsWith("{")) {
+        if (applyStateJson(serialBuf.c_str(), serialBuf.length())) Serial.println("{\"ok\":true}");
+      } else if (serialBuf.startsWith("ART:")) {
+        if (musicSetArtBase64(serialBuf.c_str() + 4, serialBuf.length() - 4)) {
+          Serial.println("{\"ok\":true,\"art\":true}");
+        }
+      }
+      serialBuf = "";
+    } else if (serialBuf.length() < 24576) {
+      serialBuf += ch;
+    }
+  }
+}
+
+bool netConnected() { return WiFi.status() == WL_CONNECTED; }
+
+bool netSetupOpen() { return wm.getConfigPortalActive() && !netConnected(); }
+
+String netIp() { return netConnected() ? WiFi.localIP().toString() : String("USB"); }
+
+bool netClock(char* out, size_t n) {
+  struct tm t;
+  if (!getLocalTime(&t, 0)) return false;
+  strftime(out, n, "%H:%M", &t);
+  return true;
+}
+
+void netResetWifi() {
+  wm.resetSettings();
+  delay(200);
+  ESP.restart();
+}

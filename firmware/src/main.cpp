@@ -1,0 +1,373 @@
+// Clawd Desk — a tiny desk buddy for Claude Code and Codex on the
+// ESP32-2432S028R ("Cheap Yellow Display").
+//
+// The screen mostly runs itself:
+//   * it stays on Home; or auto-rotates; or shows only Clawd's face
+//     (hold the screen to switch between these three modes)
+//   * "waiting for approval" and "done" events jump to the front
+//   * the light sensor switches to night mode
+// Touch is split into three big vertical zones (left / middle / right),
+// and the BOOT button on the back works as a physical "next" button.
+#include <Arduino.h>
+#include <Preferences.h>
+#include <TFT_eSPI.h>
+#include "config.h"
+#include "data.h"
+#include "face.h"
+#include "hw.h"
+#include "lang.h"
+#include "music.h"
+#include "net.h"
+#include "ui.h"
+
+static TFT_eSPI tft;
+static UiCtx ui;
+static Preferences prefs;
+static bool invertColors = false;
+enum DisplayMode : uint8_t { MODE_NORMAL, MODE_AUTO, MODE_FACE };
+static DisplayMode displayMode = (DisplayMode)DISPLAY_MODE_DEFAULT;
+static uint32_t happyUntil = 0;
+static uint32_t toastUntil = 0;
+
+static Screen rot[4];
+static int rotN = 0;
+
+static uint32_t seenVersion = 0;
+static uint32_t lastRotate = 0, lastTouch = 0, lastFrame = 0;
+static uint32_t doneUntil = 0, nightSince = 0, wakeUntil = 0, lastLdrLog = 0;
+static int lastDoneId = -1;
+static int prevP5[2] = {-1, -1};
+static bool night = false;
+
+// ---------------------------------------------------------------- helpers
+static const char* mode() { return jstr(g_state["mode"], "idle"); }
+
+static void buildRotation() {
+  rotN = 0;
+  rot[rotN++] = SCR_HOME;
+  rot[rotN++] = SCR_LIMITS;
+  rot[rotN++] = SCR_MUSIC;
+  if (!g_state["live"].isNull() && !strcmp(mode(), "working")) rot[rotN++] = SCR_LIVE;
+}
+
+static int rotIndex(Screen s) {
+  for (int i = 0; i < rotN; i++)
+    if (rot[i] == s) return i;
+  return -1;
+}
+
+static void go(Screen s) {
+  ui.screen = s;
+  lastRotate = millis();
+}
+
+// "Home" is the face in face mode.
+static void goHome() { go(displayMode == MODE_FACE ? SCR_FACE : SCR_HOME); }
+
+static Mood homeMood() {
+  const char* m = mode();
+  if (!strcmp(m, "working")) return MOOD_WORKING;
+  if (!strcmp(m, "waiting")) return MOOD_WAITING;
+  if (!strcmp(m, "done")) return MOOD_HAPPY;
+  return MOOD_IDLE;
+}
+
+static void showMessage(const char* title, const char* body) {
+  ui.screen = SCR_MESSAGE;
+  ui.msgTitle = title;
+  ui.msgBody = body;
+  uiRender(ui);
+}
+
+// ------------------------------------------------------------ state input
+static void onStateChanged() {
+  buildRotation();
+  if (ui.screen == SCR_LIVE && rotIndex(SCR_LIVE) < 0) goHome();
+
+  // "done" event: fire once per id
+  JsonVariantConst d = g_state["done"];
+  if (!d.isNull()) {
+    const int id = d["id"] | 0;
+    if (id != lastDoneId) {
+      lastDoneId = id;
+      happyUntil = millis() + DONE_SHOW_MS + HAPPY_FACE_MS;
+      if (ui.screen != SCR_ATTENTION) {
+        go(SCR_DONE);
+        doneUntil = millis() + DONE_SHOW_MS;
+      }
+    }
+  }
+
+  // jump to Limits once when a 5-hour window crosses LIMIT_ALERT_PCT
+  int i = 0;
+  for (JsonObjectConst l : g_state["limits"].as<JsonArrayConst>()) {
+    if (i >= 2) break;
+    const int p = l["p5"] | 0;
+    if (g_haveLiveData && prevP5[i] >= 0 && prevP5[i] < LIMIT_ALERT_PCT && p >= LIMIT_ALERT_PCT &&
+        rotIndex(ui.screen) >= 0) {
+      go(SCR_LIMITS);
+    }
+    prevP5[i++] = p;
+  }
+
+  const int n = uiSessionCount();
+  if (n > 0) ui.sel %= n; else ui.sel = 0;
+}
+
+// ------------------------------------------------------------ user input
+static void handleTap(Zone z) {
+  const uint32_t now = millis();
+  lastTouch = now;
+  const int n = max(1, uiSessionCount());
+
+  if (ui.screen == SCR_NIGHT) {
+    night = false;
+    nightSince = 0;
+    wakeUntil = now + NIGHT_WAKE_MS;
+    go(SCR_HOME);
+    return;
+  }
+  if (ui.screen == SCR_DONE) { goHome(); return; }
+  if (ui.screen == SCR_FACE) { go(SCR_HOME); return; }  // peek at the info, back to the face later
+
+  const int ri = rotIndex(ui.screen);
+  if (ri >= 0) {
+    if (z == ZONE_LEFT) go(rot[(ri - 1 + rotN) % rotN]);
+    else if (z == ZONE_RIGHT) go(rot[(ri + 1) % rotN]);
+    else go(SCR_SESSIONS);
+    return;
+  }
+  switch (ui.screen) {
+    case SCR_SESSIONS:
+      if (z == ZONE_LEFT) ui.sel = (ui.sel - 1 + n) % n;
+      else if (z == ZONE_RIGHT) ui.sel = (ui.sel + 1) % n;
+      else go(SCR_DETAIL);
+      break;
+    case SCR_DETAIL:
+      if (z == ZONE_LEFT) go(SCR_SESSIONS);
+      else if (z == ZONE_RIGHT) ui.sel = (ui.sel + 1) % n;
+      else goHome();
+      break;
+    case SCR_ATTENTION:
+      if (z == ZONE_MID) {
+        int i = 0;
+        for (JsonObjectConst s : g_state["sessions"].as<JsonArrayConst>()) {
+          if (!strcmp(jstr(s["status"]), "waiting")) { ui.sel = i; break; }
+          i++;
+        }
+        go(SCR_DETAIL);
+      }
+      break;
+    default:
+      goHome();
+  }
+}
+
+static void handleBoot() {
+  lastTouch = millis();
+  if (rotIndex(ui.screen) >= 0) handleTap(ZONE_RIGHT);
+  else if (ui.screen == SCR_NIGHT || ui.screen == SCR_FACE) handleTap(ZONE_MID);
+  else goHome();
+}
+
+static void handleRemoteCmd(const char* cmd) {
+  const uint32_t now = millis();
+  lastTouch = now;
+  if (ui.screen == SCR_NIGHT) {
+    night = false;
+    nightSince = 0;
+    wakeUntil = now + NIGHT_WAKE_MS;
+  }
+  if (!strcmp(cmd, "next")) {
+    const int ri = rotIndex(ui.screen);
+    if (ri >= 0) go(rot[(ri + 1) % rotN]);
+    else go(SCR_HOME);
+  } else if (!strcmp(cmd, "prev")) {
+    const int ri = rotIndex(ui.screen);
+    if (ri >= 0) go(rot[(ri - 1 + rotN) % rotN]);
+    else go(SCR_HOME);
+  } else if (!strcmp(cmd, "music")) {
+    if (ui.screen == SCR_MUSIC) goHome();
+    else go(SCR_MUSIC);
+  } else if (!strcmp(cmd, "home")) {
+    go(SCR_HOME);
+  } else if (!strcmp(cmd, "limits")) {
+    go(SCR_LIMITS);
+  } else if (!strcmp(cmd, "face")) {
+    go(SCR_FACE);
+  } else if (!strcmp(cmd, "mode")) {
+    displayMode = (DisplayMode)((displayMode + 1) % 3);
+    prefs.putUChar("mode", displayMode);
+    toastUntil = now + 1800;
+    if (displayMode == MODE_FACE) go(SCR_FACE);
+    else if (ui.screen == SCR_FACE) go(SCR_HOME);
+  }
+}
+
+// ------------------------------------------------------------ night mode
+static void updateNight(uint32_t now) {
+#if NIGHT_ENABLED
+  const int ldr = hwReadLdr();
+  if (now - lastLdrLog > 10000) {
+    lastLdrLog = now;
+    Serial.printf("[hw] ldr=%d (night above %d)\n", ldr, LDR_NIGHT_ABOVE);
+  }
+  if (ldr > LDR_NIGHT_ABOVE) {
+    if (!nightSince) nightSince = now;
+    if (now - nightSince > NIGHT_HOLD_MS && now > wakeUntil) night = true;
+  } else {
+    nightSince = 0;
+    night = false;
+  }
+#endif
+}
+
+// ------------------------------------------------------------------- LED
+static void updateLed(uint32_t now) {
+  const bool stale = g_haveLiveData && now - g_lastUpdateMs > STALE_MS;
+  if (ui.screen == SCR_NIGHT || stale) { hwLed(0, 0, 0); return; }
+  if (ui.screen == SCR_ATTENTION || !strcmp(mode(), "waiting")) {
+    if ((now / 400) % 2) hwLed(LED_MAX, LED_MAX * 55 / 100, 0);
+    else hwLed(0, 0, 0);
+    return;
+  }
+  if (ui.screen == SCR_DONE) { hwLed(0, LED_MAX, 0); return; }
+  if (!strcmp(mode(), "working")) {
+    const float v = 0.35f + 0.65f * (0.5f + 0.5f * sinf(now / 700.0f));
+    hwLed(LED_MAX * v, LED_MAX * v * 0.28f, 0);
+    return;
+  }
+  hwLed(0, 0, 0);
+}
+
+// ----------------------------------------------------------------- frame
+static void fillCtx(uint32_t now) {
+  if (!netClock(ui.clock, sizeof(ui.clock))) strlcpy(ui.clock, jstr(g_state["clock"], "--:--"), sizeof(ui.clock));
+
+  if (!g_haveLiveData) snprintf(ui.status, sizeof(ui.status), "DEMO · %s", netIp().c_str());
+  else if (now - g_lastUpdateMs > STALE_MS) strlcpy(ui.status, L().noConnection, sizeof(ui.status));
+  else strlcpy(ui.status, "CLAWD DESK", sizeof(ui.status));
+
+  ui.mood = homeMood();
+  ui.autoRotate = displayMode == MODE_AUTO;
+  const char* names[] = {L().modeNormal, L().modeAuto, L().modeFace};
+  ui.toast = now < toastUntil ? names[displayMode] : nullptr;
+  const int ri = rotIndex(ui.screen);
+  ui.dotCount = ri >= 0 ? rotN : 0;
+  ui.dotActive = ri;
+}
+
+// ------------------------------------------------------------ setup/loop
+void setup() {
+  Serial.setRxBufferSize(24576);  // holds 80x80 base64 album art + JSON
+  Serial.begin(115200);
+  tft.init();
+  tft.setRotation(1);
+  // Some panels show colors inverted. Holding BOOT for 2 s flips this, and
+  // the choice is saved on the board (survives restarts and updates).
+#ifdef CLAWD_INVERT
+  const bool defaultInvert = true;
+#else
+  const bool defaultInvert = false;
+#endif
+  prefs.begin("clawd", false);
+  invertColors = prefs.getBool("invert", defaultInvert);
+  displayMode = (DisplayMode)min<uint8_t>(prefs.getUChar("mode", DISPLAY_MODE_DEFAULT), MODE_FACE);
+  tft.invertDisplay(invertColors);
+  tft.fillScreen(C_BG);
+  hwBegin();  // after tft.init(), so the backlight pin stays on PWM
+  uiBegin(tft);
+  loadDemoState();
+
+  showMessage(L().hello, L().connecting);
+  netBegin();
+
+  buildRotation();
+  goHome();
+  Serial.printf("[clawd] ready, ip=%s\n", netIp().c_str());
+}
+
+void loop() {
+  netLoop();
+  const uint32_t now = millis();
+
+  if (g_stateVersion != seenVersion) {
+    seenVersion = g_stateVersion;
+    onStateChanged();
+  }
+
+  char rcmd[32];
+  if (consumeRemoteCmd(rcmd, sizeof(rcmd))) {
+    handleRemoteCmd(rcmd);
+  }
+
+  const BootPress b = hwReadBoot();
+  if (b == BOOT_LONG) {
+    showMessage(L().wifiReset, L().wifiResetBody);
+    delay(1500);
+    netResetWifi();
+  } else if (b == BOOT_MEDIUM) {
+    invertColors = !invertColors;
+    tft.invertDisplay(invertColors);
+    prefs.putBool("invert", invertColors);
+    Serial.printf("[clawd] colors %s\n", invertColors ? "inverted" : "normal");
+  } else if (b == BOOT_SHORT) {
+    handleBoot();
+  }
+  const TouchEvent te = hwReadTouch();
+  if (te.zone != ZONE_NONE && te.hold) {
+    // hold anywhere: next display mode (saved on the board)
+    displayMode = (DisplayMode)((displayMode + 1) % 3);
+    prefs.putUChar("mode", displayMode);
+    toastUntil = now + 1800;
+    lastTouch = now;
+    if (displayMode == MODE_FACE) go(SCR_FACE);
+    else if (ui.screen == SCR_FACE) go(SCR_HOME);
+    else lastRotate = now;
+  } else if (te.zone != ZONE_NONE) {
+    handleTap(te.zone);
+  }
+
+  updateNight(now);
+
+  // events and timeouts
+  const bool attention = !g_state["attention"].isNull();
+  const bool peeking = ui.screen == SCR_DETAIL && now - lastTouch < BACK_HOME_MS;
+  if (attention && ui.screen != SCR_ATTENTION && !peeking) go(SCR_ATTENTION);
+  if (!attention && ui.screen == SCR_ATTENTION) goHome();
+  if (ui.screen == SCR_DONE && now > doneUntil) goHome();
+  if ((ui.screen == SCR_SESSIONS || ui.screen == SCR_DETAIL) && now - lastTouch > BACK_HOME_MS) goHome();
+  // face mode: a peek at the info screens ends after a while
+  if (displayMode == MODE_FACE && rotIndex(ui.screen) >= 0 && now - lastTouch > BACK_HOME_MS) go(SCR_FACE);
+  // at night the face sleeps on its own; the other modes show the night clock
+  if (night && rotIndex(ui.screen) >= 0 && displayMode != MODE_FACE) go(SCR_NIGHT);
+  if (!night && ui.screen == SCR_NIGHT) goHome();
+
+  const int ri = rotIndex(ui.screen);
+  if (displayMode == MODE_AUTO && ri >= 0 && now - lastRotate > ROTATE_MS) go(rot[(ri + 1) % rotN]);
+
+  // No Wi-Fi yet: keep the setup instructions on screen until it's done.
+  static char setupBody[200];
+  if (netSetupOpen()) {
+    snprintf(setupBody, sizeof(setupBody), L().wifiSetupBody, CLAWD_AP_NAME);
+    ui.screen = SCR_MESSAGE;
+    ui.msgTitle = L().wifiSetup;
+    ui.msgBody = setupBody;
+  } else if (ui.screen == SCR_MESSAGE) {
+    goHome();
+  }
+
+  const uint32_t frameMs = (ui.screen == SCR_MUSIC) ? MUSIC_ANIM_MS : ANIM_MS;
+  if (now - lastFrame >= frameMs) {
+    lastFrame = now;
+    ui.frame++;
+    fillCtx(now);
+    if (ui.screen == SCR_FACE) faceUpdate(homeMood(), now < happyUntil, night, now);
+    if (ui.screen == SCR_MUSIC) musicTick(now);
+    const bool dim = ui.screen == SCR_NIGHT || (ui.screen == SCR_FACE && night);
+    hwBacklight(dim ? BL_NIGHT : BL_DAY);
+    uiRender(ui);
+    updateLed(now);
+  }
+  delay(2);
+}
