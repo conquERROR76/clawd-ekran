@@ -840,6 +840,90 @@ static void drawFaceMenu() {
   textC(237, 215, "Sonraki >", F_BODY_B, C_TEXT);
 }
 
+// ------------------------------------------------------------------ EDIT TIMER
+static void drawTimer() {
+  const bool ssBusy = g_state["ss_busy"] | false;
+  topBar(ssBusy ? "SS GÖNDERİLİYOR..." : L().timerTitle, ssBusy ? C_AMBER : C_MUTED);
+  JsonObjectConst tm = g_state["timer"];
+  const bool act = tm["active"] | false;
+
+  rrect(10, 28, 300, 56, 8, C_PANEL);
+  circle(24, 48, 5, act ? C_GREEN : C_IDLE);
+  textFit(36, 52, jstr(tm["proj"], "Kurgu Bekleniyor"), F_MED, C_TEXT, 180);
+  textFit(36, 70, jstr(tm["app"], "Premiere / AE / Resolve / PS"), F_SMALL, C_MUTED, 180);
+  textR(300, 52, jstr(tm["cur"], "0 dk"), F_MED, act ? C_GREEN : C_TEXT);
+  char todayBuf[28];
+  snprintf(todayBuf, sizeof(todayBuf), "Bugün: %s", jstr(tm["today"], "0 dk"));
+  textR(300, 72, todayBuf, F_SMALL, C_CLAY_LT);
+
+  JsonArrayConst rows = tm["rows"].as<JsonArrayConst>();
+  if (rows.isNull() || rows.size() == 0) {
+    rrect(10, 90, 300, 96, 8, C_PANEL);
+    textC(160, 142, "Bugün henüz kurgu kaydı yok", F_BODY, C_MUTED);
+  } else {
+    int i = 0;
+    for (JsonObjectConst r : rows) {
+      const int y = 90 + i * 33;
+      rrect(10, y, 300, 29, 6, C_PANEL);
+      rrect(16, y + 6, 26, 17, 4, C_CLAY);
+      textC(29, y + 18, jstr(r["a"], "ED"), F_LABEL, C_BG);
+      textFit(48, y + 19, jstr(r["p"], "-"), F_BODY, C_TEXT, 176);
+      textR(300, y + 19, jstr(r["t"], "0 dk"), F_BODY_B, C_SOFT);
+      if (++i >= 3) break;
+    }
+  }
+
+  rrect(10, 194, 94, 34, 8, C_ROW);
+  textC(57, 216, "< Önceki", F_LABEL, C_MUTED);
+  rrect(110, 194, 100, 34, 8, ssBusy ? C_AMBER : C_ROW_SEL);
+  rrectLine(110, 194, 100, 34, 8, C_CLAY);
+  textC(160, 216, ssBusy ? "ATILIYOR..." : "SS -> TG", F_BODY_B, ssBusy ? C_BG : C_CLAY_LT);
+  rrect(216, 194, 94, 34, 8, C_ROW);
+  textC(263, 216, "Sonraki >", F_LABEL, C_TEXT);
+}
+
+// ------------------------------------------------------------------- EDIT CALC
+static void drawCalc() {
+  topBar(L().calcTitle, C_MUTED);
+  static const int TARGET_MB[4] = {45, 100, 250, 500};
+  static const char* TARGET_LBL[4] = {"45 MB (TG)", "100 MB", "250 MB", "500 MB"};
+  static const char* TARGET_BTN[4] = {"45 MB", "100MB", "250MB", "500MB"};
+  const uint8_t ti = C->calcTarget % 4;
+  const int mb = TARGET_MB[ti];
+  const int sec = max<int>(15, C->calcSec);
+
+  rrect(10, 28, 70, 42, 8, C_PANEL);  textC(45, 54, "-15s", F_BODY_B, C_TEXT);
+  rrect(86, 28, 70, 42, 8, C_PANEL);  textC(121, 54, "+15s", F_BODY_B, C_TEXT);
+  rrect(162, 28, 70, 42, 8, C_PANEL); textC(197, 54, "+1dk", F_BODY_B, C_TEXT);
+  rrect(238, 28, 72, 42, 8, C_ROW_SEL);
+  rrectLine(238, 28, 72, 42, 8, C_CLAY);
+  textC(274, 54, TARGET_BTN[ti], F_BODY_B, C_CLAY_LT);
+
+  rrect(10, 76, 300, 112, 10, C_PANEL);
+  char line1[48];
+  snprintf(line1, sizeof(line1), "Süre: %d:%02d (%d sn) · %s", sec / 60, sec % 60, sec, TARGET_LBL[ti]);
+  textC(160, 96, line1, F_BODY, C_MUTED);
+
+  const int totalKbps = static_cast<int>((mb * 8192.0f * 0.96f) / sec);
+  const int vKbps = max(300, totalKbps - 128);
+  char rate[40];
+  snprintf(rate, sizeof(rate), "%.1f Mbps  (%d kbps)", vKbps / 1000.0f, vKbps);
+  textC(160, 128, rate, F_LARGE, C_GREEN);
+
+  char f1[48], f2[48];
+  snprintf(f1, sizeof(f1), "24fps: %d kare · 25fps: %d kare", sec * 24, sec * 25);
+  snprintf(f2, sizeof(f2), "30fps: %d kare · 60fps: %d kare", sec * 30, sec * 60);
+  textC(160, 153, f1, F_SMALL, C_SOFT);
+  textC(160, 173, f2, F_SMALL, C_CYAN);
+
+  rrect(10, 194, 94, 34, 8, C_ROW);
+  textC(57, 216, "< Önceki", F_LABEL, C_MUTED);
+  rrect(110, 194, 100, 34, 8, C_ROW_SEL);
+  textC(160, 216, "Sıfırla 60s", F_LABEL, C_TEXT);
+  rrect(216, 194, 94, 34, 8, C_ROW);
+  textC(263, 216, "Sonraki >", F_LABEL, C_TEXT);
+}
+
 // ----------------------------------------------------------------------
 static void drawCurrent() {
   switch (C->screen) {
@@ -850,6 +934,8 @@ static void drawCurrent() {
     case SCR_LIMITS:    drawLimits(); break;
     case SCR_MUSIC:     musicDraw(C->clock, C->dotCount, C->dotActive, C->autoRotate); break;
     case SCR_MACROS:    drawMacros(); break;
+    case SCR_TIMER:     drawTimer(); break;
+    case SCR_CALC:      drawCalc(); break;
     case SCR_VOICE:     drawVoice(); break;
     case SCR_EXPORTS:   drawExports(); break;
     case SCR_CLIPBOARD: drawClipboard(); break;

@@ -96,6 +96,7 @@
   </div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <div class="status-pill"><span class="dot" id="connDot"></span><span id="connText">Köprü aranıyor...</span></div>
+    <button class="btn green" onclick="sendSsTg()">SS → Telegram (X)</button>
     <button class="btn danger" id="voiceBtn" onclick="toggleVoice()">Sesli Not (V)</button>
     <button class="btn primary" onclick="saveConfig(true)">Kaydet &amp; Ekrana Gönder</button>
   </div>
@@ -187,6 +188,7 @@
           <option value="media">Medya Kontrolü</option>
           <option value="open">Uygulama / Klasör / Web Linki Aç</option>
           <option value="text">Kısa Metin Yazdır</option>
+          <option value="ss_tg">Orijinal Kalite SS → Telegram</option>
         </select>
 
         <div id="hotkeyArea">
@@ -291,6 +293,8 @@
           <button class="btn sm" onclick="sendCmd('home')">Ana Ekran</button>
           <button class="btn sm" onclick="sendCmd('pc')">PC Durumu</button>
           <button class="btn sm" onclick="sendCmd('antigravity')">Antigravity</button>
+          <button class="btn sm" onclick="sendCmd('timer')">Kurgu Süresi (T)</button>
+          <button class="btn sm" onclick="sendCmd('calc')">Kurgu Hesap (H)</button>
           <button class="btn sm" onclick="sendCmd('voice')">Sesli Fikirler (V)</button>
           <button class="btn sm" onclick="sendCmd('exports')">Telegram Export (E)</button>
           <button class="btn sm" onclick="sendCmd('clipboard')">Canlı Pano (B)</button>
@@ -318,6 +322,9 @@
         <tr><td><code>G</code></td><td>Antigravity 4'lü Kota Sayfası (Otomatik agy usage)</td></tr>
         <tr><td><code>E</code></td><td>Telegram Export Geçmişi &amp; Tekrar Gönder</td></tr>
         <tr><td><code>B</code></td><td>Canlı Windows Pano &amp; Tek Dokunuş Yapıştır</td></tr>
+        <tr><td><code>T</code></td><td>Otomatik Proje Kurgu Kronometresi</td></tr>
+        <tr><td><code>H</code></td><td>Kurgu Bitrate &amp; Kare Hesaplayıcı</td></tr>
+        <tr><td><code>X</code></td><td>Tek Tık Orijinal Kalite Ekran Görüntüsü → Telegram</td></tr>
         <tr><td><code>V</code></td><td>Sesli Not Başlat / Durdur → Yerel Whisper</td></tr>
         <tr><td><code>A</code></td><td>Google Takvim Ajanda</td></tr>
         <tr><td><code>M</code></td><td>3D Dönen Plak Müzik Çalar</td></tr>
@@ -423,6 +430,11 @@ async function syncCalendarNow(){
   showToast("Google Takvim kontrol ediliyor...");
 }
 
+async function sendSsTg(){
+  await fetch("/api/ss-tg",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  showToast("Orijinal kalite ekran görüntüsü Telegram'a gönderiliyor!");
+}
+
 function renderAll(){
   renderPages();
   renderPreview();
@@ -525,6 +537,7 @@ function onTypeChange(t,keepVal){
   ["hotkey","media","open","text"].forEach(k=>document.getElementById(k+"Area").style.display=(k===t?"block":"none"));
   if(!keepVal){
     if(t==="media") curBtn().value=document.getElementById("btnValMedia").value;
+    else if(t==="ss_tg") curBtn().value="ss_tg";
     else curBtn().value="";
     renderBtnEditor();
   }

@@ -143,10 +143,15 @@ def parse_hotkey(spec: str) -> list[int]:
     return vks
 
 
-def execute_button_spec(btn: dict[str, Any]) -> str:
+def execute_button_spec(btn: dict[str, Any], on_ss_tg=None) -> str:
     label = str(btn.get("label") or "")
     btype = str(btn.get("type") or "hotkey").lower()
     value = str(btn.get("value") or "").strip()
+    if btype == "ss_tg":
+        if on_ss_tg:
+            on_ss_tg()
+            return label or "SS -> Telegram"
+        return ""
     if not value:
         return ""
     if btype == "hotkey":
@@ -218,6 +223,7 @@ def execute_macro_button(
     fg_app: str,
     btn_idx: int,
     manual_until: float = 0.0,
+    on_ss_tg=None,
 ) -> str:
     cfg = user_cfg.get_copy()
     pages = cfg["macro_pages"]
@@ -225,7 +231,7 @@ def execute_macro_button(
     buttons = pages[idx]["buttons"]
     if btn_idx < 0 or btn_idx >= len(buttons):
         return ""
-    return execute_button_spec(buttons[btn_idx])
+    return execute_button_spec(buttons[btn_idx], on_ss_tg=on_ss_tg)
 
 
 def focus_ai_window() -> bool:
