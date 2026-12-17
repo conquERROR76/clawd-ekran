@@ -25,6 +25,7 @@ static TFT_eSPI tft;
 static UiCtx ui;
 static Preferences prefs;
 static bool invertColors = false;
+static bool flip180 = false;
 static bool wifiMode = false;
 static uint8_t ledMode = 0;  // 0=Oto, 1=Kapalı, 2=D65 6500K, 3=Turuncu, 4=Yeşil, 5=Mavi, 6=Mor
 static char customToastBuf[48] = "";
@@ -50,7 +51,7 @@ static uint32_t happyUntil = 0;
 static uint32_t aiDoneUntil = 0;
 static uint32_t toastUntil = 0;
 
-static Screen rot[36];
+static Screen rot[40];
 static int rotN = 0;
 
 static uint32_t seenVersion = 0, seenQrVersion = 0;
@@ -63,6 +64,7 @@ static bool night = false;
 
 // ---------------------------------------------------------------- helpers
 static const char* mode() { return jstr(g_state["mode"], "idle"); }
+static inline const char* trEn(const char* tr, const char* en) { return L().percentFirst ? tr : en; }
 
 static bool screenFromId(const char* s, Screen& out) {
   if (!s || !*s) return false;
@@ -82,6 +84,7 @@ static bool screenFromId(const char* s, Screen& out) {
   if (!strcmp(s, "pet")) { out = SCR_PET; return true; }
   if (!strcmp(s, "games")) { out = SCR_GAMES; return true; }
   if (!strcmp(s, "market")) { out = SCR_MARKET; return true; }
+  if (!strcmp(s, "news")) { out = SCR_NEWS; return true; }
   if (!strcmp(s, "sports")) { out = SCR_SPORTS; return true; }
   if (!strcmp(s, "timer")) { out = SCR_TIMER; return true; }
   if (!strcmp(s, "calc")) { out = SCR_CALC; return true; }
@@ -96,7 +99,7 @@ static bool screenFromId(const char* s, Screen& out) {
 }
 
 static void addRotUnique(Screen s) {
-  if (rotN >= 32) return;
+  if (rotN >= 36) return;
   for (int i = 0; i < rotN; i++) if (rot[i] == s) return;
   rot[rotN++] = s;
 }
@@ -118,11 +121,11 @@ static void buildRotation() {
   }
   if (rotN == 0) {
     static const Screen DEFAULTS[] = {
-      SCR_HOME, SCR_DASH, SCR_PC, SCR_ANTIGRAVITY, SCR_AGENDA, SCR_LIMITS,
-      SCR_MUSIC, SCR_MACROS, SCR_MACROS2, SCR_POMODORO, SCR_MIXER,
-      SCR_SCENES, SCR_DOWNLOADS, SCR_PET, SCR_GAMES, SCR_MARKET, SCR_SPORTS,
-      SCR_TIMER, SCR_CALC, SCR_VOICE, SCR_CAPTURE, SCR_EXPORTS,
-      SCR_CLIPBOARD, SCR_COLOR, SCR_CHECKLIST, SCR_SIGN
+      SCR_HOME, SCR_DASH, SCR_PC, SCR_ANTIGRAVITY, SCR_AGENDA,
+      SCR_MUSIC, SCR_CAPTURE, SCR_COLOR, SCR_MARKET, SCR_NEWS, SCR_SPORTS,
+      SCR_MACROS, SCR_MACROS2, SCR_GAMES, SCR_PET, SCR_SCENES, SCR_POMODORO,
+      SCR_MIXER, SCR_CLIPBOARD, SCR_DOWNLOADS, SCR_EXPORTS, SCR_VOICE,
+      SCR_TIMER, SCR_CALC, SCR_CHECKLIST, SCR_LIMITS, SCR_SIGN
     };
     for (Screen s : DEFAULTS) addRotUnique(s);
   }
@@ -141,6 +144,7 @@ static int rotIndex(Screen s) {
 
 static void go(Screen s) {
   if (s != SCR_CLIPBOARD) ui.clipStage = 0;
+  if (s != SCR_COLOR) ui.colorPaletteView = false;
   ui.screen = s;
   lastRotate = millis();
   forceRender = true;
@@ -413,14 +417,24 @@ static void handleTap(const TouchEvent& te) {
     }
     if (ui.screen == SCR_FACE_MENU) {
       if (y >= 190) {
-        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
-        else if (x < 214) {
+        if (x < 55) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < 160) {
           const char* nxt = (!strcmp(langCode(), "tr")) ? "en" : "tr";
           langSetOverride(nxt);
           strlcpy(prevPcLang, nxt, sizeof(prevPcLang));
           prefs.putString("lang", nxt);
           Serial.printf("{\"ev\":\"set_lang\",\"lang\":\"%s\"}\n", nxt);
           customToast = (!strcmp(nxt, "en")) ? "Language: English" : "Dil: Türkçe";
+          toastUntil = now + 1400;
+          forceRender = true;
+        } else if (x < 265) {
+          flip180 = !flip180;
+          prefs.putBool("flip180", flip180);
+          tft.setRotation(flip180 ? 3 : 1);
+          hwSetFlip180(flip180);
+          tft.fillScreen(C_BG);
+          customToast = flip180 ? trEn("Ekran: 180° Baş Aşağı", "Screen: 180° Flipped")
+                                : trEn("Ekran: Normal", "Screen: Normal");
           toastUntil = now + 1400;
           forceRender = true;
         } else go(rot[(ri + 1) % rotN]);
@@ -581,12 +595,13 @@ static void handleTap(const TouchEvent& te) {
       }
       return;
     }
-    if (ui.screen == SCR_PET || ui.screen == SCR_GAMES || ui.screen == SCR_MARKET || ui.screen == SCR_SPORTS) {
+    if (ui.screen == SCR_PET || ui.screen == SCR_GAMES || ui.screen == SCR_MARKET || ui.screen == SCR_NEWS || ui.screen == SCR_SPORTS) {
       const char* tmsg = nullptr;
       bool handled = false;
       if (ui.screen == SCR_PET) handled = extrasTouchPet(x, y, now, prefs, tmsg);
       else if (ui.screen == SCR_GAMES) handled = extrasTouchGames(x, y, now, prefs, tmsg);
       else if (ui.screen == SCR_MARKET) handled = extrasTouchMarket(x, y, now, tmsg);
+      else if (ui.screen == SCR_NEWS) handled = extrasTouchNews(x, y, now, tmsg);
       else if (ui.screen == SCR_SPORTS) handled = extrasTouchSports(x, y, now, tmsg);
       if (tmsg) { customToast = tmsg; toastUntil = now + 1300; }
       if (handled) { forceRender = true; return; }
@@ -678,6 +693,32 @@ static void handleTap(const TouchEvent& te) {
       return;
     }
     if (ui.screen == SCR_COLOR) {
+      if (ui.colorPaletteView) {
+        if (y >= 190) {
+          if (x < 106) go(rot[(ri - 1 + rotN) % rotN]);
+          else if (x >= 214) go(rot[(ri + 1) % rotN]);
+          else { ui.colorPaletteView = false; forceRender = true; }
+          return;
+        }
+        if (y < 52 && x >= 210) {
+          ui.colorPaletteView = false;
+          forceRender = true;
+          return;
+        }
+        if (y >= 54 && y < 186) {
+          const int colI = (x < 160) ? 0 : 1;
+          const int rowI = (y < 119) ? 0 : 1;
+          const int idx = rowI * 2 + colI;
+          static char palHex[10];
+          uiColorPaletteHex(idx, palHex, sizeof(palHex));
+          Serial.printf("{\"ev\":\"color_copy_hex\",\"hex\":\"%s\"}\n", palHex);
+          snprintf(customToastBuf, sizeof(customToastBuf), "%s %s!", palHex, trEn("Kopyalandı", "Copied"));
+          customToast = customToastBuf;
+          toastUntil = now + 1300;
+          forceRender = true;
+        }
+        return;
+      }
       if (y >= 190) {
         if (x < 106) go(rot[(ri - 1 + rotN) % rotN]);
         else if (x >= 214) go(rot[(ri + 1) % rotN]);
@@ -687,6 +728,11 @@ static void handleTap(const TouchEvent& te) {
           toastUntil = now + 1000;
           forceRender = true;
         }
+        return;
+      }
+      if (y >= 28 && y <= 54 && x >= 74 && x <= 134) {
+        ui.colorPaletteView = true;
+        forceRender = true;
         return;
       }
       if (y >= 146) {
@@ -730,7 +776,7 @@ static void handleTap(const TouchEvent& te) {
     if (ui.screen == SCR_SIGN) {
       if (z == ZONE_LEFT) { go(rot[(ri - 1 + rotN) % rotN]); return; }
       if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
-      ui.signMode = (ui.signMode + 1) % 10;
+      ui.signMode = (ui.signMode + 1) % 15;
       micAutoSign = false;
       return;
     }
@@ -846,6 +892,8 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_GAMES);
   } else if (!strcmp(cmd, "market")) {
     go(SCR_MARKET);
+  } else if (!strcmp(cmd, "news")) {
+    go(SCR_NEWS);
   } else if (!strcmp(cmd, "sports")) {
     go(SCR_SPORTS);
   } else if (!strcmp(cmd, "pomo_start")) {
@@ -912,7 +960,7 @@ static void handleRemoteCmd(const char* cmd) {
       if (musicIsLyricsView()) Serial.printf("{\"ev\":\"lyrics_scroll\",\"dir\":%d}\n", dir);
       else musicToggleLyrics();
     } else if (ui.screen == SCR_SIGN) {
-      ui.signMode = static_cast<uint8_t>((ui.signMode + (dir > 0 ? 1 : 9)) % 10);
+      ui.signMode = static_cast<uint8_t>((ui.signMode + (dir > 0 ? 1 : 14)) % 15);
       micAutoSign = false;
     } else if (ui.screen == SCR_FACE) {
       ui.faceAuto = false;
@@ -940,7 +988,7 @@ static void handleRemoteCmd(const char* cmd) {
   } else if (!strcmp(cmd, "sign")) {
     go(SCR_SIGN);
   } else if (!strncmp(cmd, "sign:", 5)) {
-    ui.signMode = static_cast<uint8_t>(atoi(cmd + 5) % 10);
+    ui.signMode = static_cast<uint8_t>(atoi(cmd + 5) % 15);
     micAutoSign = false;
     go(SCR_SIGN);
   } else if (!strcmp(cmd, "render")) {
@@ -1119,7 +1167,7 @@ static void updateLed(uint32_t now) {
     return;
   }
   if (ui.screen == SCR_SIGN) {
-    const uint8_t sm = ui.signMode % 10;
+    const uint8_t sm = ui.signMode % 15;
     if (sm == 0) hwLed(0, LED_MAX * 45 / 100, LED_MAX);               // Derin Odak Mavi
     else if (sm == 1) hwLed(LED_MAX, LED_MAX * 55 / 100, 0);          // Render Kehribar
     else if (sm == 3) hwLed(0, LED_MAX, LED_MAX * 20 / 100);          // Müsait Yeşil
@@ -1128,10 +1176,14 @@ static void updateLed(uint32_t now) {
     else if (sm == 6) hwLed(0, 0, 0);                                 // Uyuyor Kapalı
     else if (sm == 7) hwLed(LED_MAX, 0, LED_MAX * 65 / 100);          // Oyun Modu Pembe
     else if (sm == 8) hwLed(LED_MAX * 40 / 100, LED_MAX, 0);          // Yemekte Fıstık
-    else {                                                            // Acil Teslim nabız
+    else if (sm == 9) {                                               // Acil Teslim nabız
       if ((now / 350) % 2) hwLed(LED_MAX, LED_MAX * 28 / 100, 0);
       else hwLed(0, 0, 0);
-    }
+    } else if (sm == 10) hwLed(0, LED_MAX * 85 / 100, LED_MAX * 65 / 100); // Sporda Turkuaz
+    else if (sm == 11) hwLed(LED_MAX * 45 / 100, LED_MAX * 35 / 100, LED_MAX); // Müzikte İndigo
+    else if (sm == 12) hwLed(LED_MAX * 70 / 100, LED_MAX * 80 / 100, LED_MAX); // Ders Yumuşak Beyaz
+    else if (sm == 13) hwLed(LED_MAX, LED_MAX * 50 / 100, 0);          // Telefonda Kehribar
+    else hwLed(LED_MAX * 25 / 100, LED_MAX * 35 / 100, LED_MAX * 55 / 100); // Dışarıda
     return;
   }
   if (!g_state["render"].isNull() && (g_state["render"]["active"] | false)) {
@@ -1190,10 +1242,7 @@ static void fillCtx(uint32_t now) {
 
   if (!g_haveLiveData) snprintf(ui.status, sizeof(ui.status), "DEMO · %s", netIp().c_str());
   else if (now - g_lastUpdateMs > STALE_MS) strlcpy(ui.status, L().noConnection, sizeof(ui.status));
-  else {
-    const char* tm = jstr(g_state["time"], "--:--");
-    snprintf(ui.status, sizeof(ui.status), "CLAWDPAD · %s", tm);
-  }
+  else strlcpy(ui.status, "CLAWDPAD", sizeof(ui.status));
 
   ui.mood = homeMood();
   ui.autoRotate = false;
@@ -1219,6 +1268,9 @@ void setup() {
 #endif
   prefs.begin("clawd", false);
   invertColors = prefs.getBool("invert", defaultInvert);
+  flip180 = prefs.getBool("flip180", false);
+  tft.setRotation(flip180 ? 3 : 1);
+  hwSetFlip180(flip180);
   wifiMode = prefs.getBool("wifi", false);  // Default: Saf USB modu (Wi-Fi kapalı)
   ledMode = prefs.getUChar("led", 0);
   ui.faceAuto = prefs.getBool("fauto", true);

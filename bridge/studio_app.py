@@ -151,7 +151,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
         on_cmd: Callable[[str], None] | None,
         on_wake: Callable[[], None] | None,
         on_macro_page: Callable[[int], None] | None,
-        on_macro_page2: Callable[[int], None] | None,
+        on_macro_page2: Callable[[int, int | None], None] | None,
         on_voice_toggle: Callable[[], str] | None,
         on_agenda_sync: Callable[[], None] | None,
         on_ss_tg: Callable[[], bool] | None,
@@ -373,15 +373,17 @@ class _StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/macro/page2":
             idx = int(body.get("page", 0))
+            raw_fm1 = body.get("from_m1", None)
+            from_m1 = int(raw_fm1) if raw_fm1 is not None else None
             if self.on_macro_page2:
-                self.on_macro_page2(idx)
+                self.on_macro_page2(idx, from_m1)
             else:
-                self.user_cfg.set_active_page_2(idx)
+                self.user_cfg.set_active_page_2(idx, from_m1=from_m1)
             if self.on_cmd:
                 self.on_cmd("macros2")
             if self.on_wake:
                 self.on_wake()
-            self._send_json(HTTPStatus.OK, {"ok": True, "page": idx})
+            self._send_json(HTTPStatus.OK, {"ok": True, "page": idx, "from_m1": from_m1})
             return
 
         if path == "/api/macro/test":
@@ -435,7 +437,7 @@ def start_studio_server(
     on_cmd: Callable[[str], None] | None = None,
     on_wake: Callable[[], None] | None = None,
     on_macro_page: Callable[[int], None] | None = None,
-    on_macro_page2: Callable[[int], None] | None = None,
+    on_macro_page2: Callable[[int, int | None], None] | None = None,
     on_voice_toggle: Callable[[], str] | None = None,
     on_agenda_sync: Callable[[], None] | None = None,
     on_ss_tg: Callable[[], bool] | None = None,

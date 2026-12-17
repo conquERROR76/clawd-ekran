@@ -240,29 +240,30 @@ def execute_macro_button(
     return execute_button_spec(buttons[btn_idx], on_ss_tg=on_ss_tg, on_sys_action=on_sys_action)
 
 
-def resolve_macro_page_2_index(cfg: dict[str, Any], page1_idx: int) -> int:
-    pages = cfg.get("macro_pages") or []
-    if not pages:
-        return 0
-    n = len(pages)
-    p2 = max(0, min(n - 1, int(cfg.get("active_macro_page_2", n - 1))))
-    if n > 1 and p2 == page1_idx:
-        # Prefer dedicated Sistem & Ses page if Macro 1 is occupying p2
-        for i, p in enumerate(pages):
-            if i != page1_idx and p.get("name") == "Sistem & Ses":
-                return i
-        p2 = (page1_idx + 1) % n
-    return p2
+def _resolve_macro_2_page(cfg: dict[str, Any]) -> tuple[int, int, dict[str, Any]]:
+    """Resolve Makro 2's active page (its own macro2_pages by default, or borrowed Makro 1 page if set)."""
+    m1_pages = cfg.get("macro_pages") or []
+    borrow = int(cfg.get("macro2_from_m1", -1) if cfg.get("macro2_from_m1") is not None else -1)
+    if 0 <= borrow < len(m1_pages):
+        m2_own = cfg.get("macro2_pages") or []
+        return borrow, max(2, len(m2_own)), m1_pages[borrow]
+    pages2 = cfg.get("macro2_pages") or []
+    if not pages2:
+        pages2 = m1_pages
+    if not pages2:
+        return 0, 1, {"name": "Sistem", "cols": 3, "rows": 2, "buttons": []}
+    n = len(pages2)
+    idx = max(0, min(n - 1, int(cfg.get("active_macro_page_2", 0))))
+    return idx, n, pages2[idx]
 
 
 def get_active_macro_2_payload(user_cfg: UserConfig, page1_idx: int) -> dict[str, Any]:
+    (void_p1 := page1_idx)
     cfg = user_cfg.get_copy()
-    pages = cfg["macro_pages"]
-    idx = resolve_macro_page_2_index(cfg, page1_idx)
-    page = pages[idx]
+    idx, total, page = _resolve_macro_2_page(cfg)
     return {
         "page": idx,
-        "pages": len(pages),
+        "pages": total,
         "app": page["name"][:16],
         "cols": page["cols"],
         "rows": page["rows"],
@@ -277,10 +278,10 @@ def execute_macro_2_button(
     on_ss_tg=None,
     on_sys_action=None,
 ) -> str:
+    (void_p1 := page1_idx)
     cfg = user_cfg.get_copy()
-    pages = cfg["macro_pages"]
-    idx = resolve_macro_page_2_index(cfg, page1_idx)
-    buttons = pages[idx]["buttons"]
+    _idx, _tot, page = _resolve_macro_2_page(cfg)
+    buttons = page["buttons"]
     if btn_idx < 0 or btn_idx >= len(buttons):
         return ""
     return execute_button_spec(buttons[btn_idx], on_ss_tg=on_ss_tg, on_sys_action=on_sys_action)

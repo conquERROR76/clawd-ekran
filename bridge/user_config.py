@@ -37,28 +37,34 @@ DEFAULT_SCREENS: list[dict[str, Any]] = [
     {"id": "pc", "label": "PC Durumu (CPU/RAM)", "enabled": True},
     {"id": "antigravity", "label": "Antigravity Kota (4 Halka)", "enabled": True},
     {"id": "agenda", "label": "Ajanda & Hatırlatıcı", "enabled": True},
-    {"id": "limits", "label": "AI Limitler (Claude/Codex)", "enabled": True},
-    {"id": "timer", "label": "Kurgu Süresi", "enabled": True},
-    {"id": "calc", "label": "Kurgu Hesap", "enabled": True},
-    {"id": "color", "label": "Canlı Renk Seçici", "enabled": True},
+    {"id": "music", "label": "Medya Kontrol (Plak & Söz)", "enabled": True},
     {"id": "capture", "label": "Ekran Görüntüsü & Kayıt", "enabled": True},
-    {"id": "exports", "label": "Export Geçmişi", "enabled": True},
-    {"id": "voice", "label": "Sesli Not", "enabled": True},
-    {"id": "clipboard", "label": "Anında Pano & QR", "enabled": True},
-    {"id": "music", "label": "Medya Kontrol", "enabled": True},
+    {"id": "color", "label": "Canlı Renk Seçici", "enabled": True},
+    {"id": "market", "label": "Canlı Piyasa & Grafik", "enabled": True},
+    {"id": "news", "label": "Türkiye & Dünya Haberleri", "enabled": True},
+    {"id": "sports", "label": "Maç Skoru & Puan Durumu", "enabled": True},
     {"id": "macros", "label": "Makro Pedi 1", "enabled": True},
     {"id": "macros2", "label": "Makro Pedi 2 (Sistem & Ses)", "enabled": True},
+    {"id": "games", "label": "Mini Oyunlar (Zar, Çark, Refleks)", "enabled": True},
+    {"id": "pet", "label": "Tamagotchi (Sanal Arkadaş)", "enabled": True},
+    {"id": "scenes", "label": "Çalışma Sahneleri (4 Mod)", "enabled": True},
     {"id": "pomodoro", "label": "Pomodoro & Mola Zamanlayıcı", "enabled": True},
     {"id": "mixer", "label": "Mini Sistem Ses Mikseri", "enabled": True},
-    {"id": "scenes", "label": "Çalışma Sahneleri (4 Mod)", "enabled": True},
+    {"id": "clipboard", "label": "Anında Pano & QR", "enabled": True},
     {"id": "downloads", "label": "Son İndirilenler (Downloads)", "enabled": True},
-    {"id": "pet", "label": "Tamagotchi (Sanal Arkadaş)", "enabled": True},
-    {"id": "games", "label": "Mini Oyunlar (Zar, Çark, Refleks)", "enabled": True},
-    {"id": "market", "label": "Canlı Piyasa & Grafik", "enabled": True},
-    {"id": "sports", "label": "Maç Skoru & Puan Durumu", "enabled": True},
+    {"id": "exports", "label": "Export Geçmişi", "enabled": True},
+    {"id": "voice", "label": "Sesli Not", "enabled": True},
+    {"id": "timer", "label": "Kurgu Süresi", "enabled": True},
+    {"id": "calc", "label": "Kurgu Hesap", "enabled": True},
     {"id": "checklist", "label": "Export Kontrol Listesi", "enabled": True},
-    {"id": "sign", "label": "Kapı Tabelası", "enabled": True},
+    {"id": "limits", "label": "AI Limitler (Claude/AGY/Codex)", "enabled": True},
+    {"id": "sign", "label": "Kapı Tabelası (15 Mod)", "enabled": True},
 ]
+
+_SIGN_MASCOTS = (
+    "claude", "antigravity", "codex", "t3code", "video",
+    "design", "browser", "chatgpt", "cursor", "auto",
+)
 
 _DEFAULT_LED: dict[str, Any] = {
     "mode": "auto",
@@ -69,27 +75,37 @@ _DEFAULT_LED: dict[str, Any] = {
 _LED_MODES = ("auto", "solid", "rainbow", "breath", "warm", "d65", "cyber", "off")
 
 
-def _sistem_ses_page() -> dict[str, Any]:
-    return {
-        "name": "Sistem & Ses",
-        "match_exe": "",
-        "cols": 4,
-        "rows": 3,
-        "buttons": [
-            {"label": "Ses Çıkışı", "color": "#38BDF8", "type": "sys", "value": "audio_next"},
-            {"label": "Mik Sustur", "color": "#E63946", "type": "sys", "value": "mic_mute"},
-            {"label": "Odak (DND)", "color": "#A78BFA", "type": "sys", "value": "dnd_toggle"},
-            {"label": "Gece Işığı", "color": "#F2C14E", "type": "sys", "value": "night_light"},
-            {"label": "Ses -%5", "color": "#60A5FA", "type": "sys", "value": "vol_down_5"},
-            {"label": "Oynat/Dur", "color": "#8FC27A", "type": "media", "value": "play_pause"},
-            {"label": "Ses +%5", "color": "#60A5FA", "type": "sys", "value": "vol_up_5"},
-            {"label": "Ekran Kilit", "color": "#A8A49C", "type": "sys", "value": "lock_pc"},
-            {"label": "Parlak -%5", "color": "#D97757", "type": "sys", "value": "bright_down_5"},
-            {"label": "Ekran Seç", "color": "#5CC8C8", "type": "sys", "value": "capture_mon"},
-            {"label": "Parlak +%5", "color": "#D97757", "type": "sys", "value": "bright_up_5"},
-            {"label": "Pomodoro", "color": "#8FC27A", "type": "sys", "value": "pomo_toggle"},
-        ],
-    }
+def _macro2_default_pages() -> list[dict[str, Any]]:
+    return [
+        {
+            "name": "Sistem & Ses 1",
+            "match_exe": "",
+            "cols": 3,
+            "rows": 2,
+            "buttons": [
+                {"label": "Ses Çıkışı", "color": "#38BDF8", "type": "sys", "value": "audio_next"},
+                {"label": "Mik Sustur", "color": "#E63946", "type": "sys", "value": "mic_mute"},
+                {"label": "Ekran Kilit", "color": "#A8A49C", "type": "sys", "value": "lock_pc"},
+                {"label": "Parlak %60", "color": "#F2C14E", "type": "sys", "value": "bright_set_60"},
+                {"label": "Parlak %100", "color": "#D97757", "type": "sys", "value": "bright_set_100"},
+                {"label": "Sesi Kapat", "color": "#E63946", "type": "media", "value": "mute"},
+            ],
+        },
+        {
+            "name": "Sistem & Ses 2",
+            "match_exe": "",
+            "cols": 3,
+            "rows": 2,
+            "buttons": [
+                {"label": "Odak (DND)", "color": "#A78BFA", "type": "sys", "value": "dnd_toggle"},
+                {"label": "Gece Işığı", "color": "#F2C14E", "type": "sys", "value": "night_light"},
+                {"label": "Ses -%5", "color": "#60A5FA", "type": "sys", "value": "vol_down_5"},
+                {"label": "Ses +%5", "color": "#60A5FA", "type": "sys", "value": "vol_up_5"},
+                {"label": "Ekran Seç", "color": "#5CC8C8", "type": "sys", "value": "capture_mon"},
+                {"label": "Pomodoro", "color": "#8FC27A", "type": "sys", "value": "pomo_toggle"},
+            ],
+        },
+    ]
 
 
 DEFAULT_CHECKLIST: dict[str, Any] = {
@@ -110,7 +126,9 @@ def default_config() -> dict[str, Any]:
     return {
         "auto_switch_macros": True,
         "active_macro_page": 0,
-        "active_macro_page_2": 7,
+        "active_macro_page_2": 0,
+        "macro2_from_m1": -1,
+        "macro2_pages": _macro2_default_pages(),
         "macro_pages": [
             {
                 "name": "Premiere Pro",
@@ -196,7 +214,6 @@ def default_config() -> dict[str, Any]:
                     {"label": "Dışa Aktar", "color": "#D97757", "type": "hotkey", "value": "ctrl+e"},
                 ],
             },
-            _sistem_ses_page(),
             {
                 "name": "Genel & Medya",
                 "match_exe": "",
@@ -230,6 +247,7 @@ def default_config() -> dict[str, Any]:
         "voice_dir": _default_voice_dir(),
         "face_theme": 0,
         "sign_mode": 0,
+        "sign_mascot": "claude",
         "capture_monitor": "1",
         "lang": "tr",
         "pinned_snippets": [
@@ -387,15 +405,21 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
     lang_val = str(raw.get("lang") or base["lang"]).strip().lower()
     if lang_val not in ("tr", "en"):
         lang_val = "tr"
+    sm_val = str(raw.get("sign_mascot") or base["sign_mascot"]).strip().lower()
+    if sm_val not in _SIGN_MASCOTS:
+        sm_val = "claude"
     cfg: dict[str, Any] = {
         "auto_switch_macros": bool(raw.get("auto_switch_macros", base["auto_switch_macros"])),
         "active_macro_page": int(raw.get("active_macro_page", 0)),
         "active_macro_page_2": int(raw.get("active_macro_page_2", base["active_macro_page_2"])),
+        "macro2_from_m1": int(raw.get("macro2_from_m1", -1) if raw.get("macro2_from_m1") is not None else -1),
+        "macro2_pages": [],
         "macro_pages": [],
         "antigravity": {},
         "voice_dir": str(raw.get("voice_dir") or base["voice_dir"]).strip(),
         "face_theme": max(0, min(11, int(raw.get("face_theme", 0) or 0))),
-        "sign_mode": max(0, min(9, int(raw.get("sign_mode", 0) or 0))),
+        "sign_mode": max(0, min(14, int(raw.get("sign_mode", 0) or 0))),
+        "sign_mascot": sm_val,
         "capture_monitor": str(raw.get("capture_monitor") or "1").strip().lower()[:8] or "1",
         "lang": lang_val,
         "pinned_snippets": _normalize_pinned(raw.get("pinned_snippets"), base["pinned_snippets"]),
@@ -443,10 +467,45 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         cfg["macro_pages"] = base["macro_pages"]
     n_pages = len(cfg["macro_pages"])
     cfg["active_macro_page"] = max(0, min(n_pages - 1, cfg["active_macro_page"]))
-    p2 = max(0, min(n_pages - 1, cfg["active_macro_page_2"]))
-    if n_pages > 1 and p2 == cfg["active_macro_page"]:
-        p2 = (cfg["active_macro_page"] + 1) % n_pages
-    cfg["active_macro_page_2"] = p2
+
+    # Normalize Makro 2's own dedicated pages (separate from Makro 1)
+    m2_in = raw.get("macro2_pages")
+    if not isinstance(m2_in, list) or not m2_in:
+        m2_in = base["macro2_pages"]
+    for idx, p in enumerate(m2_in[:8]):
+        if not isinstance(p, dict):
+            continue
+        cols = max(2, min(4, int(p.get("cols", 3) or 3)))
+        rows = max(2, min(3, int(p.get("rows", 2) or 2)))
+        raw_btns = p.get("buttons") if isinstance(p.get("buttons"), list) else []
+        clean_btns = []
+        for b in raw_btns[: cols * rows]:
+            if not isinstance(b, dict):
+                continue
+            btype = str(b.get("type") or "sys").lower()
+            if btype not in ("hotkey", "media", "open", "text", "ss_tg", "sys"):
+                btype = "sys"
+            col = str(b.get("color") or "#38BDF8").strip()
+            if not (col.startswith("#") and len(col) == 7):
+                col = "#38BDF8"
+            clean_btns.append({
+                "label": str(b.get("label") or "")[:14],
+                "color": col,
+                "type": btype,
+                "value": str(b.get("value") or "")[:200],
+            })
+        cfg["macro2_pages"].append({
+            "name": str(p.get("name") or f"Sistem {idx + 1}")[:18],
+            "match_exe": "",
+            "cols": cols,
+            "rows": rows,
+            "buttons": _pad_buttons(clean_btns, cols, rows),
+        })
+    if not cfg["macro2_pages"]:
+        cfg["macro2_pages"] = base["macro2_pages"]
+    cfg["active_macro_page_2"] = max(0, min(len(cfg["macro2_pages"]) - 1, cfg["active_macro_page_2"]))
+    if cfg["macro2_from_m1"] >= n_pages:
+        cfg["macro2_from_m1"] = -1
 
     w_in = raw.get("weather") if isinstance(raw.get("weather"), dict) else {}
     w_base = base["weather"]
@@ -500,22 +559,10 @@ class UserConfig:
                     added = False
                     for dp in default_config()["macro_pages"]:
                         mexe = dp.get("match_exe")
-                        dname = dp.get("name")
-                        if ((mexe and mexe not in existing_exes) or (not mexe and dname == "Sistem & Ses" and dname not in existing_names)) and len(cfg["macro_pages"]) < 12:
+                        if mexe and mexe not in existing_exes and len(cfg["macro_pages"]) < 12:
                             cfg["macro_pages"].append(dp)
-                            if mexe:
-                                existing_exes.add(mexe)
-                            existing_names.add(dname)
-                            if dname == "Sistem & Ses" and "active_macro_page_2" not in raw:
-                                cfg["active_macro_page_2"] = len(cfg["macro_pages"]) - 1
+                            existing_exes.add(mexe)
                             added = True
-                    # Upgrade unmodified v1.4 3x3 Sistem & Ses page to v1.5 4x3 grid
-                    for i, pg in enumerate(cfg["macro_pages"]):
-                        if pg.get("name") == "Sistem & Ses" and pg.get("cols") == 3 and pg.get("rows") == 3:
-                            vals = [b.get("value") for b in pg.get("buttons", [])]
-                            if "audio_next" in vals and "dnd_toggle" not in vals:
-                                cfg["macro_pages"][i] = _sistem_ses_page()
-                                added = True
                     if added:
                         self.path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
                     return cfg
@@ -550,22 +597,19 @@ class UserConfig:
             pages = self._data["macro_pages"]
             n = max(1, len(pages))
             clamped = idx % n
-            if n > 1 and clamped == self._data.get("active_macro_page_2", -1):
-                clamped = (clamped + (1 if idx >= self._data.get("active_macro_page", 0) else -1)) % n
             self._data["active_macro_page"] = clamped
             self._version += 1
             self.path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
             return clamped
 
-    def set_active_page_2(self, idx: int, avoid_idx: int | None = None) -> int:
+    def set_active_page_2(self, idx: int, avoid_idx: int | None = None, from_m1: int | None = None) -> int:
         with self._lock:
-            pages = self._data["macro_pages"]
-            n = max(1, len(pages))
-            clamped = idx % n
-            avoid = self._data.get("active_macro_page", 0) if avoid_idx is None else avoid_idx
-            if n > 1 and clamped == avoid:
-                step = -1 if idx < self._data.get("active_macro_page_2", 0) else 1
-                clamped = (clamped + step) % n
+            if from_m1 is not None:
+                m1_len = max(1, len(self._data["macro_pages"]))
+                self._data["macro2_from_m1"] = (from_m1 % m1_len) if from_m1 >= 0 else -1
+            pages2 = self._data.get("macro2_pages") or _macro2_default_pages()
+            n2 = max(1, len(pages2))
+            clamped = idx % n2
             self._data["active_macro_page_2"] = clamped
             self._version += 1
             self.path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")

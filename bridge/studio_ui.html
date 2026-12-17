@@ -107,7 +107,7 @@
 <nav class="tabs">
   <button class="tab active" onclick="openTab('macros',this)">Makro Stüdyosu</button>
   <button class="tab" onclick="openTab('agy',this)">Antigravity Kota (4 Halka)</button>
-  <button class="tab" onclick="openTab('signs',this)">Oda Tabelaları (10) &amp; LED</button>
+  <button class="tab" onclick="openTab('signs',this)">Oda Tabelaları (15) &amp; LED</button>
   <button class="tab" onclick="openTab('screens',this)">Ekranlar &amp; Kontrol</button>
   <button class="tab" onclick="openTab('extras',this)">Piyasa, Maç &amp; Eğlence</button>
   <button class="tab" onclick="openTab('setup',this)">Kurulum, Takvim &amp; Hava</button>
@@ -119,8 +119,10 @@
   <section id="pane-macros" class="pane active">
     <div class="studio-grid">
       <div class="box">
-        <h2>Makro Sayfaları <button class="btn sm primary" onclick="addMacroPage()">+ Yeni Sayfa</button></h2>
+        <h2>Makro 1 Sayfaları <button class="btn sm primary" onclick="addMacroPage()">+ Yeni Sayfa</button></h2>
         <div id="pageList"></div>
+        <h2 style="margin-top:14px">Makro 2 Kendi Seti (3×2) <button class="btn sm" onclick="sendToScreen(2)">Kendi Setini Aç</button></h2>
+        <div id="pageList2"></div>
         <div style="margin:10px 0 6px">
           <div style="font-size:11px;color:var(--muted);text-transform:uppercase;margin-bottom:4px">Hazır Şablon Ekle</div>
           <div class="chips" style="margin-top:0">
@@ -242,6 +244,8 @@
             <option value="vol_down_5">Sesi %5 Azalt</option>
             <option value="bright_up_5">Ekran Parlaklığını %5 Artır</option>
             <option value="bright_down_5">Ekran Parlaklığını %5 Azalt</option>
+            <option value="bright_set_60">Ekran Parlaklığını %60 Yap</option>
+            <option value="bright_set_100">Ekran Parlaklığını %100 Yap</option>
             <option value="lock_pc">Bilgisayarı Kilitle (Win+L)</option>
             <option value="capture_mon">Ekran Yakalama Monitörünü Değiştir</option>
           </select>
@@ -300,7 +304,24 @@
   <!-- SIGNS & LED -->
   <section id="pane-signs" class="pane">
     <div class="box">
-      <h2>Yurt Odası Tabelaları — 10 Varyasyon <small style="font-weight:400;text-transform:none">(Tıkladığın an CYD ekranı + arka LED rengi değişir)</small></h2>
+      <h2 style="gap:10px;flex-wrap:wrap">
+        <span>Yurt Odası Tabelaları — 15 Varyasyon <small style="font-weight:400;text-transform:none">(Tıkla → ekran + arka LED anında değişir)</small></span>
+        <span style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:12px">
+          Maskot:
+          <select id="signMascotSel" style="width:auto;padding:4px 8px;font-size:12px" onchange="cfg.sign_mascot=this.value;saveConfig(true)">
+            <option value="claude">Clawd</option>
+            <option value="auto">Otomatik (Aktif AI)</option>
+            <option value="antigravity">Antigravity / Gemini</option>
+            <option value="codex">Codex</option>
+            <option value="t3code">T3 Code</option>
+            <option value="video">Kurgu</option>
+            <option value="design">Grafik</option>
+            <option value="browser">Tarayıcı</option>
+            <option value="chatgpt">ChatGPT</option>
+            <option value="cursor">Cursor</option>
+          </select>
+        </span>
+      </h2>
       <div class="sign-grid" id="signGrid"></div>
     </div>
     <div class="box" style="margin-top:16px">
@@ -368,6 +389,7 @@
           <button class="btn sm" onclick="sendCmd('pet')">Tamagotchi (I)</button>
           <button class="btn sm" onclick="sendCmd('games')">Mini Oyunlar (Q)</button>
           <button class="btn sm" onclick="sendCmd('market')">Canlı Piyasa (1)</button>
+          <button class="btn sm" onclick="sendCmd('news')">Haberler (3)</button>
           <button class="btn sm" onclick="sendCmd('sports')">Maç Skoru (2)</button>
           <button class="btn sm" onclick="sendCmd('checklist')">Pre-Flight</button>
         </div>
@@ -578,7 +600,7 @@
         <tr><td><code>G</code></td><td>Antigravity 4'lü Kota Sayfası (Otomatik agy usage)</td></tr>
         <tr><td><code>E</code></td><td>Telegram Export Geçmişi &amp; Tekrar Gönder</td></tr>
         <tr><td><code>B</code></td><td>Canlı Windows Pano &amp; QR Oluşturucu</td></tr>
-        <tr><td><code>R</code></td><td>Canlı Ekran Renk Seçici (HEX / RGB / CMYK / HSL + LED)</td></tr>
+        <tr><td><code>R</code></td><td>Canlı Ekran Renk Seçici (HEX / RGB / CMYK / HSL + 4'lü Uyumlu Palet + LED)</td></tr>
         <tr><td><code>T</code></td><td>Otomatik Proje Kurgu Kronometresi</td></tr>
         <tr><td><code>H</code></td><td>Kurgu Bitrate &amp; Kare Hesaplayıcı</td></tr>
         <tr><td><code>X</code></td><td>Tek Tık Orijinal Kalite Ekran Görüntüsü → Telegram</td></tr>
@@ -595,12 +617,15 @@
         <tr><td><code>I</code></td><td>Tamagotchi Sanal Arkadaş Modu (9 Maskot Seçimi · Besle / Oyna / Uyu / Sev)</td></tr>
         <tr><td><code>Q</code></td><td>Mini Oyunlar Hub (1/2 Zar, D4..D100, Yazı-Tura, Karar Çarkı, Refleks)</td></tr>
         <tr><td><code>1</code></td><td>Canlı Piyasa Ekranı (Üst %60 Grafik + 5 Aralık / Alt %40 Kurlar)</td></tr>
+        <tr><td><code>3</code></td><td>Güncel Haberler (Sol: Türkiye 5 Önemli · Sağ: Dünya 5 Önemli)</td></tr>
         <tr><td><code>2</code></td><td>Maç Skoru Bantı (Sıra, Puan, Son 3/Gelecek 3 &amp; Canlı Yeşil Saha)</td></tr>
         <tr><td><code>C</code></td><td>Export Pre-Flight Kontrol Listesi</td></tr>
-        <tr><td><code>S</code></td><td>Yurt Odası Tabelası (10 varyasyon)</td></tr>
+        <tr><td><code>S</code></td><td>Yurt Odası Tabelası (15 varyasyon + özel maskot)</td></tr>
         <tr><td><code>F</code></td><td>Tam Ekran Clawd Yüz Modu Aç/Kapa</td></tr>
         <tr><td><code>L</code></td><td>Arka RGB LED Modu Döngüsü</td></tr>
         <tr><td><code>W</code></td><td>Saf USB ↔ Wi-Fi Modu</td></tr>
+        <tr><td><code>BOOT (Ekran)</code></td><td>Kısa: Sonraki ekran · 1.5sn: Renk tersle · 5sn: USB↔Wi-Fi · Dokun-Tut: Yüz Modu</td></tr>
+        <tr><td><code>Ctrl + Alt + Del</code></td><td>Windows Güvenlik / Görev Yöneticisi (Makro tuşu veya tam sistem kısayolu olarak atanabilir)</td></tr>
       </table>
     </div>
   </section>
@@ -621,10 +646,16 @@ const SIGNS=[
   {id:7,title:"OYUN MODU",sub:"Maçtayım · Sonra yaz",bg:"#351128",ac:"#F472B6"},
   {id:8,title:"YEMEKTE",sub:"Yemek arası · Telden yaz",bg:"#1F2D12",ac:"#A3E635"},
   {id:9,title:"ACİL TESLİM",sub:"Deadline! Bölme!",bg:"#43190B",ac:"#FB923C"},
+  {id:10,title:"SPORDA",sub:"Antrenmanda · Sonra dönerim",bg:"#102A2E",ac:"#2DD4BF"},
+  {id:11,title:"MÜZİKTE",sub:"Kulaklık · Ritme kapıldım",bg:"#1B1A3A",ac:"#818CF8"},
+  {id:12,title:"DERS / OKUMA",sub:"Sessiz çalışma · Rahatsız etme",bg:"#1A2436",ac:"#D1CFC9"},
+  {id:13,title:"TELEFONDA",sub:"Önemli görüşme · Bekleyin",bg:"#2F1A12",ac:"#F2C14E"},
+  {id:14,title:"DIŞARIDAYIM",sub:"Masada değilim · Mesaj bırak",bg:"#1D2228",ac:"#9CA3AF"},
 ];
 
-let cfg=null, selPage=0, selBtn=0, recording=false;
-const curPage=()=>cfg.macro_pages[selPage];
+let cfg=null, selPage=0, selBank=1, selBtn=0, recording=false;
+const curBankPages=()=>(selBank===2 && Array.isArray(cfg.macro2_pages) && cfg.macro2_pages.length) ? cfg.macro2_pages : cfg.macro_pages;
+const curPage=()=>curBankPages()[selPage] || curBankPages()[0];
 const curBtn=()=>curPage().buttons[selBtn];
 const esc=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 
@@ -1090,22 +1121,35 @@ function saveChecklistAndOpen(){
 
 function renderPages(){
   const list=document.getElementById("pageList");
-  const p2=cfg.active_macro_page_2??-1;
+  const fm1=cfg.macro2_from_m1??-1;
   list.innerHTML=cfg.macro_pages.map((p,i)=>`
-    <div class="page-item ${i===selPage?"active":""}" onclick="selectPage(${i})">
+    <div class="page-item ${selBank===1&&i===selPage?"active":""}" onclick="selectPage(${i},1)">
       <div>
-        <b>${esc(p.name)} ${i===p2?'<span style="color:var(--accent);font-size:11px">[M2]</span>':""}</b>
+        <b>${esc(p.name)} ${i===fm1?'<span style="color:var(--accent);font-size:11px">[M2]</span>':""}</b>
         <small>${p.cols}×${p.rows} · ${p.match_exe?esc(p.match_exe):"Sabit"}</small>
       </div>
       <div style="display:flex;gap:4px">
         ${cfg.macro_pages.length>1?`<button class="btn sm danger" onclick="event.stopPropagation();delPage(${i})">Sil</button>`:""}
       </div>
     </div>`).join("");
+
+  const list2=document.getElementById("pageList2");
+  if(list2 && Array.isArray(cfg.macro2_pages)){
+    const a2=cfg.active_macro_page_2??0;
+    list2.innerHTML=cfg.macro2_pages.map((p,i)=>`
+      <div class="page-item ${selBank===2&&i===selPage?"active":""}" onclick="selectPage(${i},2)">
+        <div>
+          <b>${esc(p.name)} ${fm1<0&&i===a2?'<span style="color:var(--green);font-size:11px">[Aktif M2]</span>':""}</b>
+          <small>${p.cols}×${p.rows} · Özel Makro 2</small>
+        </div>
+      </div>`).join("");
+  }
 }
 
-function selectPage(i){
-  selPage=i; selBtn=0;
-  cfg.active_macro_page=i;
+function selectPage(i,bank=1){
+  selBank=bank; selPage=i; selBtn=0;
+  if(bank===1) cfg.active_macro_page=i;
+  else cfg.active_macro_page_2=i;
   renderPages(); renderPreview(); renderBtnEditor();
 }
 
@@ -1116,13 +1160,13 @@ function addMacroPage(){
     name:"Sayfa "+n,match_exe:"",cols:3,rows:2,
     buttons:Array.from({length:6},(_,k)=>({label:"Tuş "+(k+1),color:PALETTE[k%PALETTE.length],type:"hotkey",value:""}))
   });
-  selectPage(cfg.macro_pages.length-1);
+  selectPage(cfg.macro_pages.length-1,1);
 }
 
 function delPage(i){
   if(cfg.macro_pages.length<=1)return;
   cfg.macro_pages.splice(i,1);
-  if(selPage>=cfg.macro_pages.length)selPage=cfg.macro_pages.length-1;
+  if(selBank===1 && selPage>=cfg.macro_pages.length)selPage=cfg.macro_pages.length-1;
   selBtn=0; renderPages(); renderPreview(); renderBtnEditor();
 }
 
@@ -1139,8 +1183,9 @@ function changeGrid(val){
 
 function renderPreview(){
   const p=curPage();
-  document.getElementById("prevTitle").textContent=`MAKRO ${selPage+1}/${cfg.macro_pages.length} · ${p.name}`;
-  document.getElementById("prevSetBtn").textContent=`Set ${selPage+1}/${cfg.macro_pages.length} ↻`;
+  const arr=curBankPages();
+  document.getElementById("prevTitle").textContent=`MAKRO ${selBank} ${selPage+1}/${arr.length} · ${p.name}`;
+  document.getElementById("prevSetBtn").textContent=`Set ${selPage+1}/${arr.length} ↻`;
   document.getElementById("pgName").value=p.name;
   document.getElementById("pgGrid").value=`${p.cols}x${p.rows}`;
   document.getElementById("pgExe").value=p.match_exe||"";
@@ -1155,18 +1200,27 @@ function renderPreview(){
 }
 
 function cyclePreviewPage(){
-  selectPage((selPage+1)%cfg.macro_pages.length);
-  fetch("/api/macro/page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})});
+  const arr=curBankPages();
+  selectPage((selPage+1)%arr.length,selBank);
+  if(selBank===1) fetch("/api/macro/page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})});
+  else fetch("/api/macro/page2",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage,from_m1:-1})});
 }
 
 function sendToScreen(target=1){
   if(target===2){
-    cfg.active_macro_page_2=selPage;
-    saveConfig(true).then(()=>fetch("/api/macro/page2",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})}));
+    if(selBank===1){
+      cfg.macro2_from_m1=selPage;
+      saveConfig(true).then(()=>fetch("/api/macro/page2",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:cfg.active_macro_page_2||0,from_m1:selPage})}));
+    }else{
+      cfg.macro2_from_m1=-1;
+      cfg.active_macro_page_2=selPage;
+      saveConfig(true).then(()=>fetch("/api/macro/page2",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage,from_m1:-1})}));
+    }
     renderPages();
   }else{
-    cfg.active_macro_page=selPage;
-    saveConfig(true).then(()=>fetch("/api/macro/page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:selPage})}));
+    const idx=(selBank===1)?selPage:0;
+    cfg.active_macro_page=idx;
+    saveConfig(true).then(()=>fetch("/api/macro/page",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:idx})}));
   }
 }
 
@@ -1286,16 +1340,19 @@ async function saveAgy(){
 }
 
 function renderSigns(){
+  const smEl=document.getElementById("signMascotSel");
+  if(smEl && cfg) smEl.value=cfg.sign_mascot||"claude";
   document.getElementById("signGrid").innerHTML=SIGNS.map(s=>`
     <div class="sign-card" style="background:${s.bg};border-color:${s.ac}55" onclick="sendCmd('sign:${s.id}')">
-      <div style="font-size:11px;color:${s.ac};font-weight:700">TABELA ${s.id+1}/10</div>
+      <div style="font-size:11px;color:${s.ac};font-weight:700">TABELA ${s.id+1}/15</div>
       <div style="font-size:17px;font-weight:800;color:${s.ac};margin:6px 0 4px">${s.title}</div>
       <div style="font-size:12px;color:var(--soft)">${s.sub}</div>
     </div>`).join("");
 }
 
 async function saveConfig(notify){
-  cfg.active_macro_page=selPage;
+  if(selBank===1) cfg.active_macro_page=selPage;
+  else cfg.active_macro_page_2=selPage;
   const r=await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cfg)});
   const d=await r.json();
   if(d.ok){

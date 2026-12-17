@@ -79,7 +79,7 @@ def fetch_weather_once(city: str, lat: float, lon: float) -> dict[str, Any] | No
     try:
         w_url = (
             f"https://api.open-meteo.com/v1/forecast?latitude={lat:.4f}&longitude={lon:.4f}"
-            "&current=temperature_2m,weather_code&hourly=precipitation_probability"
+            "&current=temperature_2m,weather_code&hourly=temperature_2m,precipitation_probability"
             "&forecast_days=1&timezone=auto"
         )
         a_url = (
@@ -96,9 +96,12 @@ def fetch_weather_once(city: str, lat: float, lon: float) -> dict[str, Any] | No
         icon_id, desc = _wmo_to_tr(wmo)
 
         rain = 0
+        t_morn: int | None = None
+        t_eve: int | None = None
         hourly = w_data.get("hourly") or {}
         times = hourly.get("time") or []
         probs = hourly.get("precipitation_probability") or []
+        temps = hourly.get("temperature_2m") or []
         if times and probs:
             now_hour = datetime.now().strftime("%Y-%m-%dT%H:00")
             idx = 0
@@ -108,6 +111,13 @@ def fetch_weather_once(city: str, lat: float, lon: float) -> dict[str, Any] | No
                 idx = min(datetime.now().hour, len(probs) - 1)
             if 0 <= idx < len(probs) and probs[idx] is not None:
                 rain = max(0, min(100, int(round(float(probs[idx])))))
+        if temps:
+            if len(temps) > 9 and temps[9] is not None:
+                t_morn = int(round(float(temps[9])))
+            if len(temps) > 21 and temps[21] is not None:
+                t_eve = int(round(float(temps[21])))
+            elif temps[-1] is not None:
+                t_eve = int(round(float(temps[-1])))
 
         aqi = -1
         try:
@@ -123,6 +133,8 @@ def fetch_weather_once(city: str, lat: float, lon: float) -> dict[str, Any] | No
         return {
             "city": city[:24] or "İstanbul",
             "temp": temp,
+            "t_morn": t_morn if t_morn is not None else temp,
+            "t_eve": t_eve if t_eve is not None else temp,
             "code": icon_id,
             "desc": desc,
             "aqi": aqi,
@@ -155,6 +167,8 @@ class WeatherFetcher:
         self._cached: dict[str, Any] = {
             "city": self.city[:24],
             "temp": 0,
+            "t_morn": 0,
+            "t_eve": 0,
             "code": 1,
             "desc": "Yükleniyor...",
             "aqi": -1,

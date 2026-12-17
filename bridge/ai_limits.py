@@ -102,9 +102,9 @@ def fetch_claude_limit() -> dict[str, Any]:
 def fetch_codex_limit() -> dict[str, Any]:
     """Read latest Codex / ChatGPT rate_limits snapshot from ~/.codex/sessions."""
     base = {
-        "name": "ChatGPT",
-        "short": "GPT",
-        "color": "#10A37F",
+        "name": "Codex",
+        "short": "Codex",
+        "color": "#7FA7D9",
         "p5": -1,
         "r5": "-",
         "pw": -1,
@@ -243,7 +243,11 @@ class QuotaCache:
             if "antigravity" in manual:
                 agy.update({k: v for k, v in manual["antigravity"].items() if v is not None})
 
-        self._cached = [claude, agy]
+        codex = fetch_codex_limit()
+        if codex["p5"] < 0 and "codex" in manual:
+            codex.update({k: v for k, v in manual["codex"].items() if v is not None})
+
+        self._cached = [claude, agy, codex]
         self._last_fetch = now
         return self._cached
 

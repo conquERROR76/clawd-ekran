@@ -20,6 +20,38 @@ import winreg
 
 CREATE_NO_WINDOW = 0x08000000
 
+_CACHED_CPU_NAME: str | None = None
+
+
+def get_cpu_short_name() -> str:
+    global _CACHED_CPU_NAME
+    if _CACHED_CPU_NAME is not None:
+        return _CACHED_CPU_NAME
+    name = "CPU"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
+            raw, _ = winreg.QueryValueEx(k, "ProcessorNameString")
+        s = str(raw or "").strip()
+        for cut in (" w/", " with ", " W/"):
+            if cut in s:
+                s = s.split(cut)[0]
+        for junk in (
+            "(R)", "(TM)", "AMD ", "Intel ", "Core ", "Processor",
+            "with Radeon Graphics", "12-Core", "8-Core", "16-Core", "6-Core",
+        ):
+            s = s.replace(junk, " ")
+        if "CPU @" in s:
+            s = s.split("CPU @")[0]
+        if "@" in s:
+            s = s.split("@")[0]
+        s = " ".join(s.split()).strip()
+        if s:
+            name = s[:16]
+    except Exception:
+        name = "CPU"
+    _CACHED_CPU_NAME = name
+    return name
+
 # ------------------------------------------------------------------ CPU / RAM / DISK
 class _FILETIME(ctypes.Structure):
     _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
@@ -510,6 +542,7 @@ class PCMonitor:
 
         return {
             "pc": {
+                "cpu_name": get_cpu_short_name(),
                 "cpu_pct": cpu_pct,
                 "cpu_temp": cpu_temp,
                 "ram_used": ram_used,
