@@ -16,6 +16,12 @@ static bool bootLongFired = false;
 static uint32_t bootDownMs = 0;
 
 static float ldrAvg = -1;
+static bool s_flip180 = false;
+
+void hwSetFlip180(bool flip) {
+  s_flip180 = flip;
+}
+bool hwGetFlip180() { return s_flip180; }
 
 // LEDC channels (0 is left free for anything else)
 enum { CH_R = 1, CH_G = 2, CH_B = 3, CH_BL = 4 };
@@ -65,6 +71,10 @@ TouchEvent hwReadTouch() {
       int y = map(p.y, TOUCH_Y_MIN, TOUCH_Y_MAX, 0, 240);
       if (TOUCH_FLIP_Y) y = 240 - y;
       y = constrain(y, 0, 239);
+      if (s_flip180) {
+        x = 319 - x;
+        y = 239 - y;
+      }
       pressX = x;
       pressY = y;
       pressZone = x < 107 ? ZONE_LEFT : (x < 213 ? ZONE_MID : ZONE_RIGHT);

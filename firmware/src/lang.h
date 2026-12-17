@@ -51,6 +51,7 @@ struct Lang {
   const char* petTitle;
   const char* gamesTitle;
   const char* marketTitle;
+  const char* newsTitle;
   const char* sportsTitle;
   const char* checklist;
   const char* renderTitle;

@@ -450,6 +450,30 @@ def step_brightness(delta_pct: int) -> tuple[bool, int, str]:
         return False, -1, "Parlaklık ayarlanamadı"
 
 
+def set_brightness(target_pct: int) -> tuple[bool, int, str]:
+    """Set internal display brightness directly (0..100) via WMI."""
+    t = max(0, min(100, int(target_pct)))
+    ps = (
+        "$ErrorActionPreference='Stop';"
+        "(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods | Select-Object -First 1)"
+        f"| Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{{Timeout=1;Brightness=[byte]{t}}} | Out-Null;"
+        f"Write-Output {t}"
+    )
+    try:
+        res = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
+            capture_output=True,
+            text=True,
+            timeout=4,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if res.returncode == 0:
+            return True, t, f"Parlaklık %{t}"
+        return False, -1, "Parlaklık desteklenmiyor"
+    except Exception:
+        return False, -1, "Parlaklık ayarlanamadı"
+
+
 def lock_workstation() -> tuple[bool, str]:
     """Lock the Windows session immediately."""
     try:

@@ -105,6 +105,8 @@ static struct {
   int16_t hunger = 78;
   int16_t happy = 84;
   int16_t energy = 82;
+  uint16_t waterMl = 500;
+  uint8_t waterDay = 0;
   uint16_t xp = 12;
   uint16_t level = 1;
   uint8_t mascotIdx = 0;
@@ -112,6 +114,7 @@ static struct {
   uint32_t eatUntil = 0;
   uint32_t playUntil = 0;
   uint32_t heartUntil = 0;
+  uint32_t drinkUntil = 0;
   uint32_t lastDecayMs = 0;
 } pet;
 
@@ -119,6 +122,8 @@ static void savePet(Preferences& prefs) {
   prefs.putShort("pet_h", pet.hunger);
   prefs.putShort("pet_p", pet.happy);
   prefs.putShort("pet_e", pet.energy);
+  prefs.putUShort("pet_w", pet.waterMl);
+  prefs.putUChar("pet_wd", pet.waterDay);
   prefs.putUShort("pet_xp", pet.xp);
   prefs.putUShort("pet_lvl", pet.level);
 }
@@ -171,6 +176,8 @@ void extrasBegin(Preferences& prefs) {
   pet.hunger = constrain(prefs.getShort("pet_h", 78), 5, 100);
   pet.happy = constrain(prefs.getShort("pet_p", 84), 5, 100);
   pet.energy = constrain(prefs.getShort("pet_e", 82), 5, 100);
+  pet.waterMl = constrain(prefs.getUShort("pet_w", 500), 0, 4000);
+  pet.waterDay = prefs.getUChar("pet_wd", 0);
   pet.xp = prefs.getUShort("pet_xp", 12);
   pet.level = max<uint16_t>(1, prefs.getUShort("pet_lvl", 1));
   pet.mascotIdx = prefs.getUChar("pet_m", 0) % 9;
@@ -194,6 +201,12 @@ bool extrasNeedsFastAnim(Screen s) {
 //  Tamagotchi Tick / Draw / Touch
 // ---------------------------------------------------------------------------
 void extrasTickPet(uint32_t now, Preferences& prefs) {
+  const uint8_t curDay = (uint8_t)(g_state["dt"]["day"] | 0);
+  if (curDay != 0 && pet.waterDay != curDay) {
+    pet.waterDay = curDay;
+    pet.waterMl = 0;
+    savePet(prefs);
+  }
   if (pet.lastDecayMs == 0) pet.lastDecayMs = now;
   if (now - pet.lastDecayMs >= 45000) {
     pet.lastDecayMs = now;
@@ -248,7 +261,7 @@ void extrasDrawPet(const UiCtx& ctx) {
   Mood pm = MOOD_IDLE;
   const uint32_t now = millis();
   if (pet.sleeping) pm = MOOD_SLEEP;
-  else if (now < pet.heartUntil || now < pet.playUntil || now < pet.eatUntil) pm = MOOD_HAPPY;
+  else if (now < pet.heartUntil || now < pet.playUntil || now < pet.eatUntil || now < pet.drinkUntil) pm = MOOD_HAPPY;
   else if (pet.hunger < 30 || pet.energy < 25) pm = MOOD_WAITING;
 
   int pxOff = 0;
@@ -260,10 +273,46 @@ void extrasDrawPet(const UiCtx& ctx) {
   const int my = (now < pet.playUntil && (ctx.frame % 2)) ? 82 : 90;
   mascotDraw(mx, my, 56, app, pm, ctx.frame, C_BG, nullptr);
 
-  // Sweat drops if PC hot, or floating hearts/food/ball
+  // Daily-event reactions in cozy room
+  const int wCode = g_state["weather"]["code"] | 0;
+  const bool isPrecip = (wCode >= 4);
+  JsonObjectConst sp = g_state["sports"];
+  const bool spWin = (!sp["live"].isNull() && (sp["live"]["active"] | false) &&
+                      ((sp["live"]["fav_sc"] | 0) >= (sp["live"]["opp_sc"] | 0))) ||
+                     (!sp["last3"].isNull() && !strcmp(jstr(sp["last3"][0]["res"], ""), "W"));
+  const bool mktUp = (!g_state["market"]["main"].isNull() && (g_state["market"]["main"]["up"] | false));
+
+  if (spWin && !pet.sleeping) {
+    // Mini black-white waving team pennant
+    const int fx = mx - 14;
+    const int fy = my + 12 + ((ctx.frame % 2) ? 0 : 1);
+    rect(fx, fy, 1, 26, C_SOFT);
+    rect(fx + 1, fy, 11, 5, C_TEXT);
+    rect(fx + 1, fy + 5, 11, 5, rgb(0x111115));
+    rrectLine(fx + 1, fy, 11, 10, 1, C_SOFT);
+  }
+  if (mktUp && !pet.sleeping) {
+    // Floating market coin sparkle
+    const int cx2 = mx + 60;
+    const int cy2 = my + 48 - (ctx.frame % 2) * 3;
+    circle(cx2, cy2, 6, C_AMBER);
+    textC(cx2, cy2 + 4, "$", F_SMALL, rgb(0x181000));
+  }
+  if (isPrecip && !pet.sleeping) {
+    // Mini cozy umbrella above corner
+    circle(32, 86, 10, C_CYAN);
+    rect(21, 86, 22, 11, wallCol);
+    rect(32, 86, 1, 14, C_SOFT);
+  }
+
+  // Sweat drops, eating, playing, drinking water, sleeping, or stretch reminder
   if (cpuT >= 75 && !pet.sleeping) {
     rrect(mx + 56, my + 8, 4, 8, 2, C_CYAN);
     textFit(14, 178, trEn("Sıcak! Soğut beni", "Hot PC!"), F_SMALL, C_AMBER, 160);
+  } else if (now < pet.drinkUntil) {
+    rrect(mx + 56, my + 30, 10, 14, 2, C_CYAN);
+    rrectLine(mx + 56, my + 30, 10, 14, 2, C_TEXT);
+    text(mx + 10, my - 4, "+250ml SU", F_LABEL, C_CYAN);
   } else if (now < pet.eatUntil) {
     rrect(mx + 22, my + 56, 18, 10, 4, C_CLAY);
     circle(mx + 31, my + 54, 4, C_AMBER);
@@ -278,20 +327,27 @@ void extrasDrawPet(const UiCtx& ctx) {
     text(mx + 44, my + 6, "+", F_LABEL, C_GREEN);
   } else if (pet.sleeping) {
     text(mx + 48, my + 8, (ctx.frame % 2) ? "Zzz..." : "Zz", F_BODY_B, C_PURPLE);
+  } else if ((ctx.frame % 18) >= 13 && pet.waterMl < 2500) {
+    textFit(14, 178, trEn("Su iç & biraz esne!", "Drink water & stretch!"), F_SMALL, C_CYAN, 178);
   } else {
-    char xpStr[28];
+    char xpStr[32];
     snprintf(xpStr, sizeof(xpStr), "XP %u/100 · %s", pet.xp, pet.hunger > 45 ? trEn("Keyifli", "Happy") : trEn("Acıktı", "Hungry"));
     textFit(16, 178, xpStr, F_SMALL, C_SOFT, 172);
   }
 
   // Right status & action panel (x=204..312)
   rrect(204, 26, 108, 72, 9, C_PANEL);
-  text(211, 40, trEn("TOKLUK", "HUNGER"), F_SMALL, C_MUTED);
-  bar(211, 43, 94, 5, pet.hunger, pet.hunger < 30 ? C_RED : C_GREEN, C_TRACK);
-  text(211, 61, trEn("MUTLULUK", "HAPPY"), F_SMALL, C_MUTED);
-  bar(211, 64, 94, 5, pet.happy, C_AMBER, C_TRACK);
-  text(211, 82, trEn("ENERJİ", "ENERGY"), F_SMALL, C_MUTED);
-  bar(211, 85, 94, 5, pet.energy, C_CYAN, C_TRACK);
+  text(211, 37, trEn("TOKLUK", "HUNGER"), F_SMALL, C_MUTED);
+  bar(211, 39, 94, 4, pet.hunger, pet.hunger < 30 ? C_RED : C_GREEN, C_TRACK);
+  text(211, 53, trEn("MUTLULUK", "HAPPY"), F_SMALL, C_MUTED);
+  bar(211, 55, 94, 4, pet.happy, C_AMBER, C_TRACK);
+  text(211, 69, trEn("ENERJİ", "ENERGY"), F_SMALL, C_MUTED);
+  bar(211, 71, 94, 4, pet.energy, C_GREEN, C_TRACK);
+  char wStr[20];
+  snprintf(wStr, sizeof(wStr), "%s %u/2500", trEn("SU", "H2O"), (unsigned)pet.waterMl);
+  textFit(211, 86, wStr, F_SMALL, C_CYAN, 94);
+  const int wPct = constrain((int)(pet.waterMl * 100L / 2500L), 0, 100);
+  bar(211, 88, 94, 4, wPct, C_CYAN, C_TRACK);
 
   rrect(204, 103, 108, 26, 7, C_ROW_SEL);
   rrectLine(204, 103, 108, 26, 7, C_GREEN);
@@ -305,24 +361,37 @@ void extrasDrawPet(const UiCtx& ctx) {
   rrectLine(204, 163, 108, 25, 7, C_PURPLE);
   textC(258, 180, pet.sleeping ? trEn("UYANDIR", "WAKE UP") : trEn("UYU", "SLEEP"), F_LABEL, C_PURPLE);
 
-  // Footer
-  rrect(8, 194, 96, 32, 8, C_ROW);
-  textC(56, 214, trEn("< Önceki", "< Prev"), F_LABEL, C_MUTED);
-  rrect(110, 194, 100, 32, 8, C_ROW_SEL);
-  rrectLine(110, 194, 100, 32, 8, C_RED);
-  textC(160, 214, trEn("SEV <3", "PET <3"), F_BODY_B, C_RED);
-  rrect(216, 194, 96, 32, 8, C_ROW);
-  textC(264, 214, trEn("Sonraki >", "Next >"), F_LABEL, C_TEXT);
+  // Footer: < | SEV <3 | +250ml SU | >
+  rrect(8, 194, 44, 32, 8, C_ROW);
+  textC(30, 214, "<", F_BODY_B, C_MUTED);
+  rrect(58, 194, 76, 32, 8, C_ROW_SEL);
+  rrectLine(58, 194, 76, 32, 8, C_RED);
+  textC(96, 214, trEn("SEV <3", "PET <3"), F_LABEL, C_RED);
+  rrect(140, 194, 116, 32, 8, rgb(0x0D2434));
+  rrectLine(140, 194, 116, 32, 8, C_CYAN);
+  textC(198, 214, trEn("+250ml SU", "+250ml H2O"), F_LABEL, C_CYAN);
+  rrect(262, 194, 50, 32, 8, C_ROW);
+  textC(287, 214, ">", F_BODY_B, C_TEXT);
 }
 
 bool extrasTouchPet(int x, int y, uint32_t now, Preferences& prefs, const char*& toastOut) {
   if (y >= 190) {
-    if (x >= 108 && x < 214) {
+    if (x >= 56 && x < 137) {
       pet.sleeping = false;
       pet.happy = min<int16_t>(100, pet.happy + 7);
       pet.heartUntil = now + 2200;
       addPetXp(8, prefs);
       toastOut = trEn("Sevildi! +8 XP", "Petted! +8 XP");
+      return true;
+    }
+    if (x >= 137 && x < 260) {
+      pet.sleeping = false;
+      pet.waterMl = min<uint16_t>(4000, pet.waterMl + 250);
+      pet.energy = min<int16_t>(100, pet.energy + 5);
+      pet.happy = min<int16_t>(100, pet.happy + 4);
+      pet.drinkUntil = now + 2400;
+      addPetXp(12, prefs);
+      toastOut = trEn("+250ml su içildi! +12 XP", "+250ml water! +12 XP");
       return true;
     }
     return false;
@@ -994,6 +1063,112 @@ bool extrasTouchSports(int x, int y, uint32_t now, const char*& toastOut) {
       toastOut = trEn("Skor & fikstür yenileniyor...", "Refreshing sports...");
     }
     return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+//  Serious News Split Screen (SCR_NEWS: 5 Turkey Left | 5 World Right)
+// ---------------------------------------------------------------------------
+static int8_t g_newsPopupCol = -1;
+static int8_t g_newsPopupRow = -1;
+
+void extrasDrawNews(const UiCtx& ctx) {
+  drawTopHeader(ctx, L().newsTitle, C_CYAN);
+
+  JsonObjectConst nw = g_state["news"];
+  JsonArrayConst trArr = nw["tr"].as<JsonArrayConst>();
+  JsonArrayConst wrArr = nw["world"].as<JsonArrayConst>();
+
+  // Left Card: TÜRKİYE (5 headlines)
+  rrect(8, 26, 149, 162, 8, C_PANEL);
+  rrect(8, 26, 149, 20, 8, rgb(0x2D1318));
+  text(14, 40, trEn("TÜRKİYE GÜNDEM", "TURKEY NEWS"), F_LABEL, C_RED);
+
+  // Right Card: DÜNYA (5 headlines)
+  rrect(163, 26, 149, 162, 8, C_PANEL);
+  rrect(163, 26, 149, 20, 8, rgb(0x0D2234));
+  text(169, 40, trEn("DÜNYA GÜNDEM", "WORLD NEWS"), F_LABEL, C_CYAN);
+
+  for (int i = 0; i < 5; i++) {
+    const int ry = 49 + i * 27;
+    rrect(12, ry, 141, 24, 5, C_ROW);
+    char num[8];
+    snprintf(num, sizeof(num), "%d.", i + 1);
+    text(16, ry + 15, num, F_SMALL, C_RED);
+    const char* trTitle = (!trArr.isNull() && i < (int)trArr.size()) ? jstr(trArr[i], "-") : trEn("Yükleniyor...", "Loading...");
+    textFit(29, ry + 15, trTitle, F_SMALL, C_TEXT, 120);
+
+    rrect(167, ry, 141, 24, 5, C_ROW);
+    text(171, ry + 15, num, F_SMALL, C_CYAN);
+    const char* wrTitle = (!wrArr.isNull() && i < (int)wrArr.size()) ? jstr(wrArr[i], "-") : trEn("Yükleniyor...", "Loading...");
+    textFit(184, ry + 15, wrTitle, F_SMALL, C_TEXT, 120);
+  }
+
+  // Headline reader popup if tapped
+  if (g_newsPopupCol >= 0 && g_newsPopupRow >= 0) {
+    JsonArrayConst selArr = (g_newsPopupCol == 0) ? trArr : wrArr;
+    const char* fullTxt = (!selArr.isNull() && g_newsPopupRow < (int)selArr.size())
+                            ? jstr(selArr[g_newsPopupRow], "-")
+                            : "-";
+    rrect(16, 48, 288, 122, 10, rgb(0x131722));
+    rrectLine(16, 48, 288, 122, 10, g_newsPopupCol == 0 ? C_RED : C_CYAN);
+    text(26, 68, g_newsPopupCol == 0 ? trEn("TÜRKİYE HABERİ", "TURKEY HEADLINE") : trEn("DÜNYA HABERİ", "WORLD HEADLINE"),
+         F_LABEL, g_newsPopupCol == 0 ? C_RED : C_CYAN);
+    // Multi-line word wrap (~38 chars per line across 268px)
+    char buf[160];
+    strlcpy(buf, fullTxt, sizeof(buf));
+    int pos = 0;
+    const int len = strlen(buf);
+    for (int ln = 0; ln < 4 && pos < len; ln++) {
+      char line[44];
+      int take = min(36, len - pos);
+      if (pos + take < len) {
+        int sp = take;
+        while (sp > 12 && buf[pos + sp] != ' ') sp--;
+        if (buf[pos + sp] == ' ') take = sp;
+      }
+      memcpy(line, buf + pos, take);
+      line[take] = '\0';
+      text(26, 90 + ln * 18, line, F_BODY, C_TEXT);
+      pos += take;
+      while (pos < len && buf[pos] == ' ') pos++;
+    }
+    textC(160, 162, trEn("Kapatmak için dokun", "Tap to close"), F_SMALL, C_MUTED);
+  }
+
+  // Footer
+  rrect(8, 194, 96, 32, 8, C_ROW);
+  textC(56, 214, trEn("< Önceki", "< Prev"), F_LABEL, C_MUTED);
+  rrect(110, 194, 100, 32, 8, C_ROW_SEL);
+  rrectLine(110, 194, 100, 32, 8, C_TRACK);
+  textC(160, 214, trEn("Yenile", "Refresh"), F_LABEL, C_TEXT);
+  rrect(216, 194, 96, 32, 8, C_ROW);
+  textC(264, 214, trEn("Sonraki >", "Next >"), F_LABEL, C_TEXT);
+}
+
+bool extrasTouchNews(int x, int y, uint32_t now, const char*& toastOut) {
+  (void)now;
+  if (g_newsPopupCol >= 0) {
+    g_newsPopupCol = -1;
+    g_newsPopupRow = -1;
+    return true;
+  }
+  if (y >= 190) {
+    if (x >= 108 && x < 214) {
+      Serial.println("{\"ev\":\"news_refresh\"}");
+      toastOut = trEn("Haberler yenileniyor...", "Refreshing news...");
+      return true;
+    }
+    return false;
+  }
+  if (y >= 49 && y < 184) {
+    const int row = (y - 49) / 27;
+    if (row >= 0 && row < 5) {
+      g_newsPopupCol = (x < 160) ? 0 : 1;
+      g_newsPopupRow = (int8_t)row;
+      return true;
+    }
   }
   return false;
 }

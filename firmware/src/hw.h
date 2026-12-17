@@ -14,6 +14,8 @@ struct TouchEvent {
 };
 
 void hwBegin();
+void hwSetFlip180(bool flip);
+bool hwGetFlip180();
 TouchEvent hwReadTouch();
 BootPress hwReadBoot();
 int  hwReadLdr();            // smoothed light-sensor value

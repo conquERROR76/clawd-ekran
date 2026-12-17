@@ -34,7 +34,7 @@ from agy_hook import resolve_durum_dirs
 from ai_limits import QuotaCache
 from audio_meter import AudioPeakMeter
 from autostart import TrayIcon
-from clipboard_mgr import ClipboardManager
+from clipboard_mgr import ClipboardManager, write_clipboard_text
 from color_picker import ColorPickerManager
 from downloads_mgr import DownloadsManager
 from edit_timer import EditTimer
@@ -42,6 +42,7 @@ from exports_mgr import ExportsManager
 from hotkeys import HotkeyListener
 from lyrics import LyricsFetcher
 from market_mgr import MarketManager
+from news_mgr import NewsManager
 from sports_mgr import SportsManager
 from macros import (
     detect_open_ai_windows,
@@ -50,7 +51,6 @@ from macros import (
     focus_ai_window,
     get_active_macro_2_payload,
     get_active_macro_payload,
-    resolve_macro_page_2_index,
     resolve_macro_page_index,
 )
 from monitors import cycle_monitor_selection, resolve_capture_rect
@@ -68,6 +68,7 @@ from sys_controls import (
     is_mic_muted,
     is_night_light_on,
     lock_workstation,
+    set_brightness,
     set_master_volume,
     step_brightness,
     step_master_volume,
@@ -947,6 +948,7 @@ def main() -> int:
     w_cfg = cfg_init["weather"]
     weather_fetcher = WeatherFetcher(city=w_cfg["city"], lat=w_cfg["lat"], lon=w_cfg["lon"])
     market_mgr = MarketManager(cfg_init.get("market"))
+    news_mgr = NewsManager()
     sports_mgr = SportsManager(cfg_init.get("sports"))
     voice_rec = VoiceNoteRecorder(get_out_dir=lambda: Path(user_cfg.get_copy()["voice_dir"]))
     lyrics = LyricsFetcher()
@@ -956,6 +958,7 @@ def main() -> int:
 
     if args.test_once:
         market_mgr.refresh_once()
+        news_mgr.refresh_once()
         sports_mgr.refresh_once()
         time.sleep(0.25)
         snap = pcmon.snapshot()
@@ -982,7 +985,7 @@ def main() -> int:
         cap_stat["mon_lbl"] = cap_rect["short"]
         cap_stat["mon_cnt"] = cap_rect["count"]
         payload = {
-            "v": 12,
+            "v": 13,
             "lang": cur_lang,
             "clock": format_tr_datetime(cur_lang),
             "time": datetime.now().strftime("%H:%M"),
@@ -1020,7 +1023,9 @@ def main() -> int:
             "exports": exports_mgr.get_payload(),
             "downloads": downloads_mgr.get_payload(),
             "market": market_mgr.get_payload(),
+            "news": news_mgr.get_payload(),
             "sports": sports_mgr.get_payload(),
+            "sign_mascot": cfg_snap.get("sign_mascot", "claude"),
             "wheel": cfg_snap.get("wheel", []),
             "active_scene": "",
             "clipboard": clip_mgr.get_payload(),
@@ -1055,8 +1060,10 @@ def main() -> int:
     agenda.on_change = wake_ev.set
     weather_fetcher.on_change = wake_ev.set
     market_mgr.set_on_update(wake_ev.set)
+    news_mgr.set_on_update(wake_ev.set)
     sports_mgr.set_on_update(wake_ev.set)
     market_mgr.start()
+    news_mgr.start()
     sports_mgr.start()
     ss_sender.on_done = wake_ev.set
     screen_rec.on_change = wake_ev.set
@@ -1125,6 +1132,14 @@ def main() -> int:
             ok_b, new_b, msg = step_brightness(-5)
             if ok_b and new_b >= 0:
                 sys_slow["bright"] = new_b
+        elif action == "bright_set_60":
+            ok_b, new_b, msg = set_brightness(60)
+            if ok_b and new_b >= 0:
+                sys_slow["bright"] = new_b
+        elif action == "bright_set_100":
+            ok_b, new_b, msg = set_brightness(100)
+            if ok_b and new_b >= 0:
+                sys_slow["bright"] = new_b
         elif action == "lock_pc":
             _ok, msg = lock_workstation()
         elif action == "dnd_toggle":
@@ -1147,7 +1162,7 @@ def main() -> int:
         return msg or action
 
     def _trigger_sys_action_async(action: str) -> str:
-        if action == "bright_up_5" or action == "bright_down_5" or action == "audio_next":
+        if action in ("bright_up_5", "bright_down_5", "bright_set_60", "bright_set_100", "audio_next"):
             threading.Thread(target=_run_sys_action, args=(action,), daemon=True).start()
             return action
         return _run_sys_action(action)
@@ -1241,9 +1256,8 @@ def main() -> int:
         manual_macro_until = time.time() + 45.0
         wake_ev.set()
 
-    def _on_studio_page2(idx: int) -> None:
-        p1 = resolve_macro_page_index(user_cfg.get_copy(), current_fg_app, manual_macro_until)
-        user_cfg.set_active_page_2(idx, avoid_idx=p1)
+    def _on_studio_page2(idx: int, from_m1: int | None = None) -> None:
+        user_cfg.set_active_page_2(idx, from_m1=from_m1)
         wake_ev.set()
 
     def _on_weather_update(city: str, lat: float, lon: float) -> None:
@@ -1322,7 +1336,7 @@ def main() -> int:
 
     target = f"USB {args.port}" if args.port else ("USB OTO-ALGI" if use_auto else f"Wi-Fi http://{args.host}")
     print(f"ClawdPad Koprusu basladi -> {target}")
-    print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol/Yukari/Asagi | D P G E B R Y V A M K J O U Z N I Q 1 2 C S F L W T H X")
+    print("Kisayollar: Ctrl+Shift+Alt + Sag/Sol/Yukari/Asagi | D P G E B R Y V A M K J O U Z N I Q 1 2 3 C S F L W T H X")
 
     last_art_hash = ""
     last_logo_hashes = ["", ""]
@@ -1380,9 +1394,9 @@ def main() -> int:
                     cfg_copy = user_cfg.get_copy()
                     n_pages = max(1, len(cfg_copy["macro_pages"]))
                     cur_i = resolve_macro_page_index(cfg_copy, current_fg_app, manual_macro_until)
-                    p2_i = resolve_macro_page_2_index(cfg_copy, cur_i)
+                    from_m1 = int(cfg_copy.get("macro2_from_m1", -1))
                     new_i = (cur_i + delta) % n_pages
-                    if n_pages > 1 and new_i == p2_i:
+                    if n_pages > 1 and from_m1 >= 0 and new_i == (from_m1 % n_pages):
                         new_i = (new_i + (1 if delta >= 0 else -1)) % n_pages
                     user_cfg.set_active_page(new_i)
                     manual_macro_until = time.time() + 45.0
@@ -1401,15 +1415,13 @@ def main() -> int:
                 elif etype == "macro2_page":
                     delta = int(ev.get("dir", 1))
                     cfg_copy = user_cfg.get_copy()
-                    n_pages = max(1, len(cfg_copy["macro_pages"]))
-                    p1_i = resolve_macro_page_index(cfg_copy, current_fg_app, manual_macro_until)
-                    cur2 = resolve_macro_page_2_index(cfg_copy, p1_i)
-                    new2 = (cur2 + delta) % n_pages
-                    if n_pages > 1 and new2 == p1_i:
-                        new2 = (new2 + (1 if delta >= 0 else -1)) % n_pages
-                    user_cfg.set_active_page_2(new2, avoid_idx=p1_i)
+                    pages2 = cfg_copy.get("macro2_pages") or []
+                    n2 = max(1, len(pages2))
+                    cur2 = int(cfg_copy.get("active_macro_page_2", 0)) % n2
+                    new2 = (cur2 + delta) % n2
+                    user_cfg.set_active_page_2(new2, from_m1=-1)
                     wake_ev.set()
-                    print(f"[macro2] sayfa -> {new2 + 1}/{n_pages}")
+                    print(f"[macro2] sayfa -> {new2 + 1}/{n2}")
                 elif etype == "ai_focus":
                     ok = focus_ai_window(active_ai_app[0])
                     print(f"[screen] AI penceresi ({active_ai_app[0]}) one getir -> {'OK' if ok else 'YOK'}")
@@ -1495,6 +1507,9 @@ def main() -> int:
                 elif etype == "market_refresh":
                     market_mgr.request_refresh()
                     wake_ev.set()
+                elif etype == "news_refresh":
+                    news_mgr.request_refresh()
+                    wake_ev.set()
                 elif etype == "sports_refresh":
                     sports_mgr.request_refresh()
                     wake_ev.set()
@@ -1526,6 +1541,11 @@ def main() -> int:
                     wake_ev.set()
                     if hx:
                         print(f"[color] gecmis kopyalandi -> {hx}")
+                elif etype == "color_copy_hex":
+                    hx = str(ev.get("hex") or "").strip().upper()
+                    if hx:
+                        write_clipboard_text(hx)
+                        print(f"[color] palet kopyalandi -> {hx}")
 
             now = time.time()
             if wake_ev.is_set() or (now - last_push >= 1.2):
@@ -1600,7 +1620,7 @@ def main() -> int:
                 )
                 sys_stat = _read_sys_stat()
                 payload = {
-                    "v": 12,
+                    "v": 13,
                     "lang": cur_lang,
                     "clock": format_tr_datetime(cur_lang),
                     "time": datetime.now().strftime("%H:%M"),
@@ -1631,7 +1651,9 @@ def main() -> int:
                     "exports": exports_mgr.get_payload(),
                     "downloads": downloads_mgr.get_payload(),
                     "market": market_mgr.get_payload(),
+                    "news": news_mgr.get_payload(),
                     "sports": sports_mgr.get_payload(),
+                    "sign_mascot": cfg_snap.get("sign_mascot", "claude"),
                     "wheel": cfg_snap.get("wheel", []),
                     "active_scene": active_scene[0],
                     "clipboard": clip_mgr.get_payload(),
@@ -1679,6 +1701,7 @@ def main() -> int:
     finally:
         stop_bg.set()
         market_mgr.stop()
+        news_mgr.stop()
         sports_mgr.stop()
         hotkeys.stop()
         if tray:

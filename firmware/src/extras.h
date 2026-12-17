@@ -22,6 +22,7 @@ bool extrasHasLogo(uint8_t slot);
 void extrasDrawPet(const UiCtx& ctx);
 void extrasDrawGames(const UiCtx& ctx);
 void extrasDrawMarket(const UiCtx& ctx);
+void extrasDrawNews(const UiCtx& ctx);
 void extrasDrawSports(const UiCtx& ctx);
 
 // Ticks (called every frame)
@@ -32,6 +33,7 @@ void extrasTickGames(uint32_t now, Preferences& prefs, bool& forceRender);
 bool extrasTouchPet(int x, int y, uint32_t now, Preferences& prefs, const char*& toastOut);
 bool extrasTouchGames(int x, int y, uint32_t now, Preferences& prefs, const char*& toastOut);
 bool extrasTouchMarket(int x, int y, uint32_t now, const char*& toastOut);
+bool extrasTouchNews(int x, int y, uint32_t now, const char*& toastOut);
 bool extrasTouchSports(int x, int y, uint32_t now, const char*& toastOut);
 
 // Navigation helper check: returns true if caller should navigate prev/next on footer

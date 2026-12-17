@@ -5,7 +5,7 @@
 enum Screen : uint8_t {
   SCR_HOME, SCR_DASH, SCR_PC, SCR_ANTIGRAVITY, SCR_AGENDA, SCR_LIMITS, SCR_MUSIC,
   SCR_MACROS, SCR_MACROS2, SCR_POMODORO, SCR_MIXER, SCR_SCENES, SCR_DOWNLOADS,
-  SCR_PET, SCR_GAMES, SCR_MARKET, SCR_SPORTS,
+  SCR_PET, SCR_GAMES, SCR_MARKET, SCR_NEWS, SCR_SPORTS,
   SCR_TIMER, SCR_CALC, SCR_VOICE, SCR_CAPTURE, SCR_EXPORTS, SCR_CLIPBOARD,
   SCR_COLOR, SCR_CHECKLIST, SCR_SIGN, SCR_FACE_MENU,
   SCR_RENDER, SCR_LIVE,
@@ -34,6 +34,7 @@ struct UiCtx {
   uint8_t faceTheme = 0;
   bool faceAuto = true;
   uint8_t faceMenuPage = 0;
+  bool colorPaletteView = false;
   int16_t calcSec = 60;
   uint8_t calcTarget = 0;
   int8_t macroFlash = -1;
@@ -50,3 +51,4 @@ struct UiCtx {
 void uiBegin(TFT_eSPI& tft);
 void uiRender(const UiCtx& ctx);
 int  uiSessionCount();
+void uiColorPaletteHex(int cardIdx, char* out, size_t cap);
