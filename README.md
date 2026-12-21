@@ -141,7 +141,7 @@ flowchart LR
 
     X["460800 baud USB Serial<br/>(veya İsteğe Bağlı Wi-Fi HTTP)"]
 
-    subgraph CYD["ESP32-2432S028R (CYD 2.8&quot;)"]
+    subgraph CYD["ESP32-2432S028R · CYD 2.8 inç"]
         LCD["320×240 TFT UI<br/>27 Ekran · 0 Kaydırma"]
         LED["Arka RGB LED<br/>Durum / Uyarı / Müzik Ritim"]
         TCH["Dirençsel Dokunmatik<br/>(Yalnızca Bas / Basılı Tut)"]
@@ -151,7 +151,7 @@ flowchart LR
     B --> X
     C --> X
     D --> X
-    S <--> PC
+    S <--> X
     X <--> LCD
     X --> LED
     TCH --> X
