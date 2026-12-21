@@ -1,7 +1,7 @@
 """Global Windows hotkeys using pure ctypes (no admin rights or extra deps).
 
 Uses Ctrl + Shift + Alt combinations to avoid conflicts with Windows,
-Premiere Pro, After Effects, DaVinci Resolve, VS Code, Chrome, Spotify, and Beyin (Ctrl+Alt+B).
+Premiere Pro, After Effects, DaVinci Resolve, VS Code, Chrome, and Spotify.
 
 Bindings:
   Ctrl + Shift + Alt + Right -> "next"        (next screen)
@@ -19,7 +19,7 @@ Bindings:
   Ctrl + Shift + Alt + M     -> "music"       (3D Vinyl Music Player)
   Ctrl + Shift + Alt + K     -> "macros"      (Dynamic Macro Pad)
   Ctrl + Shift + Alt + C     -> "checklist"   (Export Pre-Flight Checklist)
-  Ctrl + Shift + Alt + S     -> "sign"        (Dorm ON AIR / Focus Sign)
+  Ctrl + Shift + Alt + S     -> "sign"        (Room ON AIR / Focus Sign)
   Ctrl + Shift + Alt + F     -> "face"        (toggle Full-Screen Face ON/OFF)
   Ctrl + Shift + Alt + L     -> "led_mode"    (cycle back RGB LED mode)
   Ctrl + Shift + Alt + V     -> "voice"       (open Voice Ideas screen / toggle rec)

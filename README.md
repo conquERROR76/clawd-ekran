@@ -1,18 +1,19 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="ClawdPad Hero Banner" width="100%" />
+<img src="docs/images/banner.png" alt="ClawdPad v1 Banner" width="100%" />
 
 # ClawdPad
 
-**ESP32-2432S028R ("Cheap Yellow Display" / CYD) için Masaüstü Akıllı Kontrol Deck'i, 3D Plak & Senkron Söz Oynatıcısı, Canlı PC Telemetrisi ve Çoklu Makro İstasyonu**
+**ESP32-2432S028R ("Cheap Yellow Display" / CYD 2.8") için Masaüstü Akıllı Kontrol Deck'i, 3D Plak & Senkron Söz Oynatıcısı, Canlı PC Telemetrisi ve Çoklu Makro İstasyonu**
 
-[![Donanım](https://img.shields.io/badge/ESP32--2432S028R-CYD%202.8%22-D97757?style=for-the-badge&logo=espressif&logoColor=white)](#sistem-mimarisi)
-[![Sürüm](https://img.shields.io/badge/Sürüm-v1.0.0%20Portable-1DB954?style=for-the-badge&logo=github&logoColor=white)](https://github.com/conquERROR76/clawd-ekran/releases)
+[![Donanım](https://img.shields.io/badge/ESP32--2432S028R-CYD%202.8%22-D97757?style=for-the-badge&logo=espressif&logoColor=white)](#uyumlu-ekran-modelleri)
+[![Sürüm](https://img.shields.io/badge/Sürüm-v1%20Portable-1DB954?style=for-the-badge&logo=github&logoColor=white)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-bykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/bykyo)
 [![Python](https://img.shields.io/badge/Python-3.12%20·%20Zero--Deps-60A5FA?style=for-the-badge&logo=python&logoColor=white)](#hızlı-kurulum)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#hızlı-kurulum)
 [![Lisans](https://img.shields.io/badge/Lisans-MIT-94A3B8?style=for-the-badge)](LICENSE)
 
-[Ekranlar & Özellikler](#ekranlar--özellikler) · [ClawdPad Studio](#clawdpad-studio) · [Sistem Mimarisi](#sistem-mimarisi) · [Tüm Kısayollar (33)](#33-çakışmasız-global-kısayol) · [Hızlı Kurulum](#hızlı-kurulum)
+[Ekranlar](#ekranlar--özellikler) · [Uyumlu Ekranlar](#uyumlu-ekran-modelleri) · [3D Kasa (STL/3MF)](#3d-yazdırılabilir-kasa-stl--3mf) · [ClawdPad Studio](#clawdpad-studio) · [Telegram Kurulumu](#i̇steğe-bağlı-telegram-botu-kurulumu) · [Kısayollar (33)](#33-çakışmasız-global-kısayol) · [Kurulum](#hızlı-kurulum)
 
 </div>
 
@@ -25,7 +26,7 @@
 ## Ekranlar & Özellikler
 
 <p align="center">
-  <img src="docs/images/screens_showcase.png" alt="ClawdPad Ekran Vitrini" width="92%" />
+  <img src="docs/images/screens_showcase.png" alt="ClawdPad Gerçek 320x240 Ekran Vitrini" width="95%" />
 </p>
 
 ### 1. Medya, Ritim LED & Senkron Şarkı Sözleri
@@ -44,13 +45,13 @@
 | **Üçlü AI Limitler (`SCR_LIMITS`)** | **Claude**, **Antigravity** ve **Codex** 3'lü bölünmüş kota kartı (`PC` ekranında işlemci adı + ↓ DL / ↑ UL okları). |
 | **Gece Modu & Günün Olayları** | `SCR_NIGHT` ve `SCR_DASH`'te yağmur/kar partikül animasyonu; Tamagotchi'de günlük `2500ml` su takibi (`+250ml SU`), esneme uyarısı ve maç/piyasa/hava olaylarına anlık maskot tepkileri. |
 | **Antigravity 4'lü Otomatik Kota** | `agy usage --json` çıktısını her 120 saniyede bir sıfır token maliyetle okuyarak **Gemini** ve **Claude/GPT** 5 saatlik + haftalık kotalarını anlık senkronize eder. |
-| **Bölünmüş Sesli Fikir Kaydedici** | Üstte iki büyük **BAŞLAT** / **DURDUR** butonu, altta yerel `faster-whisper` ile yazıya çevrilmiş sesli notların kaydırılabilir Markdown arşivi. |
+| **Bölünmüş Sesli Fikir Kaydedici** | Üstte iki büyük **BAŞLAT** / **DURDUR** butonu, altta yerel `faster-whisper` (`CLAWDPAD_WHISPER_DIR` veya `~/.cache/clawdpad/whisper`) ile yazıya çevrilmiş sesli notların kaydırılabilir Markdown arşivi. |
 | **Kişisel Google Takvim (`.ics`)** | Web kurulumundan veya Studio'dan kendi gizli `.ics` takvim URL'ini bağla; kişisel veriler yalnızca yerel bilgisayarda (`calendar_config.json`) tutulur, repo ile paylaşılmaz. |
 
 ### 3. Kurgu, Tasarım & Çift Makro İstasyonu
 | Özellik | Detay |
 | :--- | :--- |
-| **SS, Çift Monitör & Tam Ekran Kayıt (`SCR_CAPTURE`)** | Sol tuşla orijinal kalite PNG SS → Telegram; sağ üstle Windows Tam Ekran Kaydı (`Win+Shift+R`) → **Bitir & Telegram** veya **Çöp Kutusuna Taşı**; alt orta butonla çoklu monitör seçimi (**E1 / E2 / TUM**). |
+| **SS, Çift Monitör & Tam Ekran Kayıt (`SCR_CAPTURE`)** | *(İsteğe bağlı Telegram botu gerektirir)* Sol tuşla orijinal kalite PNG SS → Telegram; sağ üstle Windows Tam Ekran Kaydı (`Win+Shift+R`) → **Bitir & Telegram** veya **Çöp Kutusuna Taşı**; alt orta butonla çoklu monitör seçimi (**E1 / E2 / TUM**). |
 | **Çift Bağımsız Makro Ekranı (`K` & `J`)** | **Makro 1** ön plandaki `.exe` uygulamasına göre otomatik değişir; **Makro 2** ise özel **2 Sayfalı 3×2 Sistem & Ses** setiyle (Sayfa 1: Ses Çıkışı, Mik Sustur, Ekran Kilit, Parlak %60, Parlak %100, Sesi Kapat · Sayfa 2: DND, Gece Işığı, Ses -%5/+%5, Ekran Seç, Pomodoro) gelir; istenirse Studio'dan Makro 1 sayfası ödünç alınabilir (`Ctrl+Alt+Del` dahil özel sistem kısayolları desteklenir). |
 | **Pomodoro & Mini Sistem Ses Mikseri (`O` & `U`)** | **Pomodoro (`O`)** `25/5` veya `50/10` odak halkası sunar; **Ses Mikseri (`U`)** dokunmatik ana ses & parlaklık çubuğu + Ses Çıkışı / Mikrofon / Odak (DND) kontrolü sağlar. |
 | **Gelişmiş Arka RGB LED Stüdyosu** | Studio üzerinden **Sistem (Otomatik)**, **Sabit Özel Renk (HEX/Seçici)**, **Gökkuşağı**, **Nefes Alma**, **2700K Sıcak Lamba**, **Stüdyo D65 (6500K)**, **Siber Nabız** veya **Kapalı** modları + parlaklık (`%10–%100`) anında seçilebilir. |
@@ -62,18 +63,67 @@
 
 ---
 
-## ClawdPad Studio
+## Uyumlu Ekran Modelleri
+
+| Durum | Kart / Model | Panel / Dokunmatik | Firmware Hedefi |
+| :---: | :--- | :--- | :--- |
+| ✅ | **ESP32-2432S028R** — Orijinal CYD (Tek **Micro-USB**) | 2.8" `320×240` **ILI9341** · XPT2046 dirençsel | `env: cyd` |
+| ✅ | **ESP32-2432S028R** — Orijinal CYD (**Ters Renk** panel) | 2.8" `320×240` **ILI9341** (negatif renk) · XPT2046 | `env: cyd_inv` *(veya `BOOT` 1.5s)* |
+| ✅ | **ESP32-2432S028R** — Çift USB (**Micro-USB + USB-C**) | 2.8" `320×240` **ST7789** · XPT2046 dirençsel | `env: cyd2usb` |
+| ❌ | `ESP32-2432S028C` | Kapasitif dokunmatik (`CST820`) | Uyumsuz |
+| ❌ | 2.4" / 3.2" / 3.5" CYD varyantları | Farklı pinout veya çözünürlük | Uyumsuz |
+| ❌ | ESP32-S3 RGB paralel dokunmatik kartlar | Farklı sürücü ve mimari | Uyumsuz |
+
+> **Kablo Notu:** Bağlantı için mutlaka **veri aktaran (data)** bir USB kablosu kullanın; yalnızca şarj eden kablolar bilgisayarda COM portu açmaz.
+
+---
+
+## 3D Yazdırılabilir Kasa (STL & 3MF)
 
 <p align="center">
-  <img src="docs/images/studio_preview.png" alt="ClawdPad Studio Masaüstü Kontrol Paneli" width="92%" />
+  <img src="docs/images/case_3d_preview.png" alt="ClawdPad 3D Yazdırılabilir Kasa Önizlemesi" width="92%" />
 </p>
+
+`ESP32-2432S028R` (2.8" CYD — tek veya çift USB varyantları) için maskot şeklinde, **sağ kenarı düz (USB-flush)** iki parçalı kasa dosyaları [`3d_case/`](3d_case/) klasöründedir. Düz sağ kenar sayesinde **90° L-tipi** Type-C kabloları gövdeye çarpmadan tam oturur.
+
+| Dosya | Açıklama |
+| :--- | :--- |
+| [`3d_case/ClawdPad_CYD_Front_USBflush.stl`](3d_case/ClawdPad_CYD_Front_USBflush.stl) | Ön kapak (ekran çerçevesi + maskot ayakları) |
+| [`3d_case/ClawdPad_CYD_Back_USBflush.stl`](3d_case/ClawdPad_CYD_Back_USBflush.stl) | Arka kapak (düz USB-flush yan duvar) |
+| [`3d_case/ClawdPad_CYD_Case_USBflush_PLA.3mf`](3d_case/ClawdPad_CYD_Case_USBflush_PLA.3mf) | Baskıya hazır 2 parçalı PLA 3MF projesi |
+
+- **Önerilen baskı ayarları:** PLA (terracotta `#D97757` önerilir) · `0.20 mm` katman · `%15–%20` dolgu · `3` duvar · **Destek gerekmez**.
+
+---
+
+## ClawdPad Studio
 
 Kurulum gerektirmeyen özel logolu taşınabilir **`ClawdPad_Studio.exe`** (GitHub **Releases** sayfasından indirilebilir) ve dahili yerel web paneli (`http://127.0.0.1:8765`):
 
+<p align="center">
+  <img src="docs/images/studio_preview.png" alt="ClawdPad Studio — Makro Stüdyosu (Gerçek Uygulama Ekranı)" width="94%" />
+</p>
+
+<p align="center">
+  <img src="docs/images/studio_signs.png" alt="ClawdPad Studio — Oda Tabelaları ve Arka RGB LED Stüdyosu" width="94%" />
+</p>
+
 - `2×2`, `3×2`, `3×3`, `4×2`, `4×3` esnek makro ızgara düzenleyici ve `12` adede kadar uygulama profili
-- Canlı `320×240` CYD donanım önizleme ekranı
+- Canlı `320×240` CYD donanım önizleme ekranı ve üst barda **`☕ Buy Me a Coffee`** destek bağlantısı
 - Tek tıkla tuş kombinasyonu kaydedici, `7` buton rengi ve JSON ayar dışa/içe aktarma
 - İnternet veya harici bulut bağımlılığı olmadan tamamen yerelde çalışır
+
+---
+
+## İsteğe Bağlı Telegram Botu Kurulumu
+
+<p align="center">
+  <img src="docs/images/studio_telegram_setup.png" alt="ClawdPad Studio — Telegram Botu Kurulum Sihirbazı" width="92%" />
+</p>
+
+- ClawdPad ilk açılışta Telegram botu kurulu değilse **"Telegram Botu Kurulsun mu?"** sihirbazını açar.
+- **Botu kurmak istersen:** [`@BotFather`](https://t.me/BotFather) → `/newbot` → API Token'ı yapıştır → bota `/start` yaz → otomatik hesap onayı ve test mesajıyla ~1 dakikada hazır! Token yalnızca kendi bilgisayarındaki `telegram_config.json` dosyasında saklanır (`.gitignore`'dadır).
+- **Kurmak istemezsen:** Sihirbaz nazikçe bir kez daha onay ister; onaylarsan Telegram gerektiren **Ekran Görüntüsü & Kayıt (`capture`)** ve **Telegram Export Geçmişi (`exports`)** ekranlarının tiki otomatik olarak kaldırılır ki gereksiz yere görmeyesin. İstediğin zaman **Kurulum** sekmesinden sonradan ekleyebilirsin.
 
 ---
 
@@ -92,7 +142,7 @@ flowchart LR
     X["460800 baud USB Serial<br/>(veya İsteğe Bağlı Wi-Fi HTTP)"]
 
     subgraph CYD["ESP32-2432S028R (CYD 2.8&quot;)"]
-        LCD["320×240 TFT UI<br/>16+ Ekran · 0 Kaydırma"]
+        LCD["320×240 TFT UI<br/>27 Ekran · 0 Kaydırma"]
         LED["Arka RGB LED<br/>Durum / Uyarı / Müzik Ritim"]
         TCH["Dirençsel Dokunmatik<br/>(Yalnızca Bas / Basılı Tut)"]
     end
@@ -124,13 +174,13 @@ Tüm kısayollar **`Ctrl + Shift + Alt + ...`** kombinasyonuyla çalışır; Win
 | **Ana & Bilgi** | `Ctrl + Shift + Alt + P` | **PC Durumu** (CPU Adı, GPU % & °C, VRAM, RAM, ↓ DL / ↑ UL Ağ, Disk C:) |
 | **Ana & Bilgi** | `Ctrl + Shift + Alt + G` | **Antigravity 4'lü Kota** (Gemini & Claude/GPT 5s + 7g) |
 | **Ana & Bilgi** | `Ctrl + Shift + Alt + A` | **Ajanda** (Google Takvim yaklaşan etkinlikler) |
-| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + Y` | **Yakala & Kayıt** (SS → Telegram + Tam Ekran Video Kaydı → Telegram / Çöp) |
-| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + X` | **Anlık Orijinal Kalite SS → Telegram** |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + Y` | **Yakala & Kayıt** *(Telegram opsiyonel)* (SS → TG + Tam Ekran Video Kaydı → TG / Çöp) |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + X` | **Anlık Orijinal Kalite SS → Telegram** *(Telegram opsiyonel)* |
 | **Yakalama & Araçlar** | `Ctrl + Shift + Alt + R` | **Canlı Renk Seçici & 4'lü Palet** (`HEX / RGB / CMYK / HSL` + RGB LED) |
 | **Yakalama & Araçlar** | `Ctrl + Shift + Alt + B` | **Canlı Pano, Sabit Kalıplar & QR Kod** (Üstte sabit kalıplar + onaylı QR) |
 | **Yakalama & Araçlar** | `Ctrl + Shift + Alt + N` | **Son İndirilenler** (Klasörde Aç & Telegram'a At) |
 | **Yakalama & Araçlar** | `Ctrl + Shift + Alt + Z` | **Çalışma Sahneleri** (`Kurgu / Tasarım / Odak / Gece` tek dokunuş) |
-| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + E` | **Telegram Export Geçmişi** (Tek dokunuşla tekrar gönder) |
+| **Yakalama & Araçlar** | `Ctrl + Shift + Alt + E` | **Telegram Export Geçmişi** *(Telegram opsiyonel)* (Tek dokunuşla tekrar gönder) |
 | **Kurgu & Ses** | `Ctrl + Shift + Alt + M` | **3D Dönen Plak** & LRCLIB Senkron Sözler |
 | **Kurgu & Ses** | `Ctrl + Shift + Alt + K` | **Makro Pedi 1** (Ön plandaki uygulamaya göre otomatik set) |
 | **Kurgu & Ses** | `Ctrl + Shift + Alt + J` | **Makro Pedi 2** (**2 Sayfa 3×2 Sistem & Ses**: Ses Çıkışı, Mik, Kilit, Parlak %60/%100, Mute) |
@@ -153,13 +203,13 @@ Tüm kısayollar **`Ctrl + Shift + Alt + ...`** kombinasyonuyla çalışır; Win
 ## Hızlı Kurulum
 
 ### Seçenek 1 — Taşınabilir Windows Uygulaması (Önerilen)
-1. [Releases (v1.0.0)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.0.0) sayfasından **`ClawdPad_Studio_v1.0.0_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
-2. ESP32 CYD kartını Type-C / Micro-USB kablosuyla bilgisayara bağlayın.
-3. **`ClawdPad_Studio.exe`** dosyasını çalıştırın; COM portu (`CH340`/`CP210x`) otomatik algılanır ve Studio paneli `http://127.0.0.1:8765` adresinde açılır.
+1. [Releases (v1)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1) sayfasından **`ClawdPad_Studio_v1_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
+2. ESP32 CYD kartını veri aktaran Type-C / Micro-USB kablosuyla bilgisayara bağlayın.
+3. **`ClawdPad_Studio.exe`** dosyasını çalıştırın; COM portu (`CH340`/`CP210x`) otomatik algılanır, Studio paneli `http://127.0.0.1:8765` adresinde açılır ve Telegram kurulum sihirbazı ilk açılışta size sorar.
 
 ### Seçenek 2 — Kaynak Koddan Çalıştırma & Firmware Yükleme
 ```powershell
-# 1. Firmware derleme (PlatformIO — env: cyd2usb / cyd)
+# 1. Firmware derleme (PlatformIO — env: cyd / cyd_inv / cyd2usb)
 python -m platformio run -d firmware -e cyd2usb
 
 # 2. Donanıma yazma (kart BOOT+RESET ile bootloader modundayken COM9 örneği)
@@ -173,6 +223,16 @@ python -u bridge\kopru.py --auto --open-studio
 ```
 
 ---
+
+## Destek Ol
+
+ClawdPad tamamen ücretsiz ve açık kaynaklıdır. İşine yaradıysa ve geliştirmeye destek olmak istersen bir kahve ısmarlayabilirsin ☕
+
+<p align="center">
+  <a href="https://buymeacoffee.com/bykyo">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-buymeacoffee.com%2Fbykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
+  </a>
+</p>
 
 ## Lisans
 

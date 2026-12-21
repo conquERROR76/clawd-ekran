@@ -1,7 +1,7 @@
 """Thread-safe persistent user configuration for Clawd Ekran Studio & Bridge.
 
 Stores macro pages (dynamic cols x rows grids), Antigravity 4-quota gauges,
-and dorm sign preferences in bridge/config_user.json. Auto-seeds sensible defaults
+and room sign preferences in bridge/config_user.json. Auto-seeds sensible defaults
 if config_user.json does not exist yet so fresh GitHub clones work immediately.
 """
 from __future__ import annotations
@@ -38,7 +38,7 @@ DEFAULT_SCREENS: list[dict[str, Any]] = [
     {"id": "antigravity", "label": "Antigravity Kota (4 Halka)", "enabled": True},
     {"id": "agenda", "label": "Ajanda & Hatırlatıcı", "enabled": True},
     {"id": "music", "label": "Medya Kontrol (Plak & Söz)", "enabled": True},
-    {"id": "capture", "label": "Ekran Görüntüsü & Kayıt", "enabled": True},
+    {"id": "capture", "label": "Ekran Görüntüsü & Kayıt (Telegram)", "enabled": True},
     {"id": "color", "label": "Canlı Renk Seçici", "enabled": True},
     {"id": "market", "label": "Canlı Piyasa & Grafik", "enabled": True},
     {"id": "news", "label": "Türkiye & Dünya Haberleri", "enabled": True},
@@ -52,13 +52,13 @@ DEFAULT_SCREENS: list[dict[str, Any]] = [
     {"id": "mixer", "label": "Mini Sistem Ses Mikseri", "enabled": True},
     {"id": "clipboard", "label": "Anında Pano & QR", "enabled": True},
     {"id": "downloads", "label": "Son İndirilenler (Downloads)", "enabled": True},
-    {"id": "exports", "label": "Export Geçmişi", "enabled": True},
+    {"id": "exports", "label": "Telegram Export Geçmişi", "enabled": True},
     {"id": "voice", "label": "Sesli Not", "enabled": True},
     {"id": "timer", "label": "Kurgu Süresi", "enabled": True},
     {"id": "calc", "label": "Kurgu Hesap", "enabled": True},
     {"id": "checklist", "label": "Export Kontrol Listesi", "enabled": True},
     {"id": "limits", "label": "AI Limitler (Claude/AGY/Codex)", "enabled": True},
-    {"id": "sign", "label": "Kapı Tabelası (15 Mod)", "enabled": True},
+    {"id": "sign", "label": "Oda Tabelası (15 Mod)", "enabled": True},
 ]
 
 _SIGN_MASCOTS = (
@@ -262,11 +262,12 @@ def default_config() -> dict[str, Any]:
             "tf": "1d",
         },
         "sports": {
-            "league": "tur.1",
-            "team_id": "1895",
-            "team_name": "Beşiktaş",
+            "league": "esp.1",
+            "team_id": "86",
+            "team_name": "Real Madrid",
             "demo_live": False,
         },
+        "telegram_setup_status": "pending",
         "wheel": ["Pizza", "Burger", "Tavuk", "Makarna", "Suşi", "Ev Yemeği"],
         "led": copy.deepcopy(_DEFAULT_LED),
         "screens": copy.deepcopy(DEFAULT_SCREENS),
@@ -386,9 +387,9 @@ def _normalize_sports(raw_sp: Any, base_sp: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(raw_sp, dict):
         return copy.deepcopy(base_sp)
     return {
-        "league": str(raw_sp.get("league") or base_sp["league"]).strip()[:24] or "tur.1",
-        "team_id": str(raw_sp.get("team_id") or base_sp["team_id"]).strip()[:16] or "1895",
-        "team_name": str(raw_sp.get("team_name") or base_sp["team_name"]).strip()[:28] or "Beşiktaş",
+        "league": str(raw_sp.get("league") or base_sp["league"]).strip()[:24] or "esp.1",
+        "team_id": str(raw_sp.get("team_id") or base_sp["team_id"]).strip()[:16] or "86",
+        "team_name": str(raw_sp.get("team_name") or base_sp["team_name"]).strip()[:28] or "Real Madrid",
         "demo_live": bool(raw_sp.get("demo_live", False)),
     }
 
@@ -422,6 +423,11 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         "sign_mascot": sm_val,
         "capture_monitor": str(raw.get("capture_monitor") or "1").strip().lower()[:8] or "1",
         "lang": lang_val,
+        "telegram_setup_status": (
+            str(raw.get("telegram_setup_status") or "pending").strip().lower()
+            if str(raw.get("telegram_setup_status") or "pending").strip().lower() in ("pending", "configured", "declined")
+            else "pending"
+        ),
         "pinned_snippets": _normalize_pinned(raw.get("pinned_snippets"), base["pinned_snippets"]),
         "market": _normalize_market(raw.get("market"), base["market"]),
         "sports": _normalize_sports(raw.get("sports"), base["sports"]),
@@ -630,6 +636,24 @@ class UserConfig:
             self._version += 1
             self.path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
             return val
+
+    def set_telegram_setup(self, status: str, enable_tg_screens: bool | None = None) -> dict[str, Any]:
+        with self._lock:
+            st = str(status or "pending").strip().lower()
+            if st not in ("pending", "configured", "declined"):
+                st = "pending"
+            self._data["telegram_setup_status"] = st
+            if enable_tg_screens is not None:
+                tg_ids = {"capture", "exports"}
+                for s in self._data.get("screens", []):
+                    if isinstance(s, dict) and s.get("id") in tg_ids:
+                        s["enabled"] = bool(enable_tg_screens)
+                if not any(bool(s.get("enabled")) for s in self._data.get("screens", []) if isinstance(s, dict)):
+                    if self._data.get("screens"):
+                        self._data["screens"][0]["enabled"] = True
+            self._version += 1
+            self.path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
+            return copy.deepcopy(self._data)
 
     def get_antigravity_payload(self) -> dict[str, Any]:
         with self._lock:

@@ -18,3 +18,8 @@ bridge/__pycache__/
 *.pyc
 bridge/edit_timer.json
 bridge/limits_manual.json
+bridge/telegram_config.json
+telegram_config.json
+bridge/telegram_exports.log
+telegram_exports.log
+test_once.json

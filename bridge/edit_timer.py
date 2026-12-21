@@ -58,7 +58,7 @@ def _extract_project(fg_exe: str, win_title: str) -> str:
         return TRACKED_APPS[fg_exe][1]
     t = win_title.strip()
     if fg_exe == "adobe premiere pro.exe":
-        # "Adobe Premiere Pro 2025 - C:\...\Fikret_Beton.prproj *"
+        # "Adobe Premiere Pro 2025 - C:\...\MyProject.prproj *"
         t = re.sub(r"^Adobe Premiere Pro[^-]*-\s*", "", t, flags=re.I)
         t = t.rstrip(" *")
         if "\\" in t or "/" in t:

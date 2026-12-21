@@ -7,16 +7,11 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-from ctypes import wintypes
 from datetime import datetime
 import json
-import os
 from pathlib import Path
 import threading
 from typing import Any
-import urllib.error
-import urllib.request
-import uuid
 
 from PIL import ImageGrab
 
@@ -25,9 +20,7 @@ try:
 except ImportError:
     resolve_capture_rect = None  # type: ignore
 
-SECRET = Path.home() / ".claude" / "telegram" / "gizli.json"
-TG_LOG_ENV = os.environ.get("CLAWDPAD_TG_LOG", "").strip()
-TG_LOG = Path(TG_LOG_ENV) if TG_LOG_ENV else (Path.home() / ".clawdpad" / "telegram" / "gonderilenler.log")
+from telegram_mgr import TelegramManager
 
 
 def _enable_dpi_aware() -> None:
@@ -71,31 +64,12 @@ def capture_lossless_png(out_dir: Path, monitor_sel: str | int = "1") -> tuple[P
     return out_path, w, h, title
 
 
-def _send_telegram_document(token: str, chat_id: str, file_path: Path, caption_txt: str) -> None:
-    boundary = uuid.uuid4().hex
-    parts = [
-        f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat_id}\r\n'.encode("utf-8"),
-        f'--{boundary}\r\nContent-Disposition: form-data; name="caption"\r\n\r\n{caption_txt}\r\n'.encode("utf-8"),
-        (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{file_path.name}"\r\n'
-            f'Content-Type: image/png\r\n\r\n'
-        ).encode("utf-8"),
-        file_path.read_bytes(),
-        f"\r\n--{boundary}--\r\n".encode("utf-8"),
-    ]
-    body = b"".join(parts)
-    req = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendDocument",
-        data=body,
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-    )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        res = json.loads(resp.read().decode("utf-8", errors="ignore"))
-        if not res.get("ok"):
-            raise RuntimeError(res.get("description") or "Telegram sendDocument failed")
-
-
-def capture_and_send(out_dir: Path, dry: bool = False, monitor_sel: str | int = "1") -> dict[str, Any]:
+def capture_and_send(
+    out_dir: Path,
+    dry: bool = False,
+    monitor_sel: str | int = "1",
+    tg_mgr: TelegramManager | None = None,
+) -> dict[str, Any]:
     png_path, w, h, win_title = capture_lossless_png(out_dir, monitor_sel=monitor_sel)
     kb = max(1, png_path.stat().st_size // 1024)
     caption_txt = (
@@ -106,28 +80,16 @@ def capture_and_send(out_dir: Path, dry: bool = False, monitor_sel: str | int = 
     if dry:
         return {"ok": True, "path": str(png_path), "size": f"{w}x{h}", "kb": kb, "win": win_title}
 
-    if not SECRET.exists():
-        raise FileNotFoundError("Telegram gizli.json bulunamadı")
-    sec = json.loads(SECRET.read_text(encoding="utf-8"))
-    token = sec.get("token")
-    chat_id = sec.get("chat_id")
-    if not token or not chat_id:
-        raise ValueError("Telegram token veya chat_id eksik")
-
-    _send_telegram_document(token, str(chat_id), png_path, caption_txt)
-    try:
-        if TG_LOG.parent.exists():
-            with TG_LOG.open("a", encoding="utf-8") as fh:
-                fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}\tgönderildi\t{png_path}\n")
-    except Exception:
-        pass
+    mgr = tg_mgr or TelegramManager()
+    mgr.send_document(png_path, caption_txt)
     return {"ok": True, "path": str(png_path), "size": f"{w}x{h}", "kb": kb, "win": win_title}
 
 
 class ScreenshotSender:
-    def __init__(self, out_dir: Path, on_done=None):
+    def __init__(self, out_dir: Path, on_done=None, tg_mgr: TelegramManager | None = None):
         self.out_dir = out_dir
         self.on_done = on_done
+        self.tg_mgr = tg_mgr or TelegramManager()
         self._lock = threading.Lock()
         self.busy = False
         self.last_msg = ""
@@ -145,7 +107,7 @@ class ScreenshotSender:
 
         def _worker() -> None:
             try:
-                res = capture_and_send(self.out_dir, dry=False, monitor_sel=monitor_sel)
+                res = capture_and_send(self.out_dir, dry=False, monitor_sel=monitor_sel, tg_mgr=self.tg_mgr)
                 self.last_msg = f"SS atıldı ({res['size']})"
                 print(f"[ss] Orijinal kalite Telegram'a gonderildi -> {Path(res['path']).name} ({res['size']}, {res['kb']} KB)")
             except Exception as e:

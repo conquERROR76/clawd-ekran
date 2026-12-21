@@ -140,6 +140,7 @@
         <span slot="not-allowed" class="warn" data-i18n="https">This page must be opened over https.</span>
       </esp-web-install-button>
       <p class="note" style="margin-top:12px" data-i18n="port">Pick <code>USB-SERIAL CH340</code> or <code>CP210x</code>. If it won't connect, hold <b>BOOT</b> on the back and try again.</p>
+      <p class="note" data-i18n="compat"><b>Compatible:</b> ESP32-2432S028R (2.8&quot; 320×240, XPT2046 resistive touch) — single micro USB (<code>cyd</code>/<code>cyd_inv</code>) &amp; dual USB Type-C (<code>cyd2usb</code>). <b>Not compatible:</b> capacitive <code>S028C</code>, 2.4&quot;/3.2&quot;/3.5&quot; or ESP32-S3 RGB boards. · <a href="https://github.com/conquERROR76/clawd-ekran/tree/main/3d_case">3D printable case (STL &amp; 3MF)</a></p>
       <p class="note" data-i18n="invert">Colors look inverted afterwards? Hold <b>BOOT</b> for 2 seconds and release; the board remembers it.</p>
     </li>
 
@@ -181,7 +182,7 @@
   </ol>
 
   <footer>
-    <p data-i18n="source"><a href="https://github.com/conquERROR76/clawd-ekran">Source code and guide on GitHub</a> · MIT license</p>
+    <p data-i18n="source"><a href="https://github.com/conquERROR76/clawd-ekran">Source code and guide on GitHub</a> · <a href="https://buymeacoffee.com/bykyo" target="_blank" rel="noopener">☕ Buy Me a Coffee</a> · MIT license</p>
   </footer>
 </main>
 <script>
@@ -295,6 +296,7 @@
     unsupported: 'Bu tarayıcı yükleme yapamaz. Chrome veya Edge ile açın.',
     https: 'Bu sayfa https üzerinden açılmalıdır.',
     port: '<code>USB-SERIAL CH340</code> veya <code>CP210x</code> portunu seç. Bağlanmazsa arkadaki <b>BOOT</b> tuşuna basılı tutup tekrar dene.',
+    compat: '<b>Uyumlu:</b> ESP32-2432S028R (2.8&quot; 320×240, XPT2046 dirençsel dokunmatik) — tek micro USB (<code>cyd</code>/<code>cyd_inv</code>) ve çift USB Type-C (<code>cyd2usb</code>). <b>Uyumsuz:</b> kapasitif <code>S028C</code>, 2.4&quot;/3.2&quot;/3.5&quot; veya ESP32-S3 RGB kartlar. · <a href="https://github.com/conquERROR76/clawd-ekran/tree/main/3d_case">3D yazdırılabilir kasa (STL &amp; 3MF)</a>',
     invert: 'Renkler fotoğraf negatifi gibi görünürse <b>BOOT</b> tuşuna 2 saniye basıp bırak; kart ayarı hatırlar.',
     s2h: 'Şehrini seç ve takvimini bağla',
     s2p: '2. Ana Ekran seçtiğin şehrin sıcaklığını, hava kalitesini (AQI) ve yağmur ihtimalini ücretsiz Open-Meteo üzerinden gösterir:',
@@ -309,7 +311,7 @@
     download: 'ClawdPad Studio İndir',
     wifiNote: '<b>İsteğe bağlı Wi-Fi modu:</b> Kartta <b>BOOT</b> tuşuna 5 saniye basılı tut (veya <code>Ctrl+Shift+Alt+W</code>), telefondan <code>ClawdPad-Setup</code> ağına bağlanıp ev Wi-Fi’ni gir.',
     sourceRun: '<b>Kaynak koddan / Antigravity hook:</b> <code>python bridge/kopru.py --auto --open-studio</code> çalıştır ve Studio’daki Kurulum sekmesinden tek tıkla Antigravity Hook’unu kur.',
-    source: '<a href="https://github.com/conquERROR76/clawd-ekran">Kaynak kod ve rehber GitHub’da</a> · MIT lisansı',
+    source: '<a href="https://github.com/conquERROR76/clawd-ekran">Kaynak kod ve rehber GitHub’da</a> · <a href="https://buymeacoffee.com/bykyo" target="_blank" rel="noopener">☕ Buy Me a Coffee</a> · MIT lisansı',
   };
 
   const nodes = [...document.querySelectorAll('[data-i18n]')];

@@ -1,26 +1,19 @@
 """Telegram Export History & One-Tap Resend Manager for ClawdPad.
 
-Reads configurable Telegram notification log (CLAWDPAD_TG_LOG or ~/.clawdpad/telegram),
-collects recent exports delivered since Windows boot, and resends via gonder.py if present.
+Reads the local ClawdPad Telegram delivery log (CLAWDPAD_TG_LOG or
+telegram_exports.log next to the app), collects recent exports delivered since
+Windows boot, and resends directly via TelegramManager.
 """
 from __future__ import annotations
 
 import ctypes
 from datetime import datetime
-import os
 from pathlib import Path
-import shutil
-import subprocess
-import sys
 import threading
 import time
 from typing import Any
 
-_TG_LOG_ENV = os.environ.get("CLAWDPAD_TG_LOG", "").strip()
-_TG_SENDER_ENV = os.environ.get("CLAWDPAD_TG_SENDER", "").strip()
-DEFAULT_LOG = Path(_TG_LOG_ENV) if _TG_LOG_ENV else (Path.home() / ".clawdpad" / "telegram" / "gonderilenler.log")
-GONDER_PY = Path(_TG_SENDER_ENV) if _TG_SENDER_ENV else (Path.home() / ".clawdpad" / "telegram" / "gonder.py")
-CREATE_NO_WINDOW = 0x08000000
+from telegram_mgr import TelegramManager
 
 EXT_BADGE = {
     ".mp4": "VID", ".mov": "VID", ".m4v": "VID", ".webm": "VID", ".mkv": "VID",
@@ -41,8 +34,9 @@ def _fmt_size(n: int) -> str:
 
 
 class ExportsManager:
-    def __init__(self, log_path: Path = DEFAULT_LOG):
-        self.log_path = log_path
+    def __init__(self, log_path: Path | None = None, tg_mgr: TelegramManager | None = None):
+        self.tg_mgr = tg_mgr or TelegramManager()
+        self.log_path = log_path or self.tg_mgr.log_path
         self._lock = threading.RLock()
         self._items: list[dict[str, Any]] = []
         self._boot_cnt = 0
@@ -141,21 +135,9 @@ class ExportsManager:
 
         def _worker() -> None:
             try:
-                if GONDER_PY.exists():
-                    py_exe = sys.executable
-                    if Path(py_exe).name.lower().startswith("clawdpad"):
-                        py_exe = shutil.which("python") or shutil.which("py") or ""
-                    if not py_exe:
-                        return
-                    baslik = f"ClawdPad üzerinden tekrar atıldı · {item['name']}"
-                    cmd = [
-                        py_exe, "-I", str(GONDER_PY),
-                        item["path"],
-                        "--kaynak", "Antigravity",
-                        "--baslik", baslik,
-                    ]
-                    res = subprocess.run(cmd, capture_output=True, text=True, timeout=180, creationflags=CREATE_NO_WINDOW)
-                    print(f"[export] Telegram tekrar gonderildi ({res.returncode}): {Path(item['path']).name}")
+                p = Path(item["path"])
+                self.tg_mgr.send_file_auto(p, f"📎 [ClawdPad Tekrar] {item['name']}")
+                print(f"[export] Telegram tekrar gonderildi: {p.name}")
             except Exception as e:
                 print(f"[export] hata: {e}")
             finally:

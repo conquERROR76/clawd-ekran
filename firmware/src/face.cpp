@@ -1,5 +1,4 @@
 #include "face.h"
-// Bu projeyi bykyo yaptı.
 #include "config.h"
 #include "data.h"
 #include "gfx.h"

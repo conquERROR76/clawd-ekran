@@ -40,7 +40,7 @@ def esptool_cmd():
 
 
 def main():
-    version = sys.argv[1] if len(sys.argv) > 1 else "dev"
+    version = sys.argv[1] if len(sys.argv) > 1 else "v1"
     boot_app0 = PIO_HOME / "packages" / "framework-arduinoespressif32" / "tools" / "partitions" / "boot_app0.bin"
     for env in ENVS:
         print(f"== {env}", flush=True)
