@@ -1,8 +1,8 @@
-"""One-tap Voice Idea Recorder -> Local Faster-Whisper -> Beyin Vault Note.
+"""One-tap Voice Idea Recorder -> Local Faster-Whisper -> Markdown Note.
 
 Zero external recording dependencies: uses Win32 winmm.dll mciSendStringW
 to capture 16kHz / 16-bit / mono PCM WAV from the default microphone, then
-transcribes locally using existing C:\\AI_Modelleri Whisper weights (no download).
+transcribes locally using a Whisper model from CLAWDPAD_WHISPER_DIR or local cache.
 """
 from __future__ import annotations
 
@@ -48,26 +48,28 @@ def find_local_whisper_model() -> Path | None:
         ep = Path(_WHISPER_ENV)
         if (ep / "model.bin").exists():
             return ep
-    ai_root = Path(r"C:\AI_Modelleri")
-    if ai_root.is_dir():
-        for wdir in sorted(ai_root.glob("whisper*")):
-            for sub in ("tr-turbo-rsgoksel", "large-v3-turbo", "large-v3", "medium", "small"):
-                cand = wdir / sub
-                if (cand / "model.bin").exists():
-                    return cand
     cache_w = Path.home() / ".cache" / "clawdpad" / "whisper"
     if cache_w.is_dir():
+        if (cache_w / "model.bin").exists():
+            return cache_w
         for child in cache_w.iterdir():
             if (child / "model.bin").exists():
                 return child
-    hub = Path(r"C:\AI_Modelleri\huggingface\hub")
-    if hub.is_dir():
-        for pat in ("models--Systran--faster-whisper-small", "models--mobiuslabsgmbh--faster-whisper-large-v3-turbo"):
-            snap = hub / pat / "snapshots"
-            if snap.is_dir():
-                for child in snap.iterdir():
-                    if (child / "model.bin").exists():
-                        return child
+    hf_home = os.environ.get("HF_HOME", "").strip()
+    hub_roots = [Path(hf_home) / "hub"] if hf_home else []
+    hub_roots.append(Path.home() / ".cache" / "huggingface" / "hub")
+    for hub in hub_roots:
+        if hub.is_dir():
+            for pat in (
+                "models--Systran--faster-whisper-small",
+                "models--Systran--faster-whisper-medium",
+                "models--mobiuslabsgmbh--faster-whisper-large-v3-turbo",
+            ):
+                snap = hub / pat / "snapshots"
+                if snap.is_dir():
+                    for child in snap.iterdir():
+                        if (child / "model.bin").exists():
+                            return child
     return None
 
 
@@ -86,7 +88,7 @@ class _ModelHolder:
 
             mpath = find_local_whisper_model()
             if not mpath:
-                raise FileNotFoundError("C:\\AI_Modelleri altinda yerel Whisper modeli bulunamadi")
+                raise FileNotFoundError("Yerel Whisper modeli bulunamadı (CLAWDPAD_WHISPER_DIR veya ~/.cache/clawdpad/whisper)")
             try:
                 self._model = WhisperModel(str(mpath), device="cuda", compute_type="float16", local_files_only=True)
             except Exception:

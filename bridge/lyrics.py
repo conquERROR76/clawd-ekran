@@ -85,7 +85,7 @@ def _parse_lrc(raw_synced: str | None, raw_plain: str | None) -> tuple[bool, lis
 def _fetch_lrclib(title: str, artist: str, dur_sec: float = 0.0) -> tuple[bool, list[tuple[float, str]]]:
     clean_title = _clean_title(title)
     clean_artist, primary_artist = _clean_artist(artist)
-    headers = {"User-Agent": "ClawdPad/1.1"}
+    headers = {"User-Agent": "ClawdPad/1"}
     plain_fallback: list[tuple[float, str]] = []
 
     def _query(url: str) -> dict[str, Any] | list[Any] | None:

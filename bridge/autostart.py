@@ -13,6 +13,7 @@ import winreg
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 VALUE_NAME = "ClawdPad"
 STUDIO_URL = "http://127.0.0.1:8765"
+DONATE_URL = "https://buymeacoffee.com/bykyo"
 DESKTOP_GUIDE = Path.home() / "Desktop" / "ClawdPad_Kisayollar.html"
 
 
@@ -114,6 +115,7 @@ IDM_OPEN_STUDIO = 1001
 IDM_OPEN_GUIDE = 1002
 IDM_TOGGLE_AUTOSTART = 1003
 IDM_QUIT = 1004
+IDM_DONATE = 1005
 
 
 class _WNDCLASSW(ctypes.Structure):
@@ -207,6 +209,7 @@ class TrayIcon:
             _u32.AppendMenuW(menu, MF_STRING, IDM_OPEN_GUIDE, "Kısayollar Rehberi")
             flags = MF_STRING | (MF_CHECKED if is_autostart_enabled() else 0)
             _u32.AppendMenuW(menu, flags, IDM_TOGGLE_AUTOSTART, "Windows Başlangıcında Çalıştır")
+            _u32.AppendMenuW(menu, MF_STRING, IDM_DONATE, "Destek Ol (Buy Me a Coffee)")
             _u32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
             _u32.AppendMenuW(menu, MF_STRING, IDM_QUIT, "Çıkış (ClawdPad'i Kapat)")
             pt = _POINT()
@@ -238,6 +241,8 @@ class TrayIcon:
                     self._open_guide()
                 elif cmd_id == IDM_TOGGLE_AUTOSTART:
                     set_autostart(not is_autostart_enabled())
+                elif cmd_id == IDM_DONATE:
+                    webbrowser.open(DONATE_URL)
                 elif cmd_id == IDM_QUIT:
                     self.on_quit()
                     _u32.DestroyWindow(hwnd)

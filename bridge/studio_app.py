@@ -1,8 +1,7 @@
 """ClawdPad Studio — Pure stdlib local web app (http://127.0.0.1:8765).
-# Bu projeyi Kaan yaptı.
 
 Allows configuring multi-page variable-grid macros (2x2..4x3),
-Antigravity 4-quota gauges, 10 dorm sign modes, RGB LED and screen navigation
+Antigravity 4-quota gauges, 15 room sign modes, RGB LED and screen navigation
 with instant live sync to the ESP32 CYD screen.
 """
 from __future__ import annotations
@@ -31,7 +30,7 @@ from weather import search_cities
 
 STUDIO_HOST = "127.0.0.1"
 STUDIO_PORT = 8765
-LOCAL_VERSION = "v1.0.0"
+LOCAL_VERSION = "v1"
 _REL_URL = "https://github.com/conquERROR76/clawd-ekran/releases"
 _VER_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 
@@ -42,7 +41,9 @@ def _parse_ver_tuple(tag: str) -> tuple[int, ...]:
         digits = "".join(ch for ch in part if ch.isdigit())
         if digits:
             nums.append(int(digits))
-    return tuple(nums) or (0,)
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums[:3])
 
 
 def check_latest_github_version() -> dict[str, Any]:
@@ -163,6 +164,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
         agenda_loader: Any,
         market_mgr: Any,
         sports_mgr: Any,
+        tg_mgr: Any,
         on_quit: Callable[[], None] | None,
         ui_path: Path,
         **kwargs: Any,
@@ -184,6 +186,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
         self.agenda_loader = agenda_loader
         self.market_mgr = market_mgr
         self.sports_mgr = sports_mgr
+        self.tg_mgr = tg_mgr
         self.on_quit = on_quit
         self.ui_path = ui_path
         super().__init__(*args, **kwargs)
@@ -236,16 +239,29 @@ class _StudioHandler(BaseHTTPRequestHandler):
 
         if path == "/api/state":
             snap = self.live_state.snapshot()
+            cfg_copy = self.user_cfg.get_copy()
             ag_live = snap.get("antigravity") or self.user_cfg.get_antigravity_payload()
             ics_urls = self.agenda_loader.get_ics_urls() if self.agenda_loader else []
+            if self.tg_mgr:
+                st_hint = "configured" if self.tg_mgr.is_configured() else str(cfg_copy.get("telegram_setup_status") or "pending")
+                tg_status = self.tg_mgr.get_public_status(st_hint)
+            else:
+                tg_status = {
+                    "configured": False,
+                    "setup_status": str(cfg_copy.get("telegram_setup_status") or "pending"),
+                    "bot_username": "",
+                    "user_name": "",
+                    "tg_screens": ["capture", "exports"],
+                }
             self._send_json(HTTPStatus.OK, {
                 "ok": True,
-                "config": self.user_cfg.get_copy(),
+                "config": cfg_copy,
                 "antigravity_live": ag_live,
                 "live": snap,
                 "monitors": list_monitors(),
                 "calendar_ics_urls": ics_urls,
                 "autostart": is_autostart_enabled(),
+                "telegram": tg_status,
                 "now": int(time.time()),
             })
             return
@@ -403,7 +419,80 @@ class _StudioHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, {"ok": bool(res), "scene": res})
             return
 
+        if path == "/api/telegram/verify-token":
+            if not self.tg_mgr:
+                self._send_json(HTTPStatus.OK, {"ok": False, "error": "Telegram yöneticisi kullanılamıyor"})
+                return
+            try:
+                res = self.tg_mgr.verify_token(str(body.get("token") or ""))
+                self._send_json(HTTPStatus.OK, res)
+            except Exception as e:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(e)})
+            return
+
+        if path == "/api/telegram/poll-chat":
+            if not self.tg_mgr:
+                self._send_json(HTTPStatus.OK, {"ok": False, "error": "Telegram yöneticisi kullanılamıyor"})
+                return
+            try:
+                res = self.tg_mgr.poll_start_message()
+                self._send_json(HTTPStatus.OK, res)
+            except Exception as e:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(e)})
+            return
+
+        if path == "/api/telegram/confirm":
+            if not self.tg_mgr:
+                self._send_json(HTTPStatus.OK, {"ok": False, "error": "Telegram yöneticisi kullanılamıyor"})
+                return
+            try:
+                tg_pub = self.tg_mgr.confirm_setup(body.get("manual_chat_id"))
+                saved = self.user_cfg.set_telegram_setup("configured", enable_tg_screens=True)
+                if self.on_wake:
+                    self.on_wake()
+                self._send_json(HTTPStatus.OK, {"ok": True, "telegram": tg_pub, "config": saved})
+            except Exception as e:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(e)})
+            return
+
+        if path == "/api/telegram/decline":
+            saved = self.user_cfg.set_telegram_setup("declined", enable_tg_screens=False)
+            if self.on_wake:
+                self.on_wake()
+            tg_pub = self.tg_mgr.get_public_status("declined") if self.tg_mgr else {
+                "configured": False,
+                "setup_status": "declined",
+                "bot_username": "",
+                "user_name": "",
+                "tg_screens": ["capture", "exports"],
+            }
+            self._send_json(HTTPStatus.OK, {"ok": True, "telegram": tg_pub, "config": saved})
+            return
+
+        if path == "/api/telegram/reset":
+            if self.tg_mgr:
+                self.tg_mgr.reset_config()
+            saved = self.user_cfg.set_telegram_setup("pending", enable_tg_screens=None)
+            if self.on_wake:
+                self.on_wake()
+            tg_pub = self.tg_mgr.get_public_status("pending") if self.tg_mgr else {
+                "configured": False,
+                "setup_status": "pending",
+                "bot_username": "",
+                "user_name": "",
+                "tg_screens": ["capture", "exports"],
+            }
+            self._send_json(HTTPStatus.OK, {"ok": True, "telegram": tg_pub, "config": saved})
+            return
+
         if path == "/api/ss-tg":
+            if self.tg_mgr and not self.tg_mgr.is_configured():
+                self._send_json(HTTPStatus.OK, {
+                    "ok": False,
+                    "needs_telegram": True,
+                    "error": "Telegram botu kurulu değil",
+                })
+                return
             ok = bool(self.on_ss_tg and self.on_ss_tg())
             self._send_json(HTTPStatus.OK, {"ok": ok})
             return
@@ -449,6 +538,7 @@ def start_studio_server(
     agenda_loader: Any = None,
     market_mgr: Any = None,
     sports_mgr: Any = None,
+    tg_mgr: Any = None,
     on_quit: Callable[[], None] | None = None,
     port: int = STUDIO_PORT,
 ) -> ThreadingHTTPServer | None:
@@ -472,6 +562,7 @@ def start_studio_server(
         agenda_loader=agenda_loader,
         market_mgr=market_mgr,
         sports_mgr=sports_mgr,
+        tg_mgr=tg_mgr,
         on_quit=on_quit,
         ui_path=ui_path,
     )

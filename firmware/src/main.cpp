@@ -1,5 +1,4 @@
 // ClawdPad — ESP32-2432S028R ("Cheap Yellow Display") Akıllı Kontrol Merkezi
-// Bu projeyi Kaan yaptı.
 //
 // The screen mostly runs itself:
 //   * it stays on Home; or auto-rotates; or shows only Clawd's face

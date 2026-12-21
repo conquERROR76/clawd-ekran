@@ -9,23 +9,19 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
-import json
-import os
 from pathlib import Path
-import shutil
 import subprocess
-import sys
 import threading
 import time
 from typing import Any, Callable
-import urllib.request
-import uuid
 
 try:
     from monitors import get_virtual_bounds, resolve_capture_rect
 except ImportError:
     get_virtual_bounds = None  # type: ignore
     resolve_capture_rect = None  # type: ignore
+
+from telegram_mgr import TelegramManager
 
 _u32 = ctypes.windll.user32
 _k32 = ctypes.windll.kernel32
@@ -45,10 +41,6 @@ VK_SHIFT = 0x10
 VK_RETURN = 0x0D
 VK_LWIN = 0x5B
 VK_R = 0x52
-
-GONDER_ENV = os.environ.get("CLAWDPAD_TG_SENDER", "").strip()
-GONDER_PY = Path(GONDER_ENV) if GONDER_ENV else (Path.home() / ".clawdpad" / "telegram" / "gonder.py")
-TG_SECRET = Path.home() / ".claude" / "telegram" / "gizli.json"
 
 
 class _MOUSEINPUT(ctypes.Structure):
@@ -282,57 +274,10 @@ def move_to_recycle_bin(path: Path) -> bool:
     return rc == 0 and not op.fAnyOperationsAborted
 
 
-def _send_video_direct(mp4: Path) -> None:
-    if not TG_SECRET.exists():
-        raise FileNotFoundError("Telegram gizli.json bulunamadı")
-    sec = json.loads(TG_SECRET.read_text(encoding="utf-8"))
-    token = sec.get("token")
-    chat_id = sec.get("chat_id")
-    if not token or not chat_id:
-        raise ValueError("Telegram token veya chat_id eksik")
-    boundary = uuid.uuid4().hex
-    parts = [
-        f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat_id}\r\n'.encode("utf-8"),
-        f'--{boundary}\r\nContent-Disposition: form-data; name="caption"\r\n\r\n🎥 [ClawdPad] Ekran Kaydı · {mp4.name}\r\n'.encode("utf-8"),
-        (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="video"; filename="{mp4.name}"\r\n'
-            f'Content-Type: video/mp4\r\n\r\n'
-        ).encode("utf-8"),
-        mp4.read_bytes(),
-        f"\r\n--{boundary}--\r\n".encode("utf-8"),
-    ]
-    req = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendVideo",
-        data=b"".join(parts),
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-    )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        res = json.loads(resp.read().decode("utf-8", errors="ignore"))
-        if not res.get("ok"):
-            raise RuntimeError(res.get("description") or "sendVideo failed")
-
-
-def _send_video_telegram(mp4: Path) -> None:
-    if GONDER_PY.exists():
-        py_exe = sys.executable
-        if Path(py_exe).name.lower().startswith("clawdpad"):
-            py_exe = shutil.which("python") or shutil.which("py") or ""
-        if py_exe and Path(py_exe).exists():
-            res = subprocess.run(
-                [py_exe, "-I", str(GONDER_PY), str(mp4), "--baslik", f"ClawdPad Ekran Kaydı ({mp4.stem})"],
-                capture_output=True,
-                text=True,
-                timeout=180,
-                creationflags=CREATE_NO_WINDOW,
-            )
-            if res.returncode == 0:
-                return
-    _send_video_direct(mp4)
-
-
 class ScreenRecorder:
-    def __init__(self, on_change: Callable[[], None] | None = None):
+    def __init__(self, on_change: Callable[[], None] | None = None, tg_mgr: TelegramManager | None = None):
         self.on_change = on_change
+        self.tg_mgr = tg_mgr or TelegramManager()
         self._lock = threading.RLock()
         self._state = "idle"  # idle | starting | rec | sending | trashing
         self._started_at = 0.0
@@ -443,7 +388,7 @@ class ScreenRecorder:
                     mp4 = recent[0][1] if recent else None
                 if not mp4 or not mp4.exists():
                     raise FileNotFoundError("Ekran kaydı MP4 bulunamadı")
-                _send_video_telegram(mp4)
+                self.tg_mgr.send_video(mp4, f"🎥 [ClawdPad] Ekran Kaydı · {mp4.name}")
                 with self._lock:
                     self._last_mp4 = mp4
                     self._last_msg = f"TG'ye atıldı: {mp4.name}"

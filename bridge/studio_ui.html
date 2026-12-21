@@ -43,8 +43,25 @@
   .page-item.active{border-color:var(--accent);background:#2C2623}
   .page-item small{color:var(--muted);font-size:11px;display:block}
   label.fld{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:600}
-  input[type=text],input[type=number],select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--track);background:#161513;color:var(--text);font-size:13px;font-family:inherit}
-  input:focus,select:focus{outline:none;border-color:var(--accent)}
+  input[type=text],input[type=number],input[type=password],textarea,select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--track);background:#161513;color:var(--text);font-size:13px;font-family:inherit}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
+  .btn.coffee{background:#2E2614;color:#FFDD00;border-color:#6B5520;text-decoration:none}
+  .btn.coffee:hover{border-color:#FFDD00;background:#3B3118;color:#FFE74C}
+  .tg-badge{display:inline-block;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;background:#132B3A;color:var(--cyan);border:1px solid #24516C;margin-left:6px;vertical-align:middle}
+  .modal-back{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:18px;z-index:60}
+  .modal-back.open{display:flex}
+  .modal-card{width:100%;max-width:540px;background:var(--panel);border:1px solid var(--track);border-radius:16px;padding:22px;box-shadow:0 24px 64px rgba(0,0,0,.6)}
+  .modal-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+  .modal-head h3{font-size:18px;font-weight:700}
+  .modal-close{background:var(--card);border:1px solid var(--track);color:var(--soft);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:16px}
+  .modal-close:hover{border-color:var(--soft);color:var(--text)}
+  .wiz-step{display:none}.wiz-step.active{display:block}
+  .wiz-box{background:var(--card);border:1px solid var(--track);border-radius:11px;padding:12px 14px;margin:12px 0;font-size:13px;color:var(--soft);line-height:1.55}
+  .wiz-box.warn{background:#2B1F10;border-color:#6B4A1E;color:#F8D487}
+  .wiz-box.ok{background:#182E1F;border-color:#2D5938;color:#B7E4A6}
+  .wiz-box ol{padding-left:18px;display:grid;gap:6px}
+  .wiz-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}
+  .wiz-err{color:#FF7A85;font-size:12px;margin-top:8px;min-height:16px}
   .cyd-shell{background:#0B0B0A;border:2px solid #3C3934;border-radius:16px;padding:12px;box-shadow:0 16px 40px rgba(0,0,0,.45)}
   .cyd-screen{width:320px;height:240px;margin:0 auto;background:#141413;border-radius:8px;border:1px solid #2A2825;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;user-select:none}
   .cyd-top{display:flex;justify-content:space-between;font-size:10px;font-weight:700;color:var(--muted)}
@@ -95,7 +112,8 @@
     </div>
   </div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <a id="verPill" href="https://github.com/conquERROR76/clawd-ekran/releases" target="_blank" class="status-pill" style="text-decoration:none;color:var(--soft)">v1.0.0</a>
+    <a id="verPill" href="https://github.com/conquERROR76/clawd-ekran/releases" target="_blank" rel="noopener" class="status-pill" style="text-decoration:none;color:var(--soft)">v1</a>
+    <a href="https://buymeacoffee.com/bykyo" target="_blank" rel="noopener" class="btn sm coffee" title="Buy Me a Coffee">☕ Buy Me a Coffee</a>
     <button class="btn sm" id="langBtn" onclick="toggleLang()" title="CYD Ekran Dili">TR / EN</button>
     <div class="status-pill"><span class="dot" id="connDot"></span><span id="connText">Köprü aranıyor...</span></div>
     <button class="btn green" onclick="sendSsTg()">SS → Telegram (X)</button>
@@ -134,7 +152,7 @@
           </div>
         </div>
         <label class="fld"><input type="checkbox" id="autoSwitch" onchange="cfg.auto_switch_macros=this.checked;saveConfig(false)"> Aktif uygulamaya göre sayfayı otomatik değiştir</label>
-        <label class="fld">Sesli Not Kayıt Klasörü (Whisper → İkinci Beyin)</label>
+        <label class="fld">Sesli Not Kayıt Klasörü (Yerel Whisper Markdown)</label>
         <input type="text" id="voiceDir" oninput="cfg.voice_dir=this.value">
         <div id="voicePreview" style="font-size:12px;color:var(--soft);margin-top:6px"></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
@@ -305,7 +323,7 @@
   <section id="pane-signs" class="pane">
     <div class="box">
       <h2 style="gap:10px;flex-wrap:wrap">
-        <span>Yurt Odası Tabelaları — 15 Varyasyon <small style="font-weight:400;text-transform:none">(Tıkla → ekran + arka LED anında değişir)</small></span>
+        <span>Oda Tabelaları — 15 Varyasyon <small style="font-weight:400;text-transform:none">(Tıkla → ekran + arka LED anında değişir)</small></span>
         <span style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:12px">
           Maskot:
           <select id="signMascotSel" style="width:auto;padding:4px 8px;font-size:12px" onchange="cfg.sign_mascot=this.value;saveConfig(true)">
@@ -562,6 +580,14 @@
         <div id="icsStatus" style="font-size:12px;color:var(--soft);margin-top:6px"></div>
       </div>
       <div class="box">
+        <h2>Telegram Botu Kurulumu (SS, Kayıt &amp; Export)</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Ekran Görüntüsü (X), Tam Ekran Kayıt (Y) ve Export Geçmişi (E) özelliklerinin telefonuna gönderim yapabilmesi için ücretsiz kendi Telegram botunu bağlayabilirsin.</p>
+        <div id="tgSetupStatusText" style="padding:10px 12px;border-radius:9px;background:var(--card);border:1px solid var(--track);font-size:13px;margin-bottom:10px">Durum kontrol ediliyor...</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn primary sm" onclick="openTelegramWizard(false)">Telegram Botunu Kur / Değiştir</button>
+          <button class="btn danger sm" id="tgResetBtn" style="display:none" onclick="resetTelegramSetup()">Bağlantıyı Sıfırla</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:16px 0">
         <h2>Çift Ekran / Yakalama Monitörü</h2>
         <p style="color:var(--muted);font-size:13px;margin-bottom:8px">Ekran Görüntüsü (X) ve Windows Ekran Kaydı (Y) hangi monitörü yakalasın?</p>
         <select id="capMonitorSel" onchange="cfg.capture_monitor=this.value;saveConfig(true)"></select>
@@ -582,6 +608,10 @@
           <button class="btn sm" onclick="sendCmd('capture')">Yakala &amp; Kayıt (Y)</button>
           <button class="btn sm danger" onclick="quitClawdPad()">ClawdPad'i Kapat</button>
         </div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:16px 0">
+        <h2>Projeyi Destekle</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">ClawdPad ücretsiz ve açık kaynaklıdır. İşine yaradıysa bir kahve ısmarlayarak geliştirmeye destek olabilirsin.</p>
+        <a href="https://buymeacoffee.com/bykyo" target="_blank" rel="noopener" class="btn coffee">☕ Buy Me a Coffee (buymeacoffee.com/bykyo)</a>
       </div>
     </div>
   </section>
@@ -620,7 +650,7 @@
         <tr><td><code>3</code></td><td>Güncel Haberler (Sol: Türkiye 5 Önemli · Sağ: Dünya 5 Önemli)</td></tr>
         <tr><td><code>2</code></td><td>Maç Skoru Bantı (Sıra, Puan, Son 3/Gelecek 3 &amp; Canlı Yeşil Saha)</td></tr>
         <tr><td><code>C</code></td><td>Export Pre-Flight Kontrol Listesi</td></tr>
-        <tr><td><code>S</code></td><td>Yurt Odası Tabelası (15 varyasyon + özel maskot)</td></tr>
+        <tr><td><code>S</code></td><td>Oda Tabelası (15 varyasyon + özel maskot)</td></tr>
         <tr><td><code>F</code></td><td>Tam Ekran Clawd Yüz Modu Aç/Kapa</td></tr>
         <tr><td><code>L</code></td><td>Arka RGB LED Modu Döngüsü</td></tr>
         <tr><td><code>W</code></td><td>Saf USB ↔ Wi-Fi Modu</td></tr>
@@ -632,6 +662,101 @@
 </main>
 
 <div class="toast" id="toast"></div>
+
+<!-- Telegram Bot Setup Wizard Modal -->
+<div class="modal-back" id="tgWizardModal" role="dialog" aria-modal="true" aria-labelledby="tgWizTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="tgWizTitle">Telegram Botu Kurulumu</h3>
+      <button class="modal-close" type="button" onclick="closeTelegramWizard()" aria-label="Kapat">×</button>
+    </div>
+
+    <div class="wiz-step active" id="wiz-step-ask">
+      <p style="color:var(--soft);font-size:14px;line-height:1.55">ClawdPad'deki <b>Ekran Görüntüsü &amp; Kayıt</b> (SS/Video → Telefon) ve <b>Telegram Export Geçmişi</b> özelliklerinin çalışması için ücretsiz kişisel bir Telegram botu gerekiyor.</p>
+      <div class="wiz-box">
+        <b>Kurulum sadece ~1 dakika sürer</b> ve bot token'ı yalnızca kendi bilgisayarındaki <code>telegram_config.json</code> dosyasında saklanır (hiçbir yere gönderilmez).<br><br>
+        Şimdi Telegram botu kurulsun mu?
+      </div>
+      <div class="wiz-actions">
+        <button class="btn danger" type="button" onclick="showWizStep('reconfirm')">Hayır, Kurmak İstemiyorum</button>
+        <button class="btn primary" type="button" onclick="showWizStep('token')">Evet, Telegram Botunu Kur (~1 dk)</button>
+      </div>
+    </div>
+
+    <div class="wiz-step" id="wiz-step-reconfirm">
+      <div class="wiz-box warn">
+        <b>Emin misin?</b><br><br>
+        Telegram botu kurmazsan <b>Ekran Görüntüsü &amp; Kayıt</b> ve <b>Telegram Export Geçmişi</b> ekranları çalışmaz.<br><br>
+        Onaylarsan bu ekranları boşu boşuna görmemen için <b>Ekranlar &amp; Kontrol</b> sekmesindeki tiklerini otomatik olarak kaldıracağız. İstediğin zaman <b>Kurulum</b> sekmesinden sonradan ekleyebilirsin.
+      </div>
+      <div class="wiz-actions">
+        <button class="btn danger" type="button" onclick="declineTelegramSetup()">Evet, Kurmak İstemiyorum (Telegram Ekranlarını Kapat)</button>
+        <button class="btn primary" type="button" onclick="showWizStep('token')">Vazgeçtim, Botu Şimdi Kurayım</button>
+      </div>
+    </div>
+
+    <div class="wiz-step" id="wiz-step-token">
+      <div class="wiz-box">
+        <ol>
+          <li>Telegram'da <a href="https://t.me/BotFather" target="_blank" rel="noopener" style="color:var(--cyan);font-weight:700">@BotFather</a> sohbetini aç ve <code>/newbot</code> yaz.</li>
+          <li>Botuna bir ad ve sonunda <code>bot</code> olan bir kullanıcı adı ver.</li>
+          <li>BotFather'ın verdiği <b>API Token</b> değerini aşağıya yapıştır.</li>
+        </ol>
+      </div>
+      <label class="fld" for="tgTokenInput">BotFather API Token</label>
+      <input type="password" id="tgTokenInput" placeholder="123456789:AA..." autocomplete="off">
+      <div class="wiz-err" id="tgTokenErr"></div>
+      <div class="wiz-actions">
+        <button class="btn" type="button" onclick="showWizStep('ask')">Geri</button>
+        <button class="btn primary" type="button" id="tgVerifyBtn" onclick="verifyTgToken()">Token'ı Doğrula</button>
+      </div>
+    </div>
+
+    <div class="wiz-step" id="wiz-step-wait">
+      <div class="wiz-box">
+        Bot bulundu: <b id="tgFoundBot" style="color:var(--green)">@bot</b><br><br>
+        Şimdi Telegram'da botu aç ve <b>/start</b> yaz. Mesajın otomatik olarak algılanacaktır.
+        <div style="margin-top:10px">
+          <a id="tgBotLink" href="https://t.me/" target="_blank" rel="noopener" class="btn sm green" style="text-decoration:none">Botu Telegram'da Aç ↗</a>
+        </div>
+      </div>
+      <div id="tgPollStatus" style="font-size:13px;color:var(--amber);margin-top:6px">/start mesajı bekleniyor...</div>
+      <details style="margin-top:12px;font-size:12px;color:var(--muted)">
+        <summary style="cursor:pointer">Chat ID'yi manuel girmek istiyorum</summary>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <input type="text" id="tgManualChatInput" placeholder="ör. 123456789">
+          <button class="btn sm green" type="button" onclick="confirmTgSetup(true)">Kaydet</button>
+        </div>
+      </details>
+      <div class="wiz-err" id="tgWaitErr"></div>
+      <div class="wiz-actions">
+        <button class="btn" type="button" onclick="stopTgPoll();showWizStep('token')">Geri</button>
+      </div>
+    </div>
+
+    <div class="wiz-step" id="wiz-step-confirm">
+      <div class="wiz-box ok">
+        Mesaj <b id="tgCandLabel"></b> hesabından geldi.<br><br>
+        Bu sen misin? Onaylarsan ayarlar kaydedilir ve Telegram'a bir test mesajı gönderilir.
+      </div>
+      <div class="wiz-err" id="tgConfirmErr"></div>
+      <div class="wiz-actions">
+        <button class="btn" type="button" onclick="resumeTgPolling()">Hayır, Tekrar Dinle</button>
+        <button class="btn green" type="button" id="tgConfirmBtn" onclick="confirmTgSetup(false)">Evet, Benim — Kaydet &amp; Test Mesajı Gönder</button>
+      </div>
+    </div>
+
+    <div class="wiz-step" id="wiz-step-done">
+      <div class="wiz-box ok">
+        <b>Kurulum tamam!</b><br><br>
+        Telegram'a test mesajı gönderildi. <b>Ekran Görüntüsü &amp; Kayıt</b> ve <b>Telegram Export Geçmişi</b> ekranları aktif edildi.
+      </div>
+      <div class="wiz-actions">
+        <button class="btn primary" type="button" onclick="closeTelegramWizard()">Harika, Kapat</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
 const PALETTE=["#D97757","#38BDF8","#8FC27A","#F2C14E","#A78BFA","#E63946","#A8A49C"];
@@ -654,6 +779,8 @@ const SIGNS=[
 ];
 
 let cfg=null, selPage=0, selBank=1, selBtn=0, recording=false;
+let tgState={configured:false,setup_status:"pending",bot_username:"",user_name:""};
+let tgWizardAutoPrompted=false, tgPollTimer=null;
 const curBankPages=()=>(selBank===2 && Array.isArray(cfg.macro2_pages) && cfg.macro2_pages.length) ? cfg.macro2_pages : cfg.macro_pages;
 const curPage=()=>curBankPages()[selPage] || curBankPages()[0];
 const curBtn=()=>curPage().buttons[selBtn];
@@ -690,6 +817,14 @@ async function loadState(){
       renderMonitors(d.monitors||[]);
     }
     updateLive(d.live,d.antigravity_live);
+    if(d.telegram){
+      tgState=d.telegram;
+      renderTelegramStatus();
+      if(!tgWizardAutoPrompted && !tgState.configured && tgState.setup_status==="pending"){
+        tgWizardAutoPrompted=true;
+        openTelegramWizard(true);
+      }
+    }
     const achk=document.getElementById("autostartChk");
     if(achk && typeof d.autostart==="boolean") achk.checked=d.autostart;
   }catch(e){
@@ -800,7 +935,154 @@ function renderMonitors(mons){
   sel.value=cur;
 }
 
-loadState();
+function renderTelegramStatus(){
+  const box=document.getElementById("tgSetupStatusText");
+  const rb=document.getElementById("tgResetBtn");
+  if(!box)return;
+  if(tgState.configured){
+    const uname=tgState.user_name?` (${tgState.user_name})`:"";
+    box.innerHTML=`<span style="color:var(--green);font-weight:700">✅ Bağlı:</span> @${esc(tgState.bot_username||"bot")}${esc(uname)}`;
+    if(rb) rb.style.display="inline-flex";
+  }else if(tgState.setup_status==="declined"){
+    box.innerHTML=`<span style="color:var(--muted)">Kurulmadı — Telegram ekranları gizli / pasif (dilersen aşağıdan kurabilirsin).</span>`;
+    if(rb) rb.style.display="none";
+  }else{
+    box.innerHTML=`<span style="color:var(--amber)">Henüz kurulmadı — kurmak istemezsen Telegram ekranlarının tiki kaldırılır.</span>`;
+    if(rb) rb.style.display="none";
+  }
+}
+
+function showWizStep(step){
+  document.querySelectorAll(".wiz-step").forEach(el=>el.classList.remove("active"));
+  const target=document.getElementById("wiz-step-"+step);
+  if(target) target.classList.add("active");
+  if(step!=="wait") stopTgPoll();
+}
+
+function openTelegramWizard(isAuto){
+  stopTgPoll();
+  ["tgTokenErr","tgWaitErr","tgConfirmErr"].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent="";});
+  showWizStep(isAuto?"ask":"ask");
+  document.getElementById("tgWizardModal").classList.add("open");
+}
+
+function closeTelegramWizard(){
+  stopTgPoll();
+  document.getElementById("tgWizardModal").classList.remove("open");
+}
+
+function stopTgPoll(){
+  if(tgPollTimer){clearInterval(tgPollTimer);tgPollTimer=null;}
+}
+
+async function verifyTgToken(){
+  const inp=document.getElementById("tgTokenInput");
+  const err=document.getElementById("tgTokenErr");
+  const btn=document.getElementById("tgVerifyBtn");
+  err.textContent="";
+  const tok=(inp.value||"").trim();
+  if(!tok){err.textContent="Lütfen BotFather'dan aldığın token'ı yapıştır.";return;}
+  btn.disabled=true; btn.textContent="Doğrulanıyor...";
+  try{
+    const r=await fetch("/api/telegram/verify-token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:tok})});
+    const d=await r.json();
+    if(!d.ok){err.textContent=d.error||"Token doğrulanamadı";return;}
+    inp.value="";
+    document.getElementById("tgFoundBot").textContent="@"+d.bot_username;
+    document.getElementById("tgBotLink").href=d.bot_url||("https://t.me/"+d.bot_username);
+    showWizStep("wait");
+    startTgPolling();
+  }catch(e){
+    err.textContent="Bağlantı hatası: "+e;
+  }finally{
+    btn.disabled=false; btn.textContent="Token'ı Doğrula";
+  }
+}
+
+function startTgPolling(){
+  stopTgPoll();
+  const st=document.getElementById("tgPollStatus");
+  const err=document.getElementById("tgWaitErr");
+  st.textContent="/start mesajı bekleniyor...";
+  err.textContent="";
+  let busy=false;
+  const tick=async()=>{
+    if(busy)return;
+    busy=true;
+    try{
+      const r=await fetch("/api/telegram/poll-chat",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+      const d=await r.json();
+      if(!d.ok){err.textContent=d.error||"Sorgu hatası";return;}
+      if(d.found){
+        stopTgPoll();
+        const u=d.username?` (@${d.username})`:"";
+        document.getElementById("tgCandLabel").textContent=`${d.name||""}${u}`.trim();
+        showWizStep("confirm");
+      }
+    }catch(e){
+      err.textContent="Bağlantı hatası";
+    }finally{busy=false;}
+  };
+  tick();
+  tgPollTimer=setInterval(tick,2000);
+}
+
+function resumeTgPolling(){
+  showWizStep("wait");
+  startTgPolling();
+}
+
+async function confirmTgSetup(useManual){
+  const errId=useManual?"tgWaitErr":"tgConfirmErr";
+  const err=document.getElementById(errId);
+  const btn=document.getElementById("tgConfirmBtn");
+  err.textContent="";
+  const body=useManual?{manual_chat_id:(document.getElementById("tgManualChatInput").value||"").trim()}:{};
+  if(useManual && !body.manual_chat_id){err.textContent="Lütfen geçerli bir Chat ID gir.";return;}
+  if(!useManual && btn){btn.disabled=true;btn.textContent="Kaydediliyor...";}
+  try{
+    const r=await fetch("/api/telegram/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!d.ok){err.textContent=d.error||"Kaydedilemedi";return;}
+    stopTgPoll();
+    if(d.telegram) tgState=d.telegram;
+    if(d.config){cfg=d.config;renderScreens();}
+    renderTelegramStatus();
+    showWizStep("done");
+    showToast("Telegram botu bağlandı!");
+  }catch(e){
+    err.textContent="Bağlantı hatası: "+e;
+  }finally{
+    if(!useManual && btn){btn.disabled=false;btn.textContent="Evet, Benim — Kaydet & Test Mesajı Gönder";}
+  }
+}
+
+async function declineTelegramSetup(){
+  try{
+    const r=await fetch("/api/telegram/decline",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    const d=await r.json();
+    if(d.telegram) tgState=d.telegram;
+    if(d.config){cfg=d.config;renderScreens();}
+    renderTelegramStatus();
+    closeTelegramWizard();
+    showToast("Telegram ekranlarının tiki kaldırıldı. Kurulum sekmesinden açabilirsin.");
+  }catch(e){
+    showToast("Kaydedilemedi");
+  }
+}
+
+async function resetTelegramSetup(){
+  try{
+    const r=await fetch("/api/telegram/reset",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    const d=await r.json();
+    if(d.telegram) tgState=d.telegram;
+    if(d.config){cfg=d.config;renderScreens();}
+    renderTelegramStatus();
+    showToast("Telegram bağlantısı sıfırlandı.");
+  }catch(e){
+    showToast("Sıfırlanamadı");
+  }
+}
 
 async function syncCalendarNow(){
   await fetch("/api/agenda/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
@@ -808,7 +1090,13 @@ async function syncCalendarNow(){
 }
 
 async function sendSsTg(){
-  await fetch("/api/ss-tg",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  const r=await fetch("/api/ss-tg",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  const d=await r.json();
+  if(d.needs_telegram){
+    showToast("Önce Telegram botunu kurmalısın!");
+    openTelegramWizard(false);
+    return;
+  }
   showToast("Orijinal kalite ekran görüntüsü Telegram'a gönderiliyor!");
 }
 
@@ -830,7 +1118,7 @@ let _marketCatalog=null, _leaguesList=null, _teamsCache={};
 async function renderExtras(){
   if(!cfg)return;
   cfg.market=cfg.market||{main:"USD",left:"GRAM",right:["EUR","CEYREK","YARIM","CHF"],tf:"1d"};
-  cfg.sports=cfg.sports||{league:"tur.1",team_id:"1895",team_name:"Beşiktaş",demo_live:false};
+  cfg.sports=cfg.sports||{league:"esp.1",team_id:"86",team_name:"Real Madrid",demo_live:false};
   if(!Array.isArray(cfg.wheel)) cfg.wheel=["Pizza","Burger","Tavuk","Makarna","Suşi","Ev Yemeği"];
 
   if(!_marketCatalog){
@@ -1057,7 +1345,7 @@ async function checkVersion(){
       el.style.borderColor="#8FC27A";
       el.style.color="#8FC27A";
     }else{
-      el.textContent=(d.current||"v1.5.0")+" · Güncel";
+      el.textContent=(d.current||"v1")+" · Güncel";
     }
   }catch{}
 }
@@ -1069,7 +1357,7 @@ function renderScreens(){
     <div class="page-item" style="margin:0;cursor:default">
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1">
         <input type="checkbox" ${s.enabled?"checked":""} onchange="toggleScreen(${i},this.checked)">
-        <span><b>${esc(s.label)}</b><small>${esc(s.id)}</small></span>
+        <span><b>${esc(s.label)}</b>${(s.id==="capture"||s.id==="exports")?'<span class="tg-badge">TG</span>':""}<small>${esc(s.id)}</small></span>
       </label>
       <div style="display:flex;gap:4px">
         <button class="btn sm" onclick="moveScreen(${i},-1)" ${i===0?"disabled":""}>▲</button>

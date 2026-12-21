@@ -147,7 +147,7 @@ void clawdDraw(int x, int y, int size, Mood mood, uint32_t f,
 
   // Neck accessories (boyun)
   if (eq(boyun, "fular")) {
-    // Fikret signature red scarf
+    // Classic red scarf
     const uint16_t red = rgb(0xD62828);
     const uint16_t redDk = rgb(0x9E1B1B);
     px(x, oy, u, 2.2f, 6.9f, 11.6f, 1.3f, red);

@@ -1,7 +1,7 @@
 """Antigravity lifecycle hook & installer for ClawdPad.
 
 Reads Antigravity camelCase hook JSON from stdin and writes a tiny state JSON
-file per conversation into C:\\isler\\clawd\\durum (if it exists) or
+file per conversation into CLAWDPAD_DURUM_DIR (if set) or
 %LOCALAPPDATA%\\ClawdPad\\durum\\agy_<conversationId>.json.
 
 Always prints "{}" to stdout and exits 0 so it never blocks Antigravity.
@@ -29,9 +29,9 @@ INSTALL_CMDS = ("pip install", "pip3 install", "npm install", "npm i ", "pnpm ",
 
 def resolve_durum_dirs() -> list[Path]:
     dirs: list[Path] = []
-    primary = Path(r"C:\isler\clawd\durum")
-    if primary.exists() or primary.parent.exists():
-        dirs.append(primary)
+    env_dir = os.environ.get("CLAWDPAD_DURUM_DIR", "").strip()
+    if env_dir:
+        dirs.append(Path(env_dir))
     local_app = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     fallback = Path(local_app) / "ClawdPad" / "durum"
     if fallback not in dirs:
@@ -40,9 +40,9 @@ def resolve_durum_dirs() -> list[Path]:
 
 
 def target_durum_dir() -> Path:
-    primary = Path(r"C:\isler\clawd\durum")
-    if primary.is_dir():
-        return primary
+    env_dir = os.environ.get("CLAWDPAD_DURUM_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir)
     local_app = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     return Path(local_app) / "ClawdPad" / "durum"
 
@@ -63,7 +63,7 @@ def map_tool_category(tool_name: str, args: dict[str, Any] | None) -> str:
         return "ajan"
     if n == "run_command":
         cmd = str((args or {}).get("CommandLine") or "").lower().replace("\\", "/")
-        if "telegram_bildirim/gonder.py" in cmd:
+        if "gonder.py" in cmd or "telegram" in cmd:
             return "telegram"
         if any(k in cmd for k in VIDEO_CMDS):
             return "video"

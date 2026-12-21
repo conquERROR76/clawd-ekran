@@ -128,10 +128,10 @@ class SportsManager:
         self._thread: threading.Thread | None = None
 
         cfg = dict(initial_cfg or {})
-        lg = str(cfg.get("league") or "tur.1").strip()
-        self._league = lg if lg in LEAGUE_NAME_MAP else "tur.1"
-        self._team_id = str(cfg.get("team_id") or "1895").strip() or "1895"
-        self._team_name = str(cfg.get("team_name") or "Beşiktaş").strip() or "Beşiktaş"
+        lg = str(cfg.get("league") or "esp.1").strip()
+        self._league = lg if lg in LEAGUE_NAME_MAP else "esp.1"
+        self._team_id = str(cfg.get("team_id") or "86").strip() or "86"
+        self._team_name = str(cfg.get("team_name") or "Real Madrid").strip() or "Real Madrid"
         self._demo_live = bool(cfg.get("demo_live", False))
 
         self._teams_cache: dict[str, tuple[float, list[dict[str, str]]]] = {}

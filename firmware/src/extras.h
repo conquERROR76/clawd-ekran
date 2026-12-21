@@ -1,5 +1,5 @@
 #pragma once
-// ClawdPad Extra Interactive Screens (v1.7):
+// ClawdPad Extra Interactive Screens (v1):
 //   - Tamagotchi Virtual Buddy (SCR_PET)
 //   - Mini Games Hub: 1/2 Dice, RPG D4..D100, Coin Flip, Decision Wheel, Reaction Test (SCR_GAMES)
 //   - Live Markets: Upper 60% chart + 5 timeframes, Lower 40% split (SCR_MARKET)

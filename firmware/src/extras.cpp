@@ -86,7 +86,7 @@ static void drawClubLogo(uint8_t slot, int x, int y, const char* fallbackInitial
 }
 
 // ---------------------------------------------------------------------------
-//  Tamagotchi State & UI (SCR_PET) — Bu projeyi Kaan yaptı.
+//  Tamagotchi State & UI (SCR_PET)
 // ---------------------------------------------------------------------------
 struct PetMascotDef { const char* app; const char* name; };
 static const PetMascotDef PET_MASCOTS[9] = {

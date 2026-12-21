@@ -2,25 +2,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-import json
-import os
 from pathlib import Path
-import shutil
 import subprocess
-import sys
 import threading
 import time
 from typing import Any
-import urllib.request
-import uuid
 
-_TG_SENDER_ENV = os.environ.get("CLAWDPAD_TG_SENDER", "").strip()
-GONDER_PY = (
-    Path(_TG_SENDER_ENV)
-    if _TG_SENDER_ENV
-    else (Path.home() / ".clawdpad" / "telegram" / "gonder.py")
-)
-TG_SECRET = Path.home() / ".claude" / "telegram" / "gizli.json"
+from telegram_mgr import TelegramManager
+
 CREATE_NO_WINDOW = 0x08000000
 
 EXT_MAP = {
@@ -41,57 +30,10 @@ def _fmt_size(n: int) -> str:
     return f"{max(1, n // 1024)}K"
 
 
-def _send_doc_direct(file_path: Path, caption: str) -> None:
-    if not TG_SECRET.exists():
-        raise FileNotFoundError("Telegram gizli.json bulunamadı")
-    sec = json.loads(TG_SECRET.read_text(encoding="utf-8"))
-    token = sec.get("token")
-    chat_id = sec.get("chat_id")
-    if not token or not chat_id:
-        raise ValueError("Telegram token veya chat_id eksik")
-    boundary = uuid.uuid4().hex
-    parts = [
-        f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat_id}\r\n'.encode("utf-8"),
-        f'--{boundary}\r\nContent-Disposition: form-data; name="caption"\r\n\r\n{caption}\r\n'.encode("utf-8"),
-        (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{file_path.name}"\r\n'
-            f'Content-Type: application/octet-stream\r\n\r\n'
-        ).encode("utf-8"),
-        file_path.read_bytes(),
-        f"\r\n--{boundary}--\r\n".encode("utf-8"),
-    ]
-    req = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendDocument",
-        data=b"".join(parts),
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-    )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        res = json.loads(resp.read().decode("utf-8", errors="ignore"))
-        if not res.get("ok"):
-            raise RuntimeError(res.get("description") or "sendDocument failed")
-
-
-def _send_file_telegram(file_path: Path, title_prefix: str = "ClawdPad") -> None:
-    if GONDER_PY.exists():
-        py_exe = sys.executable
-        if Path(py_exe).name.lower().startswith("clawdpad"):
-            py_exe = shutil.which("python") or shutil.which("py") or ""
-        if py_exe and Path(py_exe).exists():
-            res = subprocess.run(
-                [py_exe, "-I", str(GONDER_PY), str(file_path), "--baslik", f"{title_prefix} · {file_path.name}"],
-                capture_output=True,
-                text=True,
-                timeout=180,
-                creationflags=CREATE_NO_WINDOW,
-            )
-            if res.returncode == 0:
-                return
-    _send_doc_direct(file_path, f"📎 [{title_prefix}] {file_path.name}")
-
-
 class DownloadsManager:
-    def __init__(self, downloads_dir: Path | None = None):
+    def __init__(self, downloads_dir: Path | None = None, tg_mgr: TelegramManager | None = None):
         self.dir = downloads_dir or (Path.home() / "Downloads")
+        self.tg_mgr = tg_mgr or TelegramManager()
         self._lock = threading.RLock()
         self._items: list[dict[str, Any]] = []
         self._scroll = 0
@@ -186,7 +128,7 @@ class DownloadsManager:
 
         def _worker() -> None:
             try:
-                _send_file_telegram(target, "İndirilenler")
+                self.tg_mgr.send_file_auto(target, f"📎 [İndirilenler] {target.name}")
                 print(f"[downloads] Telegram gonderildi -> {target.name}")
             except Exception as e:
                 print(f"[downloads] Telegram hata: {e}")
@@ -228,7 +170,7 @@ class DownloadsManager:
 
         def _worker() -> None:
             try:
-                _send_file_telegram(best, "Son Export")
+                self.tg_mgr.send_file_auto(best, f"📎 [Son Export] {best.name}")
                 print(f"[render-tg] Son export gonderildi -> {best.name}")
             except Exception as e:
                 print(f"[render-tg] hata: {e}")

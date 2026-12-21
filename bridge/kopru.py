@@ -1,8 +1,7 @@
 r"""ClawdPad PC Bridge — feeds the ESP32 CYD display over USB Serial or Wi-Fi.
-# Bu projeyi Kaan yaptı.
 
 Reads:
-  1) Existing Clawd session states from C:\isler\clawd\durum\*.json (never conflicts with clawd.py)
+  1) Optional Clawd session state JSON files from durum/ folder (CLAWDPAD_DURUM_DIR or %LOCALAPPDATA%\ClawdPad\durum)
   2) Claude Desktop sidebar titles from %LOCALAPPDATA%\Claude-Data\*\claude-code-sessions\**\local_*.json
   3) Multi-AI quotas (Claude Code live OAuth, Antigravity manual/config)
   4) Google Calendar Agenda (bridge/agenda_cache.json + optional iCal URLs)
@@ -59,6 +58,7 @@ from screen_recorder import ScreenRecorder
 from screenshot_tg import ScreenshotSender
 from smtc_spotify import poll_media
 from studio_app import STUDIO_HOST, STUDIO_PORT, StudioState, start_studio_server
+from telegram_mgr import TelegramManager
 from sys_controls import (
     cycle_audio_output,
     get_brightness,
@@ -251,7 +251,7 @@ def detect_cyd_port() -> str | None:
 
 
 def resolve_gear(title: str, cwd: str, job: str, aksesuar_path: Path = DEFAULT_AKSESUAR_PATH) -> dict[str, str]:
-    """Match Clawd accessories from C:\\isler\\clawd\\aksesuar.json (first match per slot)."""
+    """Match Clawd accessories from optional local aksesuar.json (first match per slot)."""
     gear: dict[str, str] = {"job": job or ""}
     try:
         rules = json.loads(aksesuar_path.read_text(encoding="utf-8")).get("kurallar", [])
@@ -932,6 +932,7 @@ def main() -> int:
     args = ap.parse_args()
 
     user_cfg = UserConfig(DATA_DIR / "config_user.json")
+    tg_mgr = TelegramManager(DATA_DIR)
     manual_path = DATA_DIR / "limits_manual.json"
     quotas = QuotaCache(manual_path)
     agenda = AgendaLoader(
@@ -940,9 +941,9 @@ def main() -> int:
     )
     tracker = SessionTracker(Path(args.durum_dir))
     pcmon = PCMonitor()
-    exports_mgr = ExportsManager()
+    exports_mgr = ExportsManager(tg_mgr=tg_mgr)
     clip_mgr = ClipboardManager(get_pinned=lambda: user_cfg.get_copy().get("pinned_snippets", []))
-    downloads_mgr = DownloadsManager()
+    downloads_mgr = DownloadsManager(tg_mgr=tg_mgr)
     color_mgr = ColorPickerManager()
     cfg_init = user_cfg.get_copy()
     w_cfg = cfg_init["weather"]
@@ -953,8 +954,8 @@ def main() -> int:
     voice_rec = VoiceNoteRecorder(get_out_dir=lambda: Path(user_cfg.get_copy()["voice_dir"]))
     lyrics = LyricsFetcher()
     edit_timer = EditTimer(DATA_DIR / "edit_timer.json")
-    ss_sender = ScreenshotSender(out_dir=BRIDGE_DIR.parent / "screenshots")
-    screen_rec = ScreenRecorder()
+    ss_sender = ScreenshotSender(out_dir=BRIDGE_DIR.parent / "screenshots", tg_mgr=tg_mgr)
+    screen_rec = ScreenRecorder(tg_mgr=tg_mgr)
 
     if args.test_once:
         market_mgr.refresh_once()
@@ -1329,6 +1330,7 @@ def main() -> int:
             agenda_loader=agenda,
             market_mgr=market_mgr,
             sports_mgr=sports_mgr,
+            tg_mgr=tg_mgr,
             on_quit=_quit_app,
         )
         if studio_srv and args.open_studio:
