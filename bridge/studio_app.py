@@ -300,6 +300,12 @@ class _StudioHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(e)})
             return
 
+        if path == "/api/clock":
+            from pad_clock import preview, zones
+            self._send_json(HTTPStatus.OK, dict(ok=True, preview=preview(body),
+                                                zones=zones() if body.get("list") else []))
+            return
+
         if path == "/api/pick-folder":
             import subprocess
             script = """
@@ -314,14 +320,41 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.SelectedPath) }
             self._send_json(HTTPStatus.OK, {"folder": result.stdout.decode("utf-8-sig")})
             return
 
-        if path == "/api/config":
+        loading = path == "/api/profiles/load"
+        if path.startswith("/api/profiles/"):
+            origins = {f"http://{host}:{self.server.server_port}" for host in ("localhost","127.0.0.1")}
+            if self.headers.get("Origin") not in origins:
+                self._send_json(HTTPStatus.FORBIDDEN, {"ok":False, "error":"Studio üzerinden tekrar dene."})
+                return
+            profiles = self.user_cfg.profiles
+            try:
+                key = str(body.get("id") or "")
+                if loading:
+                    saved = profiles.apply(key, self.user_cfg)
+                elif path == "/api/profiles/export":
+                    self._send_json(HTTPStatus.OK, dict(ok=True, profile=profiles.export(key)))
+                    return
+                else:
+                    if path == "/api/profiles/save":
+                        key = profiles.save(body.get("name"), body.get("config"), key)
+                    elif path != "/api/profiles/list":
+                        raise ValueError("Bilinmeyen işlem.")
+                    self._send_json(HTTPStatus.OK, dict(ok=True, profiles=profiles.list(), id=key,
+                        current=profiles.current, sign=profiles.sign, modern=profiles.modern))
+                    return
+            except (ValueError, OSError) as e:
+                self._send_json(HTTPStatus.BAD_REQUEST, dict(ok=False,error=str(e)))
+                return
+
+        if path == "/api/config" or loading:
             new_cfg = body.get("config") if isinstance(body.get("config"), dict) else body
             prev = self.user_cfg.get_copy()
-            if "weather" in new_cfg and len(new_cfg) == 1:
+            if not loading and "weather" in new_cfg and len(new_cfg) == 1:
                 merged = dict(prev)
                 merged["weather"] = new_cfg["weather"]
                 new_cfg = merged
-            saved = self.user_cfg.update(new_cfg)
+            if not loading:
+                saved = self.user_cfg.update(new_cfg)
             if self.on_weather_change:
                 w = saved.get("weather") or {}
                 self.on_weather_change(str(w.get("city") or "Istanbul"), float(w.get("lat", 41.0082)), float(w.get("lon", 28.9784)))
@@ -431,6 +464,25 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.SelectedPath) }
             sid = str(body.get("id") or "").strip().lower()
             res = self.on_scene(sid) if self.on_scene else sid
             self._send_json(HTTPStatus.OK, {"ok": bool(res), "scene": res})
+            return
+
+        if path == "/api/telegram/check-existing":
+            allowed = {f"http://{host}:{self.server.server_port}" for host in ("127.0.0.1", "localhost")}
+            if self.headers.get("Origin") not in allowed:
+                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "Studio üzerinden tekrar dene."})
+                return
+            try:
+                if not self.tg_mgr:
+                    raise ValueError("Telegram yöneticisi kullanılamıyor.")
+                status = self.tg_mgr.check_existing()
+                saved = self.user_cfg.set_telegram_setup("configured", enable_tg_screens=True)
+                if self.on_wake:
+                    self.on_wake()
+                self._send_json(HTTPStatus.OK, {"ok": True, "telegram": status, "config": saved})
+            except ValueError as e:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(e)})
+            except Exception:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": "Bot ayarları kaydedilemedi."})
             return
 
         if path == "/api/telegram/verify-token":

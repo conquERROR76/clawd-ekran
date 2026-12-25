@@ -34,6 +34,10 @@
 - Pikaba önceki ve sonraki parça düğmeleri, sesli fikirlere klasör seçimi ve klasörü açma düğmesi eklendi.
 - Medya bildirimi iki saniyeyle sınırlandı. Uzun başlıklar kayarak gösteriliyor. Windows ekran kaydı sayacına hazırlık süresi eklendi.
 - Yeni kurulumlarda RGB kapalıdır. USB bağlantısı kurulduğunda Wi-Fi kapanır.
+- **Profiller** ile açık ekranlar, açılış sayfası, hava durumu şehirleri, saat dilimi, resim çerçevesi, takım, makrolar ve özel/gizli oda tabelaları isimli profiller olarak kaydedilip tek tıkla yüklenebilir, önceki ayarlara geri dönülebilir veya JSON olarak dışa/içe aktarılabilir ([Profiller kılavuzu](docs/PROFILLER.md)).
+- **Saat dilimi ve yaz saati (DST)** seçimi eklendi. Varsayılan olarak Türkiye (`UTC+3`) ve yaz saati kapalı gelir; Windows saatini değiştirmeden 597 saat dilimi desteklenir.
+- **Evrensel Windows medya algılama** güncellendi. Çoklu Windows SMTC oturumu ve Windows Core Audio (WASAPI) yedeği ile Spotify ve YouTube dışında iTunes, Apple Music, VLC, Foobar2000, PotPlayer ve ses çıkışı veren diğer Windows uygulamaları da yakalanır.
+- Telegram kurulum ekranına bilgisayarınızda zaten kayıtlı botu doğrulayıp tek tıkla etkinleştiren **«Mevcut botu kontrol et ve onayla»** düğmesi eklendi.
 
 Yeni ekranlar için Studio ve kart yazılımını birlikte güncelleyin. Video için FFmpeg, canlı yayın için ayrıca yt-dlp gerekir.
 

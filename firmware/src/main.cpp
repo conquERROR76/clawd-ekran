@@ -247,7 +247,7 @@ static void onStateChanged() {
 
   // Auto-Mic ON AIR sign
   const bool micNow = g_state["mic"] | false;
-  if (micNow && !prevMic && ui.screen != SCR_ATTENTION && ui.screen != SCR_ASSISTANT && !*streamId()) {
+  if (micNow && !prevMic && signEnabled(2) && rotIndex(SCR_SIGN)>=0 && ui.screen != SCR_ATTENTION && ui.screen != SCR_ASSISTANT && !*streamId()) {
     micAutoSign = true;
     go(SCR_SIGN);
   } else if (!micNow && prevMic && micAutoSign && ui.screen == SCR_SIGN) {
@@ -291,6 +291,25 @@ static void onStateChanged() {
 
   const int n = uiSessionCount();
   if (n > 0) ui.sel %= n; else ui.sel = 0;
+
+  static uint32_t appliedProfile = 0;
+  static int lastSign = -1;
+  const uint32_t rev = g_state["profile_rev"] | 0U;
+  const int configured = g_state["sign_mode"] | 0;
+  if (configured != lastSign || rev != appliedProfile || !signEnabled(ui.signMode)) {
+    lastSign = configured;
+    ui.signMode = signEnabled(configured) ? configured : nextSign(0,1);
+  }
+  if (rev != appliedProfile) {
+    appliedProfile = rev;
+    Screen target;
+    if (rev && screenFromId(jstr(g_state["profile_page"]), target) && rotIndex(target)>=0) {
+      micAutoSign = false;
+      ui.faceTheme = (g_state["profile_face"] | 0U) % FACE_THEME_COUNT;
+      if (!ui.faceAuto) faceSetTheme(ui.faceTheme);
+      go(target);
+    }
+  }
 
   // Show 2-second track-change toast when a new song starts on another page
   JsonObjectConst m = g_state["music"];
@@ -829,7 +848,7 @@ static void handleTap(const TouchEvent& te) {
     if (ui.screen == SCR_SIGN) {
       if (z == ZONE_LEFT) { go(rot[(ri - 1 + rotN) % rotN]); return; }
       if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
-      ui.signMode = (ui.signMode + 1) % 15;
+      ui.signMode = nextSign(ui.signMode, 1);
       micAutoSign = false;
       return;
     }
@@ -1013,7 +1032,7 @@ static void handleRemoteCmd(const char* cmd) {
       if (musicIsLyricsView()) Serial.printf("{\"ev\":\"lyrics_scroll\",\"dir\":%d}\n", dir);
       else musicToggleLyrics();
     } else if (ui.screen == SCR_SIGN) {
-      ui.signMode = static_cast<uint8_t>((ui.signMode + (dir > 0 ? 1 : 14)) % 15);
+      ui.signMode = nextSign(ui.signMode, dir > 0 ? 1 : -1);
       micAutoSign = false;
     } else if (ui.screen == SCR_FACE) {
       ui.faceAuto = false;
@@ -1041,7 +1060,9 @@ static void handleRemoteCmd(const char* cmd) {
   } else if (!strcmp(cmd, "sign")) {
     go(SCR_SIGN);
   } else if (!strncmp(cmd, "sign:", 5)) {
-    ui.signMode = static_cast<uint8_t>(atoi(cmd + 5) % 15);
+    const int requested = atoi(cmd+5);
+    if (requested < 0 || requested >= 23 || !signEnabled(requested)) return;
+    ui.signMode = requested;
     micAutoSign = false;
     go(SCR_SIGN);
   } else if (!strcmp(cmd, "render")) {
@@ -1215,7 +1236,7 @@ static void updateLed(uint32_t now) {
     else hwLed(0, 0, 0);
     return;
   }
-  if (micNow || (ui.screen == SCR_SIGN && (ui.signMode % 10) == 2)) {
+  if (micNow || (ui.screen == SCR_SIGN && ui.signMode == 2)) {
     hwLed(LED_MAX, 0, 0);  // Solid red ON AIR
     return;
   }
@@ -1231,7 +1252,7 @@ static void updateLed(uint32_t now) {
     return;
   }
   if (ui.screen == SCR_SIGN) {
-    const uint8_t sm = ui.signMode % 15;
+    const uint8_t sm = ui.signMode < 15 ? ui.signMode : 0;
     if (sm == 0) hwLed(0, LED_MAX * 45 / 100, LED_MAX);               // Derin Odak Mavi
     else if (sm == 1) hwLed(LED_MAX, LED_MAX * 55 / 100, 0);          // Render Kehribar
     else if (sm == 3) hwLed(0, LED_MAX, LED_MAX * 20 / 100);          // Müsait Yeşil
@@ -1478,6 +1499,23 @@ void loop() {
     if (ui.screen == SCR_MUSIC) musicTick(now);
     const bool dim = ui.screen == SCR_NIGHT || (ui.screen == SCR_FACE && night);
     hwBacklight(dim ? BL_NIGHT : BL_DAY);
+    static int reportedSign = -1;
+    static Screen reportedPage = SCR_MESSAGE;
+    static uint32_t reportMs = 0;
+    if (g_haveLiveData && (reportedPage != ui.screen || reportedSign != ui.signMode || now-reportMs >= 3000)) {
+      reportedPage = ui.screen;
+      reportedSign = ui.signMode;
+      reportMs = now;
+      const char* page = "";
+      for (JsonVariantConst v : g_state["screen_order"].as<JsonArrayConst>()) {
+        Screen candidate;
+        if (screenFromId(v.as<const char*>(),candidate) && candidate == ui.screen) {
+          page = v.as<const char*>();
+          break;
+        }
+      }
+      Serial.printf("{\"ev\":\"profile_state\",\"page\":\"%s\",\"sign\":%u}\n",page,ui.signMode);
+    }
     static Screen reported = SCR_MESSAGE;
     static uint32_t sentAt = 0;
     if(reported!=ui.screen || (*streamId() && now-sentAt>2000)) {

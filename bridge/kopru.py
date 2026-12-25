@@ -16,6 +16,7 @@ import base64
 import calendar
 import ctypes
 from datetime import datetime
+from pad_clock import display_time
 import glob
 import json
 import os
@@ -142,8 +143,7 @@ def _clean_text(s: str, limit: int = 80) -> str:
     return cleaned.strip()[:limit]
 
 
-def format_dt_payload() -> dict[str, Any]:
-    now = datetime.now()
+def format_dt_payload(now: datetime) -> dict[str, Any]:
     first_wd, dim = calendar.monthrange(now.year, now.month)
     return {
         "y": now.year,
@@ -218,8 +218,7 @@ def _tool_display(app: str) -> str:
     }.get((app or "").lower(), "Claude Code")
 
 
-def format_tr_datetime(lang: str = "tr") -> str:
-    now = datetime.now()
+def format_tr_datetime(lang: str, now: datetime) -> str:
     if str(lang or "tr").lower() == "en":
         return f"{EN_MONTHS_SHORT[now.month - 1]} {now.day} {EN_DAYS_SHORT[now.weekday()]} / {now:%H:%M}"
     return f"{now.day} {TR_MONTHS_LONG[now.month - 1]} {TR_DAYS_SHORT[now.weekday()]} / {now:%H:%M}"
@@ -974,7 +973,9 @@ def main() -> int:
         snap = pcmon.snapshot()
         cs = tracker.read(fg_app=snap["fg_app"], fg_title=snap.get("fg_title", ""))
         media = poll_media()
-        agenda_rows, agenda_alert = agenda.get_upcoming()
+        cfg_snap = user_cfg.get_copy()
+        wall = display_time(cfg_snap)
+        agenda_rows, agenda_alert = agenda.get_upcoming(now=wall)
         ag_live = quotas.get_antigravity(user_cfg.get_antigravity_payload, force=True)
         lyr = (
             lyrics.get_payload(
@@ -997,9 +998,9 @@ def main() -> int:
         payload = {
             "v": 13,
             "lang": cur_lang,
-            "clock": format_tr_datetime(cur_lang),
-            "time": datetime.now().strftime("%H:%M"),
-            "dt": format_dt_payload(),
+            "clock": format_tr_datetime(cur_lang, wall),
+            "time": wall.strftime("%H:%M"),
+            "dt": format_dt_payload(wall),
             "weather": weather_fetcher.get_payload(force=True),
             "color": color_mgr.get_payload(),
             "mode": cs["mode"],
@@ -1068,6 +1069,8 @@ def main() -> int:
     assistant = Assistant(transport.send_cmd, wake_ev.set)
     second_weather = None
     second_location = None
+    profiles = user_cfg.profiles
+    applied_profile = 0
     manual_macro_until = 0.0
     studio_state = StudioState()
     voice_rec.on_change = wake_ev.set
@@ -1381,6 +1384,9 @@ def main() -> int:
                     if tray:
                         tray.set_tooltip(f"ClawdPad · {transport._port_name or 'Bağlı'}")
                 else:
+                    profiles.current = ""
+                    profiles.sign = None
+                    profiles.modern = False
                     gallery.select("")
                     media_playing_flag[0] = False
                     studio_state.update(
@@ -1401,7 +1407,11 @@ def main() -> int:
 
             for ev in transport.poll_events():
                 etype = ev.get("ev")
-                if etype == "stream":
+                if etype == "profile_state":
+                    profiles.modern = True
+                    profiles.current = str(ev.get("page") or "")
+                    profiles.sign = int(ev.get("sign") or 0)
+                elif etype == "stream":
                     gallery.select(ev.get("id",""))
                 elif etype == "frame_next":
                     gallery.advance.set()
@@ -1610,7 +1620,6 @@ def main() -> int:
                 active_ai_app[0] = cs["home"].get("app") or "claude"
                 media = poll_media()
                 media_playing_flag[0] = bool(media and media.get("playing"))
-                agenda_rows, agenda_alert = agenda.get_upcoming()
                 ag_live = quotas.get_antigravity(user_cfg.get_antigravity_payload)
                 v_stat = voice_rec.status()
                 w_pay = weather_fetcher.get_payload()
@@ -1628,7 +1637,11 @@ def main() -> int:
                             last_logo_hashes[slot] = lh
                             print(f"[sports] logo{slot + 1} gonderildi ({lh})")
 
-                cfg_snap = user_cfg.get_copy()
+                with profiles.lock:
+                    cfg_snap = user_cfg.get_copy()
+                    revision = profiles.revision
+                wall = display_time(cfg_snap)
+                agenda_rows, agenda_alert = agenda.get_upcoming(now=wall)
                 if second_location != cfg_snap.get("weather2"):
                     second_location = cfg_snap.get("weather2")
                     second_weather = WeatherFetcher(**second_location, on_change=wake_ev.set) if second_location else None
@@ -1668,9 +1681,9 @@ def main() -> int:
                 payload = {
                     "v": 13,
                     "lang": cur_lang,
-                    "clock": format_tr_datetime(cur_lang),
-                    "time": datetime.now().strftime("%H:%M"),
-                    "dt": format_dt_payload(),
+                    "clock": format_tr_datetime(cur_lang, wall),
+                    "time": wall.strftime("%H:%M"),
+                    "dt": format_dt_payload(wall),
                     "weather": w_pay,
                     "weather2": second_weather.get_payload() if second_weather else None,
                     "listening": assistant.listening,
@@ -1702,6 +1715,12 @@ def main() -> int:
                     "news": news_mgr.get_payload(),
                     "sports": sports_mgr.get_payload(),
                     "sign_mascot": cfg_snap.get("sign_mascot", "claude"),
+                    "sign_mode": cfg_snap["sign_mode"],
+                    "sign_hidden": sum(1 << n for n in cfg_snap["hidden_signs"]),
+                    "sign_extra": cfg_snap["custom_signs"],
+                    "profile_rev": revision,
+                    "profile_page": cfg_snap["start_screen"],
+                    "profile_face": cfg_snap["face_theme"],
                     "wheel": cfg_snap.get("wheel", []),
                     "active_scene": active_scene[0],
                     "clipboard": clip_mgr.get_payload(),
@@ -1720,7 +1739,15 @@ def main() -> int:
                     "done": cs["done"],
                     "sessions": cs["sessions"],
                 }
-                transport.send_state(payload)
+                if transport.send_state(payload) and revision != applied_profile:
+                    if not profiles.modern:
+                        target = cfg_snap["start_screen"]
+                        if target == "sign" and cfg_snap["sign_mode"] < 15:
+                            target = f"sign:{cfg_snap['sign_mode']}"
+                        if target == "music":
+                            transport.send_cmd("home")
+                        transport.send_cmd(target)
+                    applied_profile = revision
                 last_payload = payload
                 last_media = media
                 last_media_ts = now

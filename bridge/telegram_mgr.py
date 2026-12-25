@@ -7,6 +7,7 @@ setup wizard without ever exposing the bot token in public status payloads.
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
 import json
 import mimetypes
 import os
@@ -35,14 +36,58 @@ class TelegramManager:
         self._lock = threading.RLock()
         self._pending: dict[str, Any] | None = None
 
-    def _read_config(self) -> dict[str, Any]:
-        if not self.config_path.exists():
-            return {}
+    def _shared_path(self) -> Path:
+        return Path.home() / ".claude" / "telegram" / "gizli.json"
+
+    @staticmethod
+    def _read_json(path: Path) -> dict[str, Any]:
         try:
-            data = json.loads(self.config_path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
             return data if isinstance(data, dict) else {}
-        except Exception:
+        except (OSError, ValueError):
             return {}
+
+    @staticmethod
+    def _binding(cfg: dict[str, Any]) -> str:
+        pair = [str(cfg.get(k) or "").strip() for k in ("token", "chat_id")]
+        return hashlib.sha256(json.dumps(pair).encode()).hexdigest()
+
+    def _read_config(self) -> dict[str, Any]:
+        cfg = self._read_json(self.config_path)
+        if cfg.get("source") == "shared":
+            shared = self._read_json(self._shared_path())
+            if self._binding(shared) != cfg.get("binding"):
+                return {}
+            cfg.update(token=shared.get("token"), chat_id=shared.get("chat_id"))
+        return cfg
+
+    def check_existing(self) -> dict[str, Any]:
+        with self._lock:
+            original = self._read_json(self.config_path)
+            shared = (not original or original.get("source") == "shared") and self.config_path != self._shared_path()
+            if shared and not original and self.config_path.exists() and self.config_path.read_text(encoding="utf-8-sig").strip() != "{}":
+                raise ValueError("Studio bot ayarları okunamadı. Kayıtlı dosyayı kontrol et.")
+            cfg = self._read_json(self._shared_path()) if shared else original
+            token = str(cfg.get("token") or "").strip()
+            chat = str(cfg.get("chat_id") or "").strip()
+        if not token or not chat:
+            raise ValueError("Kayıtlı bot bulunamadı. Önceki kurulumdaki telegram_config.json dosyasını Studio klasörüne koy veya botu kur.")
+        try:
+            bot = self._api_call(token, "getMe", timeout=8)
+            target = self._api_call(token, "getChat", {"chat_id": chat}, timeout=8)
+            valid = bot.get("is_bot") and bot.get("username") and str(target.get("id")) == chat
+        except Exception:
+            valid = False
+        if not valid:
+            raise ValueError("Bot veya sohbet doğrulanamadı. İnternet bağlantısını ve kayıtlı bot ayarlarını kontrol et.")
+        saved = {"source":"shared", "binding":self._binding(cfg)} if shared else dict(original)
+        saved.update(bot_username=bot["username"], user_name=target.get("title") or target.get("first_name") or target.get("username") or "")
+        with self._lock:
+            if self._read_json(self.config_path) != original or (shared and self._binding(self._read_json(self._shared_path())) != saved["binding"]):
+                raise ValueError("Ayarlar değişti. Tekrar kontrol et.")
+            self._write_config(saved)
+            self._pending = None
+            return self.get_public_status("configured")
 
     def _write_config(self, data: dict[str, Any]) -> None:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)

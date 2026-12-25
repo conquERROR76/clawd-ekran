@@ -892,29 +892,57 @@ static const SignPreset SIGN_PRESETS[15] = {
   {"DIŞARIDAYIM",   "Masada değilim · Mesaj bırak",    rgb(0x1D2228), C_MUTED,       MOOD_IDLE},
 };
 
+static int signCount() {
+  return 15 + min(8, (int)g_state["sign_extra"].size());
+}
+
+bool signEnabled(uint8_t index) {
+  return index < signCount() && !((g_state["sign_hidden"] | 0U) & (1U << index));
+}
+
+uint8_t nextSign(uint8_t index, int direction) {
+  int count = signCount();
+  for (int step = 1; step <= count; ++step) {
+    uint8_t candidate = (index + count + direction * step) % count;
+    if (signEnabled(candidate)) return candidate;
+  }
+  return 0;
+}
+
 static uint8_t effectiveSignMode(const UiCtx& ctx) {
-  return (g_state["mic"] | false) ? 2 : (ctx.signMode % 15);
+  if ((g_state["mic"] | false) && signEnabled(2)) return 2;
+  return signEnabled(ctx.signMode) ? ctx.signMode : nextSign(0,1);
 }
 
 static uint16_t signBgColor(uint8_t m) {
-  return SIGN_PRESETS[m % 15].bg;
+  return SIGN_PRESETS[m < 15 ? m : 0].bg;
 }
 
 static void drawSign() {
   const uint8_t m = effectiveSignMode(*C);
-  const SignPreset& sp = SIGN_PRESETS[m];
+  const SignPreset& sp = SIGN_PRESETS[m < 15 ? m : 0];
+  const char* title = m < 15 ? sp.title : jstr(g_state["sign_extra"][m-15]["title"]);
   const char* sub = (m == 2 && (g_state["mic"] | false)) ? "MİKROFON AÇIK · SESSİZ OLUN!" : sp.sub;
 
+  if (m >= 15) sub = jstr(g_state["sign_extra"][m-15]["sub"]);
   const char* smCfg = jstr(g_state["sign_mascot"], "claude");
   const char* sm = !strcmp(smCfg, "auto") ? jstr(g_state["home"]["app"], "claude") : smCfg;
 
   char hdr[28];
-  snprintf(hdr, sizeof(hdr), "%s %d/15", L().signTitle, m + 1);
+  int visible=0, position=0;
+  for (int i=0; i<signCount(); ++i) if (signEnabled(i)) {
+    visible++;
+    if (i<=m) position++;
+  }
+  snprintf(hdr, sizeof(hdr), "%s %d/%d", L().signTitle, position, visible);
   topBar(hdr, C_SOFT);
   rrectLine(14, 28, 292, 174, 12, sp.accent);
   mascotDraw(133, 36, 54, sm, sp.mood, C->frame, sp.bg);
-  textC(160, 130, sp.title, F_XXL, sp.accent);
-  textC(160, 160, sub, F_BODY_B, C_TEXT);
+  if (textW(title,F_XXL)<=276) textC(160,130,title,F_XXL,sp.accent);
+  else if (textW(title,F_LARGE)<=276) textC(160,130,title,F_LARGE,sp.accent);
+  else textFit(22,130,title,F_MED,sp.accent,276);
+  if (textW(sub,F_BODY_B)<=276) textC(160,160,sub,F_BODY_B,C_TEXT);
+  else textWrap(22,157,sub,F_BODY, C_TEXT,276,17,2);
   textC(160, 218, trEn("Ortaya dokun: değiştir · Sağ: sonraki", "Tap center: change · Right: next"), F_SMALL, C_SOFT);
 }
 
