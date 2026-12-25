@@ -1,25 +1,18 @@
-# ClawdPad 3D Yazdırılabilir Kasa (`ESP32-2432S028R` / CYD 2.8")
+# 3D Yazdırılabilir Kasa
 
-**TR** — ESP32-2432S028R (2.8" Cheap Yellow Display) için maskot temalı, **USB-C flush** (yan yüzeyle sıfır, L-tipi kablolara tam uyumlu) iki parçalı kasa dosyaları.
+ClawdPad için önerilen kasa, **monsieurfux** tarafından tasarlanan [clawd-meter](https://makerworld.com/tr/models/2906020-clawd-meter#profileId-3249381) modelidir. 3D modelin ve aşağıdaki fotoğrafların kaynağı tasarımcının MakerWorld sayfasıdır.
 
-## Dosyalar
-| Dosya | Açıklama |
-| :--- | :--- |
-| [`ClawdPad_CYD_Front_USBflush.stl`](ClawdPad_CYD_Front_USBflush.stl) | Ön kapak (ekran çerçevesi + maskot ayakları) |
-| [`ClawdPad_CYD_Back_USBflush.stl`](ClawdPad_CYD_Back_USBflush.stl) | Arka kapak (düz USB-flush yan duvar) |
-| [`ClawdPad_CYD_Case_USBflush_PLA.3mf`](ClawdPad_CYD_Case_USBflush_PLA.3mf) | Baskıya hazır 2 parçalı PLA 3MF projesi |
+<p align="center">
+  <a href="https://makerworld.com/tr/models/2906020-clawd-meter#profileId-3249381"><img src="https://makerworld.bblmw.com/makerworld/model/US44a11ebd1653d6/design/74f0a64253c05e9e.jpg" alt="clawd-meter kasasının önden görünümü" width="48%" /></a>
+  <a href="https://makerworld.com/tr/models/2906020-clawd-meter#profileId-3249381"><img src="https://makerworld.bblmw.com/makerworld/model/US44a11ebd1653d6/design/bbf1fa2bda64141a.jpg" alt="clawd-meter kasasının arka kapağı" width="48%" /></a>
+</p>
 
-## Önerilen Baskı Ayarları
-- **Malzeme:** PLA (önerilen renk: terracotta / turuncu `#D97757`)
-- **Katman yüksekliği:** `0.20 mm`
-- **Dolgu:** `%15 – %20` (gyroid veya grid)
-- **Duvar sayısı:** `3`
-- **Destek (Support):** **Gerekmez**
+**[3D modeli ve PLA baskı profilini MakerWorld’den indir ↗](https://makerworld.com/tr/models/2906020-clawd-meter#profileId-3249381)**
 
-## Uyumluluk Notu
-- `ESP32-2432S028R` (2.8" 320×240, **XPT2046** dirençsel dokunmatik) hem tek Micro-USB (`cyd`) hem çift USB Micro-USB + Type-C (`cyd2usb`) varyantlarıyla uyumludur.
-- Sağ taraftaki Type-C girişi gövde yan duvarıyla aynı hizadadır (çıkıntısız), bu yüzden düz veya **90° L-tipi** USB-C kabloları rahatlıkla oturur.
+2,8 inç ESP32-2432S028R (CYD) için tasarlanan kasa ön çerçeve ve geçmeli arka kapaktan oluşur. Baskıdan önce kartınızdaki USB girişlerinin konumunu modelle karşılaştırın. Fotoğraflarda tasarımcının orijinal clawd-meter yazılımı görülüyor.
 
----
+| Malzeme | Katman yüksekliği | Duvar sayısı | Dolgu |
+| :--- | :--- | :--- | :--- |
+| PLA | 0,20 mm | 2 | %15 |
 
-**EN** — Two-piece mascot-shaped 3D-printable enclosure for the **ESP32-2432S028R (2.8" CYD)**. Flush right side wall keeps the USB-C port clear for straight or 90° L-angle cables. Recommended settings: **PLA**, `0.20 mm` layer height, `15–20%` infill, `3` walls, **no supports needed**.
+Model **MakerWorld Exclusive License** kapsamındadır. Dosyalar tasarımcının MakerWorld sayfasından dağıtılır. ClawdPad’in MIT lisansı bu modeli kapsamaz.
