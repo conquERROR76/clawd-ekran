@@ -78,6 +78,14 @@ _DEFAULT_LED: dict[str, Any] = {
 }
 
 _LED_MODES = ("auto", "solid", "rainbow", "breath", "warm", "d65", "cyber", "off")
+_ORIENTATIONS = ("landscape", "portrait", "landscape_inv", "portrait_inv")
+_VOICE_ENGINES = ("handy", "wispr", "windows", "clawd_whisper", "custom_hotkey")
+_AI_TARGETS = (
+    "gemini", "claude", "chatgpt", "perplexity", "grok", "deepseek",
+    "copilot", "mistral", "poe", "meta", "notebooklm", "aistudio",
+    "qwen", "kimi", "phind", "you", "huggingchat", "custom",
+)
+_BROWSERS = ("auto", "chrome", "edge", "brave", "firefox", "default")
 
 
 def _macro2_default_pages() -> list[dict[str, Any]]:
@@ -263,6 +271,17 @@ def default_config() -> dict[str, Any]:
         "sign_mascot": "claude",
         "capture_monitor": "1",
         "lang": "tr",
+        "orientation": "landscape",
+        "cyd_bright": 100,
+        "ui_theme": 0,
+        "ai_alert_level": 1,
+        "assistant": {
+            "engine": "handy",
+            "ai_target": "gemini",
+            "custom_url": "",
+            "browser": "auto",
+            "hotkey": "ctrl+win",
+        },
         "pinned_snippets": [
             "Revize tamamlandı, kontrol edebilir misiniz?",
             "Birazdan dönüş yapacağım.",
@@ -416,11 +435,37 @@ def _normalize_wheel(raw_w: Any, base_w: list[str]) -> list[str]:
     return out if len(out) >= 2 else list(base_w)
 
 
+def _normalize_assistant(raw_ast: Any) -> dict[str, Any]:
+    if not isinstance(raw_ast, dict):
+        raw_ast = {}
+    eng = str(raw_ast.get("engine") or "handy").strip().lower()
+    if eng not in _VOICE_ENGINES:
+        eng = "handy"
+    ai = str(raw_ast.get("ai_target") or "gemini").strip().lower()
+    if ai not in _AI_TARGETS:
+        ai = "gemini"
+    br = str(raw_ast.get("browser") or "auto").strip().lower()
+    if br not in _BROWSERS:
+        br = "auto"
+    hk = str(raw_ast.get("hotkey") or "ctrl+win").strip().lower()[:32] or "ctrl+win"
+    curl = str(raw_ast.get("custom_url") or "").strip()[:200]
+    return {
+        "engine": eng,
+        "ai_target": ai,
+        "custom_url": curl,
+        "browser": br,
+        "hotkey": hk,
+    }
+
+
 def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
     base = default_config()
     lang_val = str(raw.get("lang") or base["lang"]).strip().lower()
     if lang_val not in ("tr", "en"):
         lang_val = "tr"
+    orient_val = str(raw.get("orientation") or base["orientation"]).strip().lower()
+    if orient_val not in _ORIENTATIONS:
+        orient_val = "landscape"
     sm_val = str(raw.get("sign_mascot") or base["sign_mascot"]).strip().lower()
     if sm_val not in _SIGN_MASCOTS:
         sm_val = "claude"
@@ -439,6 +484,11 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         "dst_enabled": raw.get("dst_enabled") is True,
         "capture_monitor": str(raw.get("capture_monitor") or "1").strip().lower()[:8] or "1",
         "lang": lang_val,
+        "orientation": orient_val,
+        "cyd_bright": max(10, min(100, int(raw.get("cyd_bright", 100) or 100))),
+        "ui_theme": max(0, min(3, int(raw.get("ui_theme", 0) or 0))),
+        "ai_alert_level": max(1, min(4, int(raw.get("ai_alert_level", 1) or 1))),
+        "assistant": _normalize_assistant(raw.get("assistant")),
         "telegram_setup_status": (
             str(raw.get("telegram_setup_status") or "pending").strip().lower()
             if str(raw.get("telegram_setup_status") or "pending").strip().lower() in ("pending", "configured", "declined")
@@ -686,6 +736,40 @@ class UserConfig:
         with self._lock:
             val = "en" if str(lang or "").strip().lower() == "en" else "tr"
             self._data["lang"] = val
+            self._version += 1
+            self.path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
+            return val
+
+    def set_orientation(self, orient: str) -> str:
+        with self._lock:
+            val = str(orient or "landscape").strip().lower()
+            if val not in _ORIENTATIONS:
+                val = "landscape"
+            self._data["orientation"] = val
+            self._version += 1
+            self.path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
+            return val
+
+    def set_cyd_bright(self, pct: int) -> int:
+        with self._lock:
+            val = max(10, min(100, int(pct)))
+            self._data["cyd_bright"] = val
+            self._version += 1
+            self.path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
+            return val
+
+    def set_ui_theme(self, theme_idx: int) -> int:
+        with self._lock:
+            val = max(0, min(3, int(theme_idx)))
+            self._data["ui_theme"] = val
+            self._version += 1
+            self.path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
+            return val
+
+    def set_ai_alert_level(self, level: int) -> int:
+        with self._lock:
+            val = max(1, min(4, int(level)))
+            self._data["ai_alert_level"] = val
             self._version += 1
             self.path.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), encoding="utf-8")
             return val

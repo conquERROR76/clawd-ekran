@@ -15,6 +15,7 @@
 #include "data.h"
 #include "extras.h"
 #include "face.h"
+#include "gfx.h"
 #include "hw.h"
 #include "lang.h"
 #include "music.h"
@@ -38,7 +39,7 @@ static size_t readJpeg(void* p,size_t offset,uint8_t* dst,size_t n) {
 }
 static bool drawBlock(void*,uint16_t x,uint16_t y,uint16_t w,uint16_t h,uint8_t* data) {
   if(!data) return true;
-  if(x+w>320 || y+h>240 || w*h>256) return false;
+  if(x+w>gfx::W || y+h>gfx::H || w*h>256) return false;
   uint16_t pixels[256];
   for(int i=0;i<w*h;i++,data+=3) pixels[i]=tft.color565(data[0],data[1],data[2]);
   tft.pushImage(x,y,w,h,pixels);
@@ -58,10 +59,72 @@ void acceptPicture(String& msg) {
   }
   tft.setSwapBytes(swap);
 }
+static bool forceRender = false;
 static Preferences prefs;
 static bool invertColors = false;
-static bool flip180 = false;
+static uint8_t orientation = 0; // 0=landscape(rot1), 1=portrait(rot0), 2=landscape_inv(rot3), 3=portrait_inv(rot2)
 static bool wifiMode = false;
+static uint8_t cydBrightPct = 100; // 10..100 CYD screen backlight %
+static uint8_t uiTheme = 0;        // 0=Siyah, 1=Lacivert, 2=Beyaz, 3=Bykyo
+static uint8_t aiAlertLevel = 1;   // 1=Normal, 2=TapDismiss, 3=BWFlash, 4=PanicMascot
+static char prevPcOrient[20] = "";
+static int prevPcBright = -1;
+static int prevPcTheme = -1;
+static int prevPcAlert = -1;
+
+static void applyAiAlertLevel(uint8_t lvl, bool savePref = true) {
+  aiAlertLevel = static_cast<uint8_t>(constrain(static_cast<int>(lvl), 1, 4));
+  ui.aiAlertLevel = aiAlertLevel;
+  if (savePref) prefs.putUChar("aialert", aiAlertLevel);
+  forceRender = true;
+}
+
+static void applyCydBrightness(uint8_t pct, bool savePref = true) {
+  cydBrightPct = static_cast<uint8_t>(constrain(static_cast<int>(pct), 10, 100));
+  ui.cydBrightPct = cydBrightPct;
+  if (savePref) prefs.putUChar("bl_pct", cydBrightPct);
+  forceRender = true;
+}
+
+static void applyUiTheme(uint8_t th, bool savePref = true) {
+  uiTheme = th & 3;
+  ui.uiTheme = uiTheme;
+  themeApply(uiTheme);
+  if (savePref) prefs.putUChar("uitheme", uiTheme);
+  tft.fillScreen(C_BG);
+  forceRender = true;
+}
+
+static uint8_t orientFromStr(const char* s, uint8_t defVal) {
+  if (!s || !*s) return defVal;
+  if (!strcmp(s, "landscape") || !strcmp(s, "0")) return 0;
+  if (!strcmp(s, "portrait") || !strcmp(s, "1")) return 1;
+  if (!strcmp(s, "landscape_inv") || !strcmp(s, "2")) return 2;
+  if (!strcmp(s, "portrait_inv") || !strcmp(s, "3")) return 3;
+  return defVal;
+}
+
+static const char* orientNameStr(uint8_t o) {
+  static const char* NAMES[4] = {"landscape", "portrait", "landscape_inv", "portrait_inv"};
+  return NAMES[o & 3];
+}
+
+static void applyOrientation(uint8_t o, bool savePref = true) {
+  o &= 3;
+  orientation = o;
+  ui.orientation = o;
+  static const uint8_t TFT_ROTS[4] = {1, 0, 3, 2};
+  tft.setRotation(TFT_ROTS[o]);
+  hwSetOrientation(o);
+  gfx::setPortrait(o == 1 || o == 3);
+  if (savePref) {
+    prefs.putUChar("orient", o);
+    prefs.putBool("flip180", o == 2);
+  }
+  tft.fillScreen(C_BG);
+  pictureAt = 0;
+  forceRender = true;
+}
 static uint8_t ledMode = 1;  // 0=Oto, 1=Kapalı, 2=D65 6500K, 3=Turuncu, 4=Yeşil, 5=Mavi, 6=Mor
 static char customToastBuf[1040] = "";
 static const char* customToast = nullptr;
@@ -91,7 +154,6 @@ static int rotN = 0;
 
 static uint32_t seenVersion = 0, seenQrVersion = 0;
 static uint32_t lastRotate = 0, lastTouch = 0, lastFrame = 0, lastColorDraw = 0;
-static bool forceRender = false;
 static uint32_t doneUntil = 0, nightSince = 0, wakeUntil = 0, lastLdrLog = 0;
 static int lastDoneId = -1;
 static int prevP5[2] = {-1, -1};
@@ -181,9 +243,19 @@ static int rotIndex(Screen s) {
   return -1;
 }
 
-static void go(Screen s) {
+static void go(Screen s, bool bypassLock = false) {
+  if (ui.screenLocked && !bypassLock && s != ui.screen) {
+    customToast = trEn("Ekran Kilitli", "Screen Locked");
+    toastUntil = millis() + 1200;
+    forceRender = true;
+    return;
+  }
   if (s != SCR_CLIPBOARD) ui.clipStage = 0;
   if (s != SCR_COLOR) ui.colorPaletteView = false;
+  if (s != SCR_HOME) {
+    ui.quickShadeOpen = false;
+    ui.shadeAlertView = false;
+  }
   ui.screen = s;
   lastRotate = millis();
   forceRender = true;
@@ -215,6 +287,33 @@ static void onStateChanged() {
     langSetOverride(pcLang);
     prefs.putString("lang", pcLang);
   }
+  const char* pcOrient = jstr(g_state["orientation"], "");
+  if (*pcOrient && strcmp(pcOrient, prevPcOrient) != 0) {
+    strlcpy(prevPcOrient, pcOrient, sizeof(prevPcOrient));
+    uint8_t nextO = orientFromStr(pcOrient, orientation);
+    if (nextO != orientation) applyOrientation(nextO, true);
+  }
+  if (!g_state["cyd_bright"].isNull()) {
+    const int pb = constrain(g_state["cyd_bright"] | 100, 10, 100);
+    if (pb != prevPcBright) {
+      prevPcBright = pb;
+      applyCydBrightness(static_cast<uint8_t>(pb), true);
+    }
+  }
+  if (!g_state["ui_theme"].isNull()) {
+    const int pt = (g_state["ui_theme"] | 0) & 3;
+    if (pt != prevPcTheme) {
+      prevPcTheme = pt;
+      applyUiTheme(static_cast<uint8_t>(pt), true);
+    }
+  }
+  if (!g_state["ai_alert_level"].isNull()) {
+    const int pa = constrain(g_state["ai_alert_level"] | 1, 1, 4);
+    if (pa != prevPcAlert) {
+      prevPcAlert = pa;
+      applyAiAlertLevel(static_cast<uint8_t>(pa), true);
+    }
+  }
   buildRotation();
   if (strcmp(mode(), "working") == 0 || strcmp(mode(), "waiting") == 0) aiDoneUntil = 0;
   if (ui.faceAuto) {
@@ -222,12 +321,14 @@ static void onStateChanged() {
     ui.faceTheme = autoTh;
     faceSetTheme(autoTh);
   }
-  if (ui.screen == SCR_LIVE && rotIndex(SCR_LIVE) < 0) goHome();
-  if (ui.screen == SCR_RENDER && rotIndex(SCR_RENDER) < 0) goHome();
+  if (!ui.screenLocked) {
+    if (ui.screen == SCR_LIVE && rotIndex(SCR_LIVE) < 0) goHome();
+    if (ui.screen == SCR_RENDER && rotIndex(SCR_RENDER) < 0) goHome();
+  }
 
   // Render Guard auto-jump + completion celebration
   const bool rendering = !g_state["render"].isNull() && (g_state["render"]["active"] | false);
-  if (rendering && !prevRendering && ui.screen != SCR_ATTENTION) {
+  if (rendering && !prevRendering && ui.screen != SCR_ATTENTION && !ui.screenLocked) {
     go(SCR_RENDER);
   }
   prevRendering = rendering;
@@ -247,10 +348,10 @@ static void onStateChanged() {
 
   // Auto-Mic ON AIR sign
   const bool micNow = g_state["mic"] | false;
-  if (micNow && !prevMic && signEnabled(2) && rotIndex(SCR_SIGN)>=0 && ui.screen != SCR_ATTENTION && ui.screen != SCR_ASSISTANT && !*streamId()) {
+  if (micNow && !prevMic && signEnabled(2) && rotIndex(SCR_SIGN)>=0 && ui.screen != SCR_ATTENTION && ui.screen != SCR_ASSISTANT && !*streamId() && !ui.screenLocked) {
     micAutoSign = true;
     go(SCR_SIGN);
-  } else if (!micNow && prevMic && micAutoSign && ui.screen == SCR_SIGN) {
+  } else if (!micNow && prevMic && micAutoSign && ui.screen == SCR_SIGN && !ui.screenLocked) {
     micAutoSign = false;
     go(SCR_HOME);
   }
@@ -269,7 +370,11 @@ static void onStateChanged() {
         ui.faceTheme = faceThemeForApp(dapp);
         faceSetTheme(ui.faceTheme);
       }
-      if (ui.screen != SCR_ATTENTION && ui.screen != SCR_FACE) {
+      if (ui.screenLocked) {
+        snprintf(customToastBuf, sizeof(customToastBuf), "Bitti: %.24s", jstr(d["project"], "AI"));
+        customToast = customToastBuf;
+        toastUntil = millis() + 4500;
+      } else if (ui.screen != SCR_ATTENTION && ui.screen != SCR_FACE) {
         go(SCR_DONE);
         doneUntil = millis() + DONE_SHOW_MS;
       }
@@ -282,7 +387,7 @@ static void onStateChanged() {
   for (JsonObjectConst l : g_state["limits"].as<JsonArrayConst>()) {
     if (i >= 2) break;
     const int p = l["p5"] | 0;
-    if (g_haveLiveData && prevP5[i] >= 0 && prevP5[i] < LIMIT_ALERT_PCT && p >= LIMIT_ALERT_PCT &&
+    if (!ui.screenLocked && g_haveLiveData && prevP5[i] >= 0 && prevP5[i] < LIMIT_ALERT_PCT && p >= LIMIT_ALERT_PCT &&
         rotIndex(ui.screen) >= 0) {
       go(SCR_LIMITS);
     }
@@ -369,40 +474,158 @@ static void handleTap(const TouchEvent& te) {
   }
 
   const int ri = rotIndex(ui.screen);
+  const bool port = gfx::isPortrait();
+  const int W = gfx::W;
+  const int footY = port ? 268 : 190;
+
+  // Home Pull-Down Control Center (Quick Settings Shade)
+  if (ui.screen == SCR_HOME && ui.quickShadeOpen) {
+    if (ui.shadeAlertView) {
+      const int backY = port ? 272 : 204;
+      if (y >= backY) {
+        ui.shadeAlertView = false;
+        forceRender = true;
+        return;
+      }
+      if (y >= 24) {
+        const int step = port ? 60 : 44;
+        const int idx = constrain((y - 26) / step, 0, 3);
+        const uint8_t lvl = static_cast<uint8_t>(idx + 1);
+        applyAiAlertLevel(lvl, true);
+        prevPcAlert = lvl;
+        Serial.printf("{\"ev\":\"set_ai_alert\",\"v\":%u}\n", lvl);
+        snprintf(customToastBuf, sizeof(customToastBuf), "AI Uyarı: Seviye %u", lvl);
+        customToast = customToastBuf;
+        toastUntil = now + 1400;
+        ui.shadeAlertView = false;
+        forceRender = true;
+      }
+      return;
+    }
+
+    const int s1y = port ? 26 : 24, s2y = port ? 68 : 58, sH = port ? 36 : 30;
+    const int btnW = port ? 32 : 34;
+    const int barX = 10 + btnW + 4, barW = W - 20 - 2 * (btnW + 4);
+    const int gY = port ? 112 : 94, tH = port ? 42 : 34, gGap = 6;
+    const int thY = port ? 210 : 172;
+    const int closeY = port ? 272 : 206;
+
+    if (y >= closeY) {
+      ui.quickShadeOpen = false;
+      forceRender = true;
+      return;
+    }
+    if (y >= s1y && y < s1y + sH) {
+      int np = cydBrightPct;
+      if (x < barX) np = max(10, static_cast<int>(cydBrightPct) - 10);
+      else if (x >= barX + barW) np = min(100, static_cast<int>(cydBrightPct) + 10);
+      else np = constrain(10 + ((x - barX) * 90) / max(1, barW), 10, 100);
+      applyCydBrightness(static_cast<uint8_t>(np), true);
+      prevPcBright = np;
+      Serial.printf("{\"ev\":\"set_cyd_bright\",\"v\":%d}\n", np);
+      return;
+    }
+    if (y >= s2y && y < s2y + sH) {
+      if (x < barX) Serial.println("{\"ev\":\"vol_step\",\"d\":-5}");
+      else if (x >= barX + barW) Serial.println("{\"ev\":\"vol_step\",\"d\":5}");
+      else Serial.printf("{\"ev\":\"vol_set\",\"v\":%d}\n", constrain(((x - barX) * 100) / max(1, barW), 0, 100));
+      forceRender = true;
+      return;
+    }
+    if (y >= gY && y < gY + 2 * (tH + gGap)) {
+      const int col = constrain((x - 10) * 3 / max(1, W - 20), 0, 2);
+      const int row = (y < gY + tH + gGap / 2) ? 0 : 1;
+      const int tidx = row * 3 + col;
+      if (tidx == 0) {
+        ledMode = (ledMode == 1) ? 0 : 1;
+        prefs.putUChar("led", ledMode);
+        customToast = (ledMode == 1) ? "RGB LED: Kapalı" : "RGB LED: Açık (Oto)";
+        toastUntil = now + 1300;
+      } else if (tidx == 1) {
+        wifiMode = !wifiMode;
+        prefs.putBool("wifi", wifiMode);
+        netSetWifiEnabled(wifiMode);
+        customToast = wifiMode ? "Wi-Fi Modu" : "Saf USB Modu";
+        toastUntil = now + 1500;
+      } else if (tidx == 2) {
+        ui.screenLocked = !ui.screenLocked;
+        customToast = ui.screenLocked ? trEn("Ekran Kilitlendi", "Screen Locked")
+                                      : trEn("Ekran Kilidi Açıldı", "Screen Unlocked");
+        toastUntil = now + 1400;
+      } else if (tidx == 3) {
+        const uint8_t nextO = (orientation + 1) & 3;
+        applyOrientation(nextO, true);
+        strlcpy(prevPcOrient, orientNameStr(nextO), sizeof(prevPcOrient));
+        Serial.printf("{\"ev\":\"set_orient\",\"orient\":\"%s\"}\n", orientNameStr(nextO));
+      } else if (tidx == 4) {
+        Serial.println("{\"ev\":\"mic_mute\"}");
+      } else if (tidx == 5) {
+        ui.shadeAlertView = true;
+      }
+      forceRender = true;
+      return;
+    }
+    if (y >= thY && y < closeY) {
+      int ti = 0;
+      if (port) {
+        const int col = (x < W / 2) ? 0 : 1;
+        const int row = (y < thY + 30) ? 0 : 1;
+        ti = row * 2 + col;
+      } else {
+        ti = constrain((x - 10) * 4 / max(1, W - 20), 0, 3);
+      }
+      applyUiTheme(static_cast<uint8_t>(ti), true);
+      prevPcTheme = ti;
+      Serial.printf("{\"ev\":\"set_ui_theme\",\"v\":%d}\n", ti);
+      snprintf(customToastBuf, sizeof(customToastBuf), "Tema: %s", themeName(ti));
+      customToast = customToastBuf;
+      toastUntil = now + 1300;
+      return;
+    }
+    return;
+  }
+
+  // Top-center pull-down arrow tap on SCR_HOME opens Control Center
+  if (ui.screen == SCR_HOME && y < 28 && x >= (W / 2 - 36) && x <= (W / 2 + 36)) {
+    ui.quickShadeOpen = true;
+    forceRender = true;
+    return;
+  }
+
   if (ri >= 0) {
     if (ui.screen == SCR_MUSIC) {
       if (musicIsLyricsView()) {
-        if (y >= 190) {
-          if (x < 108) musicSetLyricsView(false);
-          else if (x < 212) Serial.println("{\"ev\":\"play_pause\"}");
+        if (y >= footY) {
+          if (x < W / 3) musicSetLyricsView(false);
+          else if (x < (W * 2) / 3) Serial.println("{\"ev\":\"play_pause\"}");
           else { musicSetLyricsView(false); go(rot[(ri + 1) % rotN]); }
         } else {
-          Serial.printf("{\"ev\":\"lyrics_scroll\",\"dir\":%d}\n", y < 110 ? -1 : 1);
+          Serial.printf("{\"ev\":\"lyrics_scroll\",\"dir\":%d}\n", y < (port ? 150 : 110) ? -1 : 1);
         }
         return;
       }
-      if (y >= 188 && x < 216) {
-        Serial.println(x < 108 ? "{\"ev\":\"media_prev\"}" : "{\"ev\":\"media_next\"}");
+      if (y >= (port ? 264 : 188) && x < (port ? 160 : 216)) {
+        Serial.println(x < (port ? 80 : 108) ? "{\"ev\":\"media_prev\"}" : "{\"ev\":\"media_next\"}");
         return;
       }
-      if (x >= 216 && y >= 188) { musicToggleLyrics(); return; }
-      if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
+      if (x >= (port ? 160 : 216) && y >= (port ? 264 : 188)) { musicToggleLyrics(); return; }
+      if (z == ZONE_RIGHT && !port) { go(rot[(ri + 1) % rotN]); return; }
       Serial.println("{\"ev\":\"play_pause\"}");
       customToast = "Oynat / Duraklat";
       toastUntil = now + 1100;
       return;
     }
     if (ui.screen == SCR_RADIO || ui.screen == SCR_FRAME || ui.screen == SCR_FORECAST || ui.screen == SCR_ASSISTANT) {
-      if (x < 40 || x >= 280 || y >= 200) go(rot[(ri + (x < 160 ? rotN-1 : 1)) % rotN]);
+      if (x < (port ? 34 : 40) || x >= (W - (port ? 34 : 40)) || y >= (port ? 276 : 200)) go(rot[(ri + (x < W / 2 ? rotN - 1 : 1)) % rotN]);
       else if (ui.screen == SCR_ASSISTANT) Serial.println("{\"ev\":\"assistant\"}");
       else if (ui.screen == SCR_RADIO) Serial.println("{\"ev\":\"radio_open\"}");
       else if (ui.screen == SCR_FRAME) Serial.println("{\"ev\":\"frame_next\"}");
       return;
     }
     if (ui.screen == SCR_VOICE) {
-      if (y >= 162 && y < 192) { Serial.println("{\"ev\":\"voice_folder\"}"); return; }
-      if (y < 94) {
-        if (x < 160) {
+      if (y >= (port ? 228 : 162) && y < (port ? 268 : 192)) { Serial.println("{\"ev\":\"voice_folder\"}"); return; }
+      if (y < 96) {
+        if (x < W / 2) {
           Serial.println("{\"ev\":\"voice_start\"}");
           customToast = "Kayıt Başladı";
         } else {
@@ -412,23 +635,30 @@ static void handleTap(const TouchEvent& te) {
         toastUntil = now + 1200;
         return;
       }
-      if (y >= 192) {
-        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+      if (y >= footY) {
+        if (x < W / 2) go(rot[(ri - 1 + rotN) % rotN]);
         else go(rot[(ri + 1) % rotN]);
         return;
       }
-      Serial.printf("{\"ev\":\"voice_scroll\",\"dir\":%d}\n", y < 150 ? -1 : 1);
+      Serial.printf("{\"ev\":\"voice_scroll\",\"dir\":%d}\n", y < (port ? 172 : 150) ? -1 : 1);
       return;
     }
     if (ui.screen == SCR_CAPTURE) {
-      if (y >= 190) {
-        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
-        else if (x < 214) {
+      if (y >= footY) {
+        if (x < (port ? 74 : 108)) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < (port ? 168 : 214)) {
           Serial.println("{\"ev\":\"capture_mon\"}");
           customToast = "Monitör Değişiyor...";
           toastUntil = now + 1200;
           forceRender = true;
         } else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      if (port) {
+        if (y >= 26 && y < 112) { Serial.println("{\"ev\":\"ss_tg\"}"); customToast = "SS Telegram'a Atılıyor..."; toastUntil = now + 1500; forceRender = true; return; }
+        if (y >= 112 && y < 184) { Serial.println("{\"ev\":\"rec_start\"}"); customToast = "Tam Ekran Kayıt Başlıyor..."; toastUntil = now + 1500; forceRender = true; return; }
+        if (y >= 184 && x < 120) { Serial.println("{\"ev\":\"rec_trash\"}"); customToast = "Kayıt Çöp Kutusuna..."; toastUntil = now + 1500; forceRender = true; return; }
+        if (y >= 184 && x >= 120) { Serial.println("{\"ev\":\"rec_stop_tg\"}"); customToast = "Bitirip Telegram'a Atılıyor..."; toastUntil = now + 1600; forceRender = true; return; }
         return;
       }
       if (x < 150 && y >= 26) {
@@ -462,9 +692,9 @@ static void handleTap(const TouchEvent& te) {
       return;
     }
     if (ui.screen == SCR_TIMER) {
-      if (y >= 190) {
-        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
-        else if (x < 214) {
+      if (y >= footY) {
+        if (x < (port ? 76 : 108)) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < (port ? 164 : 214)) {
           Serial.println("{\"ev\":\"ss_tg\"}");
           customToast = "SS Telegram'a Atılıyor...";
           toastUntil = now + 1500;
@@ -474,23 +704,24 @@ static void handleTap(const TouchEvent& te) {
     }
     if (ui.screen == SCR_CALC) {
       if (y < 76) {
-        if (x < 82) ui.calcSec = max(15, ui.calcSec - 15);
-        else if (x < 158) ui.calcSec = min(7200, ui.calcSec + 15);
-        else if (x < 235) ui.calcSec = min(7200, ui.calcSec + 60);
+        const int stepX = port ? 58 : 78;
+        if (x < stepX) ui.calcSec = max(15, ui.calcSec - 15);
+        else if (x < stepX * 2) ui.calcSec = min(7200, ui.calcSec + 15);
+        else if (x < stepX * 3) ui.calcSec = min(7200, ui.calcSec + 60);
         else ui.calcTarget = (ui.calcTarget + 1) % 4;
         return;
       }
-      if (y >= 190) {
-        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
-        else if (x < 214) ui.calcSec = 60;
+      if (y >= footY) {
+        if (x < (port ? 76 : 108)) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < (port ? 164 : 214)) ui.calcSec = 60;
         else go(rot[(ri + 1) % rotN]);
       }
       return;
     }
     if (ui.screen == SCR_FACE_MENU) {
-      if (y >= 190) {
-        if (x < 55) go(rot[(ri - 1 + rotN) % rotN]);
-        else if (x < 160) {
+      if (y >= footY) {
+        if (x < (port ? 44 : 55)) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < (port ? 112 : 160)) {
           const char* nxt = (!strcmp(langCode(), "tr")) ? "en" : "tr";
           langSetOverride(nxt);
           strlcpy(prevPcLang, nxt, sizeof(prevPcLang));
@@ -499,21 +730,20 @@ static void handleTap(const TouchEvent& te) {
           customToast = (!strcmp(nxt, "en")) ? "Language: English" : "Dil: Türkçe";
           toastUntil = now + 1400;
           forceRender = true;
-        } else if (x < 265) {
-          flip180 = !flip180;
-          prefs.putBool("flip180", flip180);
-          tft.setRotation(flip180 ? 3 : 1);
-          hwSetFlip180(flip180);
-          tft.fillScreen(C_BG);
-          customToast = flip180 ? trEn("Ekran: 180° Baş Aşağı", "Screen: 180° Flipped")
-                                : trEn("Ekran: Normal", "Screen: Normal");
-          toastUntil = now + 1400;
-          forceRender = true;
+        } else if (x < (port ? 196 : 265)) {
+          const uint8_t nextO = (orientation + 1) & 3;
+          applyOrientation(nextO, true);
+          strlcpy(prevPcOrient, orientNameStr(nextO), sizeof(prevPcOrient));
+          Serial.printf("{\"ev\":\"set_orient\",\"orient\":\"%s\"}\n", orientNameStr(nextO));
+          static const char* O_TR[4] = {"Yön: Yatay", "Yön: Dikey", "Yön: Ters Yatay", "Yön: Ters Dikey"};
+          static const char* O_EN[4] = {"Orient: Landscape", "Orient: Portrait", "Orient: Land 180", "Orient: Port 180"};
+          customToast = trEn(O_TR[nextO], O_EN[nextO]);
+          toastUntil = now + 1500;
         } else go(rot[(ri + 1) % rotN]);
         return;
       }
-      if (y < 47) {
-        if (x < 160) {
+      if (y < 50) {
+        if (x < W / 2) {
           ui.faceAuto = !ui.faceAuto;
           prefs.putBool("fauto", ui.faceAuto);
           if (ui.faceAuto) {
@@ -529,9 +759,10 @@ static void handleTap(const TouchEvent& te) {
         forceRender = true;
         return;
       }
-      const int col = constrain((x - 10) / 102, 0, 2);
-      const int row = (y < 118) ? 0 : 1;
-      const uint8_t ti = static_cast<uint8_t>(((ui.faceMenuPage % 2) * 6 + row * 3 + col) % FACE_THEME_COUNT);
+      const int col = port ? constrain((x - 8) / 115, 0, 1) : constrain((x - 10) / 102, 0, 2);
+      const int row = port ? constrain((y - 54) / 70, 0, 2) : ((y < 118) ? 0 : 1);
+      const int stride = port ? 2 : 3;
+      const uint8_t ti = static_cast<uint8_t>(((ui.faceMenuPage % 2) * 6 + row * stride + col) % FACE_THEME_COUNT);
       ui.faceAuto = false;
       prefs.putBool("fauto", false);
       ui.faceTheme = ti;
@@ -547,9 +778,9 @@ static void handleTap(const TouchEvent& te) {
     }
     if (ui.screen == SCR_MACROS || ui.screen == SCR_MACROS2) {
       const bool isM2 = (ui.screen == SCR_MACROS2);
-      if (y >= 190) {
-        if (x < 108) go(rot[(ri - 1 + rotN) % rotN]);
-        else if (x < 214) {
+      if (y >= footY) {
+        if (x < (port ? 76 : 108)) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x < (port ? 164 : 214)) {
           Serial.printf("{\"ev\":\"%s\",\"dir\":1}\n", isM2 ? "macro2_page" : "macro_page");
           customToast = isM2 ? "Makro 2 Seti Değişti" : "Makro Seti Değişti";
           toastUntil = now + 900;
@@ -559,18 +790,34 @@ static void handleTap(const TouchEvent& te) {
       JsonObjectConst mac = g_state[isM2 ? "macros2" : "macros"];
       const int cols = constrain(mac["cols"] | 3, 2, 4);
       const int rows = constrain(mac["rows"] | 2, 2, 3);
-      const int col = constrain((x - 10) * cols / 300, 0, cols - 1);
-      const int row = constrain((y - 28) * rows / 160, 0, rows - 1);
-      const int idx = row * cols + col;
+      const int total = cols * rows;
+      const int dCols = port ? min(cols, 3) : cols;
+      const int dRows = port ? ((total + dCols - 1) / dCols) : rows;
+      const int col = constrain((x - 10) * dCols / (W - 20), 0, dCols - 1);
+      const int row = constrain((y - 28) * dRows / (port ? 236 : 160), 0, dRows - 1);
+      const int idx = min(total - 1, row * dCols + col);
       ui.macroFlash = static_cast<int8_t>(idx);
       macroFlashUntil = now + 260;
       Serial.printf("{\"ev\":\"%s\",\"id\":%d}\n", isM2 ? "macro2" : "macro", idx);
       return;
     }
     if (ui.screen == SCR_POMODORO) {
-      if (y >= 190) {
-        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+      if (y >= footY) {
+        if (x < W / 2) go(rot[(ri - 1 + rotN) % rotN]);
         else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      if (port) {
+        if (y < 180) {
+          ui.pomoRunning = !ui.pomoRunning; lastPomoTick = now; forceRender = true; return;
+        }
+        const bool left = x < 120;
+        const bool topRow = y < 224;
+        if (topRow && left) { ui.pomoRunning = !ui.pomoRunning; lastPomoTick = now; customToast = ui.pomoRunning ? "Pomodoro Başladı" : "Duraklatıldı"; }
+        else if (topRow && !left) { ui.pomoPreset = (ui.pomoPreset + 1) % 2; ui.pomoRunning = false; ui.pomoBreak = false; ui.pomoRemSec = (ui.pomoPreset == 0) ? 1500 : 3000; customToast = (ui.pomoPreset == 0) ? "Mod: 25/5" : "Mod: 50/10"; }
+        else if (!topRow && left) { ui.pomoBreak = !ui.pomoBreak; ui.pomoRemSec = ui.pomoBreak ? ((ui.pomoPreset == 0) ? 300 : 600) : ((ui.pomoPreset == 0) ? 1500 : 3000); if (!ui.pomoBreak) ui.pomoRounds++; customToast = ui.pomoBreak ? "Mola Başladı!" : "Odak Başladı!"; }
+        else { ui.pomoRunning = false; ui.pomoBreak = false; ui.pomoRemSec = (ui.pomoPreset == 0) ? 1500 : 3000; customToast = "Sıfırlandı"; }
+        toastUntil = now + 1100; forceRender = true;
         return;
       }
       if (x >= 170) {
@@ -605,9 +852,24 @@ static void handleTap(const TouchEvent& te) {
       return;
     }
     if (ui.screen == SCR_MIXER) {
-      if (y >= 190) {
-        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+      if (y >= footY) {
+        if (x < W / 2) go(rot[(ri - 1 + rotN) % rotN]);
         else go(rot[(ri + 1) % rotN]);
+        return;
+      }
+      if (port) {
+        if (y >= 26 && y < 86) {
+          if (x < 46) Serial.println("{\"ev\":\"vol_step\",\"d\":-5}");
+          else if (x >= 194) Serial.println("{\"ev\":\"vol_step\",\"d\":5}");
+          else Serial.printf("{\"ev\":\"vol_set\",\"v\":%d}\n", constrain((x - 48) * 100 / 144, 0, 100));
+        } else if (y >= 88 && y < 148) {
+          Serial.printf("{\"ev\":\"bright_step\",\"d\":%d}\n", (x < 120) ? -5 : 5);
+        } else if (y >= 152 && y < 204) {
+          Serial.println("{\"ev\":\"audio_next\"}");
+        } else if (y >= 204) {
+          Serial.println(x < 120 ? "{\"ev\":\"mic_mute\"}" : "{\"ev\":\"dnd_toggle\"}");
+        }
+        forceRender = true;
         return;
       }
       if (y >= 26 && y < 76) {
@@ -628,13 +890,13 @@ static void handleTap(const TouchEvent& te) {
       return;
     }
     if (ui.screen == SCR_SCENES) {
-      if (y >= 190) {
-        if (x < 160) go(rot[(ri - 1 + rotN) % rotN]);
+      if (y >= footY) {
+        if (x < W / 2) go(rot[(ri - 1 + rotN) % rotN]);
         else go(rot[(ri + 1) % rotN]);
         return;
       }
-      const int col = (x < 160) ? 0 : 1;
-      const int row = (y < 108) ? 0 : 1;
+      const int col = (x < W / 2) ? 0 : 1;
+      const int row = (y < (port ? 148 : 108)) ? 0 : 1;
       static const char* IDS[4] = {"edit", "design", "focus", "night"};
       const int idx = row * 2 + col;
       Serial.printf("{\"ev\":\"scene\",\"id\":\"%s\"}\n", IDS[idx]);
@@ -644,6 +906,24 @@ static void handleTap(const TouchEvent& te) {
       return;
     }
     if (ui.screen == SCR_DOWNLOADS) {
+      if (port) {
+        if (y >= 268) {
+          if (x < 56) go(rot[(ri - 1 + rotN) % rotN]);
+          else if (x >= 184) go(rot[(ri + 1) % rotN]);
+          return;
+        }
+        if (y >= 224) {
+          Serial.printf("{\"ev\":\"dl_scroll\",\"dir\":%d}\n", x < 120 ? -1 : 1);
+          return;
+        }
+        if (y >= 26) {
+          const int row = constrain((y - 28) / 48, 0, 3);
+          if (x >= 190) { Serial.printf("{\"ev\":\"dl_tg\",\"row\":%d}\n", row); customToast = "Telegram'a Atılıyor..."; }
+          else { Serial.printf("{\"ev\":\"dl_open\",\"row\":%d}\n", row); customToast = "Klasörde Açılıyor..."; }
+          toastUntil = now + 1300;
+        }
+        return;
+      }
       if (x < 56) {
         if (y < 108) Serial.println("{\"ev\":\"dl_scroll\",\"dir\":-1}");
         else if (y < 192) Serial.println("{\"ev\":\"dl_scroll\",\"dir\":1}");
@@ -677,11 +957,26 @@ static void handleTap(const TouchEvent& te) {
       else if (ui.screen == SCR_SPORTS) handled = extrasTouchSports(x, y, now, tmsg);
       if (tmsg) { customToast = tmsg; toastUntil = now + 1300; }
       if (handled) { forceRender = true; return; }
-      if (x < 110) { go(rot[(ri - 1 + rotN) % rotN]); return; }
-      if (x >= 210) { go(rot[(ri + 1) % rotN]); return; }
+      if (x < (port ? 78 : 110)) { go(rot[(ri - 1 + rotN) % rotN]); return; }
+      if (x >= (port ? 162 : 210)) { go(rot[(ri + 1) % rotN]); return; }
       return;
     }
     if (ui.screen == SCR_EXPORTS) {
+      if (port) {
+        if (y >= 268) {
+          if (x < 56) go(rot[(ri - 1 + rotN) % rotN]);
+          else if (x >= 184) go(rot[(ri + 1) % rotN]);
+          else { Serial.println("{\"ev\":\"voice_toggle\"}"); customToast = "Sesli Not Tetiklendi"; toastUntil = now + 1100; }
+          return;
+        }
+        if (y >= 224) { Serial.printf("{\"ev\":\"exp_scroll\",\"dir\":%d}\n", x < 120 ? -1 : 1); return; }
+        if (y >= 26) {
+          const int row = constrain((y - 28) / 48, 0, 3);
+          Serial.printf("{\"ev\":\"exp_send\",\"row\":%d}\n", row);
+          customToast = "Telegram'a Atılıyor..."; toastUntil = now + 1400;
+        }
+        return;
+      }
       if (x < 56) {
         if (y < 108) Serial.println("{\"ev\":\"exp_scroll\",\"dir\":-1}");
         else if (y < 192) Serial.println("{\"ev\":\"exp_scroll\",\"dir\":1}");
@@ -708,7 +1003,7 @@ static void handleTap(const TouchEvent& te) {
     }
     if (ui.screen == SCR_CLIPBOARD) {
       if (ui.clipStage == 1) {
-        if (x >= 224 && y >= 28 && y <= 58) {
+        if (x >= (W - 86) && y >= 28 && y <= 58) {
           Serial.printf("{\"ev\":\"clip_paste\",\"row\":%d}\n", ui.clipRow);
           customToast = "Yapıştırıldı!";
           toastUntil = now + 1200;
@@ -716,8 +1011,8 @@ static void handleTap(const TouchEvent& te) {
           forceRender = true;
           return;
         }
-        if (y >= 150) {
-          if (x < 160) {
+        if (y >= (port ? 204 : 150)) {
+          if (x < W / 2) {
             g_qrReady = false;
             ui.clipStage = 2;
             Serial.printf("{\"ev\":\"clip_qr\",\"row\":%d}\n", ui.clipRow);
@@ -730,9 +1025,28 @@ static void handleTap(const TouchEvent& te) {
         return;
       }
       if (ui.clipStage == 2) {
-        if ((x >= 208 && y >= 176) || x < 24) {
+        if ((port && y >= 256) || (!port && ((x >= 208 && y >= 176) || x < 24))) {
           ui.clipStage = 0;
           forceRender = true;
+        }
+        return;
+      }
+      if (port) {
+        if (y >= 268) {
+          if (x < 56) go(rot[(ri - 1 + rotN) % rotN]);
+          else if (x >= 184) go(rot[(ri + 1) % rotN]);
+          else { customToast = "QR için bir öğeye dokun"; toastUntil = now + 1300; forceRender = true; }
+          return;
+        }
+        if (y >= 224) { Serial.printf("{\"ev\":\"clip_scroll\",\"dir\":%d}\n", x < 120 ? -1 : 1); return; }
+        if (y >= 26) {
+          JsonArrayConst items = g_state["clipboard"]["items"].as<JsonArrayConst>();
+          const int row = constrain((y - 28) / 48, 0, 3);
+          if (!items.isNull() && row < static_cast<int>(items.size())) {
+            ui.clipRow = static_cast<int8_t>(row);
+            strlcpy(ui.clipPreview, jstr(items[row]["text"], jstr(items[row]["hex"], "-")), sizeof(ui.clipPreview));
+            ui.clipStage = 1; forceRender = true;
+          }
         }
         return;
       }
@@ -766,21 +1080,19 @@ static void handleTap(const TouchEvent& te) {
     }
     if (ui.screen == SCR_COLOR) {
       if (ui.colorPaletteView) {
-        if (y >= 190) {
-          if (x < 106) go(rot[(ri - 1 + rotN) % rotN]);
-          else if (x >= 214) go(rot[(ri + 1) % rotN]);
+        if (y >= footY) {
+          if (x < (port ? 74 : 106)) go(rot[(ri - 1 + rotN) % rotN]);
+          else if (x >= (port ? 166 : 214)) go(rot[(ri + 1) % rotN]);
           else { ui.colorPaletteView = false; forceRender = true; }
           return;
         }
-        if (y < 52 && x >= 210) {
+        if (y < 52 && x >= (port ? 156 : 210)) {
           ui.colorPaletteView = false;
           forceRender = true;
           return;
         }
-        if (y >= 54 && y < 186) {
-          const int colI = (x < 160) ? 0 : 1;
-          const int rowI = (y < 119) ? 0 : 1;
-          const int idx = rowI * 2 + colI;
+        if (y >= 54 && y < (port ? 264 : 186)) {
+          const int idx = port ? constrain((y - 54) / 52, 0, 3) : (((y < 119) ? 0 : 1) * 2 + ((x < 160) ? 0 : 1));
           static char palHex[10];
           uiColorPaletteHex(idx, palHex, sizeof(palHex));
           Serial.printf("{\"ev\":\"color_copy_hex\",\"hex\":\"%s\"}\n", palHex);
@@ -791,9 +1103,9 @@ static void handleTap(const TouchEvent& te) {
         }
         return;
       }
-      if (y >= 190) {
-        if (x < 106) go(rot[(ri - 1 + rotN) % rotN]);
-        else if (x >= 214) go(rot[(ri + 1) % rotN]);
+      if (y >= footY) {
+        if (x < (port ? 74 : 106)) go(rot[(ri - 1 + rotN) % rotN]);
+        else if (x >= (port ? 166 : 214)) go(rot[(ri + 1) % rotN]);
         else {
           Serial.println("{\"ev\":\"color_lock\"}");
           customToast = "Renk Kilit / Kopyala";
@@ -802,13 +1114,13 @@ static void handleTap(const TouchEvent& te) {
         }
         return;
       }
-      if (y >= 28 && y <= 54 && x >= 74 && x <= 134) {
+      if ((!port && y >= 28 && y <= 54 && x >= 74 && x <= 134) || (port && y >= 28 && y <= 58 && x >= 160)) {
         ui.colorPaletteView = true;
         forceRender = true;
         return;
       }
-      if (y >= 146) {
-        const int idx = constrain((x - 12) / 50, 0, 5);
+      if (y >= (port ? 222 : 146)) {
+        const int idx = port ? constrain((x - 8) / 38, 0, 5) : constrain((x - 12) / 50, 0, 5);
         Serial.printf("{\"ev\":\"color_hist\",\"idx\":%d}\n", idx);
         customToast = "Renk Kopyalandı!";
         toastUntil = now + 1100;
@@ -824,8 +1136,8 @@ static void handleTap(const TouchEvent& te) {
       return;
     }
     if (ui.screen == SCR_CHECKLIST) {
-      if (y >= 196) {
-        if (x < 160) {
+      if (y >= footY) {
+        if (x < W / 2) {
           ui.checkMask = 0;
           customToast = "Liste Sıfırlandı";
           toastUntil = now + 1200;
@@ -836,7 +1148,7 @@ static void handleTap(const TouchEvent& te) {
       }
       if (y >= 26) {
         const int dm = checkDoneMask();
-        const int idx = constrain((y - 26) / 28, 0, 5);
+        const int idx = constrain((y - 26) / (port ? 39 : 28), 0, 5);
         ui.checkMask ^= (1 << idx);
         if ((ui.checkMask & dm) == dm) {
           customToast = "Kontrol Tamam! (Hazır)";
@@ -870,11 +1182,11 @@ static void handleTap(const TouchEvent& te) {
       else goHome();
       break;
     case SCR_ATTENTION:
-      if (y >= 190 && x < 160) {
+      if (y >= footY && x < W / 2) {
         Serial.println("{\"ev\":\"ai_focus\"}");
         customToast = "Pencere Öne Getirildi";
         toastUntil = now + 1500;
-      } else if (z == ZONE_MID || (y >= 190 && x >= 160)) {
+      } else if (z == ZONE_MID || (y >= footY && x >= W / 2)) {
         int i = 0;
         for (JsonObjectConst s : g_state["sessions"].as<JsonArrayConst>()) {
           if (!strcmp(jstr(s["status"]), "waiting")) { ui.sel = i; break; }
@@ -884,7 +1196,7 @@ static void handleTap(const TouchEvent& te) {
       }
       break;
     case SCR_RENDER:
-      if (y >= 176) {
+      if (y >= (port ? 258 : 176)) {
         Serial.println("{\"ev\":\"render_send_tg\"}");
         customToast = "Son Export TG'ye Atılıyor...";
         toastUntil = now + 1600;
@@ -1013,6 +1325,16 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_FACE);
   } else if (!strcmp(cmd, "sub_up") || !strcmp(cmd, "sub_down")) {
     const int dir = !strcmp(cmd, "sub_down") ? 1 : -1;
+    if (ui.screen == SCR_HOME) {
+      if (dir > 0 && !ui.quickShadeOpen) {
+        ui.quickShadeOpen = true;
+        forceRender = true;
+      } else if (ui.quickShadeOpen) {
+        ui.quickShadeOpen = false;
+        forceRender = true;
+      }
+      return;
+    }
     if (ui.screen == SCR_MACROS || ui.screen == SCR_MACROS2) {
       const bool isM2 = (ui.screen == SCR_MACROS2);
       Serial.printf("{\"ev\":\"%s\",\"dir\":%d}\n", isM2 ? "macro2_page" : "macro_page", dir);
@@ -1111,6 +1433,54 @@ static void handleRemoteCmd(const char* cmd) {
     customToast = wifiMode ? "Wi-Fi Modu" : "Saf USB Modu";
     toastUntil = now + 2200;
     if (!wifiMode && ui.screen == SCR_MESSAGE) goHome();
+  } else if (!strcmp(cmd, "screen_lock")) {
+    ui.screenLocked = !ui.screenLocked;
+    customToast = ui.screenLocked ? trEn("Ekran Kilitlendi", "Screen Locked")
+                                  : trEn("Ekran Kilidi Açıldı", "Screen Unlocked");
+    toastUntil = now + 1800;
+    forceRender = true;
+  } else if (!strncmp(cmd, "orient:", 7)) {
+    const uint8_t nextO = orientFromStr(cmd + 7, orientation);
+    applyOrientation(nextO, true);
+    strlcpy(prevPcOrient, orientNameStr(nextO), sizeof(prevPcOrient));
+    static const char* O_TR[4] = {"Yön: Yatay", "Yön: Dikey", "Yön: Ters Yatay", "Yön: Ters Dikey"};
+    static const char* O_EN[4] = {"Orient: Landscape", "Orient: Portrait", "Orient: Land 180", "Orient: Port 180"};
+    customToast = trEn(O_TR[nextO], O_EN[nextO]);
+    toastUntil = now + 1500;
+  } else if (!strcmp(cmd, "orient_cycle")) {
+    const uint8_t nextO = (orientation + 1) & 3;
+    applyOrientation(nextO, true);
+    strlcpy(prevPcOrient, orientNameStr(nextO), sizeof(prevPcOrient));
+    Serial.printf("{\"ev\":\"set_orient\",\"orient\":\"%s\"}\n", orientNameStr(nextO));
+    static const char* O_TR[4] = {"Yön: Yatay", "Yön: Dikey", "Yön: Ters Yatay", "Yön: Ters Dikey"};
+    static const char* O_EN[4] = {"Orient: Landscape", "Orient: Portrait", "Orient: Land 180", "Orient: Port 180"};
+    customToast = trEn(O_TR[nextO], O_EN[nextO]);
+    toastUntil = now + 1500;
+  } else if (!strcmp(cmd, "bl_up")) {
+    applyCydBrightness(static_cast<uint8_t>(min(100, static_cast<int>(cydBrightPct) + 10)), true);
+    prevPcBright = cydBrightPct;
+    Serial.printf("{\"ev\":\"set_cyd_bright\",\"v\":%d}\n", cydBrightPct);
+  } else if (!strcmp(cmd, "bl_down")) {
+    applyCydBrightness(static_cast<uint8_t>(max(10, static_cast<int>(cydBrightPct) - 10)), true);
+    prevPcBright = cydBrightPct;
+    Serial.printf("{\"ev\":\"set_cyd_bright\",\"v\":%d}\n", cydBrightPct);
+  } else if (!strncmp(cmd, "bl_set:", 7)) {
+    applyCydBrightness(static_cast<uint8_t>(atoi(cmd + 7)), true);
+    prevPcBright = cydBrightPct;
+  } else if (!strncmp(cmd, "ai_alert:", 9)) {
+    const uint8_t al = static_cast<uint8_t>(constrain(atoi(cmd + 9), 1, 4));
+    applyAiAlertLevel(al, true);
+    prevPcAlert = al;
+    snprintf(customToastBuf, sizeof(customToastBuf), "AI Uyarı: Seviye %u", al);
+    customToast = customToastBuf;
+    toastUntil = now + 1300;
+  } else if (!strncmp(cmd, "ui_theme:", 9)) {
+    const uint8_t ti = static_cast<uint8_t>(atoi(cmd + 9) & 3);
+    applyUiTheme(ti, true);
+    prevPcTheme = ti;
+    snprintf(customToastBuf, sizeof(customToastBuf), "Tema: %s", themeName(ti));
+    customToast = customToastBuf;
+    toastUntil = now + 1300;
   } else if (!strcmp(cmd, "led_mode")) {
     ledMode = (ledMode + 1) % 8;
     prefs.putUChar("led", ledMode);
@@ -1245,6 +1615,11 @@ static void updateLed(uint32_t now) {
     else hwLed(0, 0, 0);
     return;
   }
+  if (ui.screen == SCR_DONE && aiAlertLevel >= 3) {
+    if ((now / 180) % 2) hwLed(LED_MAX, LED_MAX, LED_MAX);
+    else hwLed(LED_MAX, 0, 0);
+    return;
+  }
   if (ui.screen == SCR_DONE || now < renderDoneUntil || now < pomoDoneUntil ||
       (ui.screen == SCR_FACE && now < aiDoneUntil && faceIsAiTheme(ui.faceTheme)) ||
       (ui.screen == SCR_CHECKLIST && (ui.checkMask & checkDoneMask()) == checkDoneMask())) {
@@ -1331,6 +1706,11 @@ static void fillCtx(uint32_t now) {
 
   ui.mood = homeMood();
   ui.autoRotate = false;
+  ui.ledMode = ledMode;
+  ui.wifiMode = wifiMode;
+  ui.cydBrightPct = cydBrightPct;
+  ui.uiTheme = uiTheme;
+  ui.aiAlertLevel = aiAlertLevel;
   const char* names[] = {L().modeNormal, L().modeAuto, L().modeFace};
   ui.toast = now < toastUntil ? (customToast ? customToast : names[displayMode]) : nullptr;
   const int ri = rotIndex(ui.screen);
@@ -1353,11 +1733,21 @@ void setup() {
 #endif
   prefs.begin("clawd", false);
   invertColors = prefs.getBool("invert", defaultInvert);
-  flip180 = prefs.getBool("flip180", false);
-  tft.setRotation(flip180 ? 3 : 1);
-  hwSetFlip180(flip180);
+  const bool legacyFlip = prefs.getBool("flip180", false);
+  orientation = prefs.getUChar("orient", legacyFlip ? 2 : 0) & 3;
+  ui.orientation = orientation;
+  static const uint8_t INIT_ROTS[4] = {1, 0, 3, 2};
+  tft.setRotation(INIT_ROTS[orientation]);
+  hwSetOrientation(orientation);
   wifiMode = prefs.getBool("wifi", false);  // Default: Saf USB modu (Wi-Fi kapalı)
   ledMode = prefs.getUChar("led", 1);
+  cydBrightPct = static_cast<uint8_t>(constrain(static_cast<int>(prefs.getUChar("bl_pct", 100)), 10, 100));
+  ui.cydBrightPct = cydBrightPct;
+  uiTheme = prefs.getUChar("uitheme", 0) & 3;
+  ui.uiTheme = uiTheme;
+  themeApply(uiTheme);
+  aiAlertLevel = static_cast<uint8_t>(constrain(static_cast<int>(prefs.getUChar("aialert", 1)), 1, 4));
+  ui.aiAlertLevel = aiAlertLevel;
   ui.faceAuto = prefs.getBool("fauto", true);
   ui.faceTheme = prefs.getUChar("ftheme", 0) % FACE_THEME_COUNT;
   faceSetTheme(ui.faceTheme);
@@ -1375,7 +1765,7 @@ void setup() {
   tft.fillScreen(C_BG);
   hwBegin();  // after tft.init(), so the backlight pin stays on PWM
   extrasBegin(prefs);
-  uiBegin(tft);
+  uiBegin(tft, orientation == 1 || orientation == 3);
   loadDemoState();
 
   if (wifiMode) showMessage(L().hello, L().connecting);
@@ -1454,16 +1844,18 @@ void loop() {
 
   updateNight(now);
 
-  // events and timeouts
+  // events and timeouts (skipped when screen is locked)
   const bool attention = !g_state["attention"].isNull();
   const bool peeking = ui.screen == SCR_DETAIL && now - lastTouch < BACK_HOME_MS;
-  if (attention && ui.screen != SCR_ATTENTION && !peeking) go(SCR_ATTENTION);
-  if (!attention && ui.screen == SCR_ATTENTION) goHome();
-  if (ui.screen == SCR_DONE && now > doneUntil) goHome();
-  if ((ui.screen == SCR_SESSIONS || ui.screen == SCR_DETAIL) && now - lastTouch > BACK_HOME_MS) goHome();
-  // at night the face sleeps on its own; the other modes show the night clock
-  if (night && rotIndex(ui.screen) >= 0 && displayMode != MODE_FACE) go(SCR_NIGHT);
-  if (!night && ui.screen == SCR_NIGHT) goHome();
+  if (!ui.screenLocked) {
+    if (attention && ui.screen != SCR_ATTENTION && !peeking) go(SCR_ATTENTION);
+    if (!attention && ui.screen == SCR_ATTENTION) goHome();
+    if (ui.screen == SCR_DONE && aiAlertLevel == 1 && now > doneUntil) goHome();
+    if ((ui.screen == SCR_SESSIONS || ui.screen == SCR_DETAIL) && now - lastTouch > BACK_HOME_MS) goHome();
+    // at night the face sleeps on its own; the other modes show the night clock
+    if (night && rotIndex(ui.screen) >= 0 && displayMode != MODE_FACE) go(SCR_NIGHT);
+    if (!night && ui.screen == SCR_NIGHT) goHome();
+  }
 
   // Automatic timed page rotation is disabled (manual tap/hotkey only).
 
@@ -1483,7 +1875,7 @@ void loop() {
     forceRender = true;
   }
 
-  const uint32_t frameMs = (ui.screen == SCR_MUSIC || ui.screen == SCR_FORECAST || ui.screen == SCR_ASSISTANT || (ui.toast && !strncmp(ui.toast,"Medya: ",7)) || extrasNeedsFastAnim(ui.screen)) ? MUSIC_ANIM_MS : ANIM_MS;
+  const uint32_t frameMs = (ui.screen == SCR_MUSIC || ui.screen == SCR_FORECAST || ui.screen == SCR_ASSISTANT || (ui.screen == SCR_DONE && aiAlertLevel >= 3) || (ui.toast && !strncmp(ui.toast,"Medya: ",7)) || extrasNeedsFastAnim(ui.screen)) ? MUSIC_ANIM_MS : ANIM_MS;
   if (forceRender || (now - lastFrame >= frameMs)) {
     forceRender = false;
     lastFrame = now;
@@ -1498,7 +1890,8 @@ void loop() {
     }
     if (ui.screen == SCR_MUSIC) musicTick(now);
     const bool dim = ui.screen == SCR_NIGHT || (ui.screen == SCR_FACE && night);
-    hwBacklight(dim ? BL_NIGHT : BL_DAY);
+    const uint8_t dayBl = static_cast<uint8_t>(max(20, (static_cast<int>(cydBrightPct) * BL_DAY) / 100));
+    hwBacklight(dim ? BL_NIGHT : dayBl);
     static int reportedSign = -1;
     static Screen reportedPage = SCR_MESSAGE;
     static uint32_t reportMs = 0;
@@ -1514,7 +1907,8 @@ void loop() {
           break;
         }
       }
-      Serial.printf("{\"ev\":\"profile_state\",\"page\":\"%s\",\"sign\":%u}\n",page,ui.signMode);
+      Serial.printf("{\"ev\":\"profile_state\",\"page\":\"%s\",\"sign\":%u,\"locked\":%s,\"orient\":\"%s\"}\n",
+                    page, ui.signMode, ui.screenLocked ? "true" : "false", orientNameStr(orientation));
     }
     static Screen reported = SCR_MESSAGE;
     static uint32_t sentAt = 0;

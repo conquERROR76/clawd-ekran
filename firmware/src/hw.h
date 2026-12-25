@@ -14,6 +14,8 @@ struct TouchEvent {
 };
 
 void hwBegin();
+void hwSetOrientation(uint8_t orient); // 0=landscape, 1=portrait, 2=landscape_inv, 3=portrait_inv
+uint8_t hwGetOrientation();
 void hwSetFlip180(bool flip);
 bool hwGetFlip180();
 TouchEvent hwReadTouch();

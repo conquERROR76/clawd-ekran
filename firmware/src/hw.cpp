@@ -16,12 +16,17 @@ static bool bootLongFired = false;
 static uint32_t bootDownMs = 0;
 
 static float ldrAvg = -1;
-static bool s_flip180 = false;
+static uint8_t s_orient = 0; // 0=landscape(rot1), 1=portrait(rot0), 2=landscape_inv(rot3), 3=portrait_inv(rot2)
+
+void hwSetOrientation(uint8_t orient) {
+  s_orient = orient & 3;
+}
+uint8_t hwGetOrientation() { return s_orient; }
 
 void hwSetFlip180(bool flip) {
-  s_flip180 = flip;
+  s_orient = flip ? 2 : 0;
 }
-bool hwGetFlip180() { return s_flip180; }
+bool hwGetFlip180() { return s_orient == 2; }
 
 // LEDC channels (0 is left free for anything else)
 enum { CH_R = 1, CH_G = 2, CH_B = 3, CH_BL = 4 };
@@ -65,19 +70,32 @@ TouchEvent hwReadTouch() {
     if (!wasTouched) {
       if (now - lastTouchMs < 200) return {};
       TS_Point p = ts.getPoint();
-      int x = map(p.x, TOUCH_X_MIN, TOUCH_X_MAX, 0, 320);
-      if (TOUCH_FLIP_X) x = 320 - x;
-      x = constrain(x, 0, 319);
-      int y = map(p.y, TOUCH_Y_MIN, TOUCH_Y_MAX, 0, 240);
-      if (TOUCH_FLIP_Y) y = 240 - y;
-      y = constrain(y, 0, 239);
-      if (s_flip180) {
-        x = 319 - x;
-        y = 239 - y;
+      int lx = map(p.x, TOUCH_X_MIN, TOUCH_X_MAX, 0, 320);
+      if (TOUCH_FLIP_X) lx = 320 - lx;
+      lx = constrain(lx, 0, 319);
+      int ly = map(p.y, TOUCH_Y_MIN, TOUCH_Y_MAX, 0, 240);
+      if (TOUCH_FLIP_Y) ly = 240 - ly;
+      ly = constrain(ly, 0, 239);
+      int x = lx, y = ly, w = 320;
+      if (s_orient == 1) {
+        // Portrait (TFT rotation 0): 240x320
+        x = 239 - ly;
+        y = lx;
+        w = 240;
+      } else if (s_orient == 2) {
+        // Inverted Landscape (TFT rotation 3): 320x240
+        x = 319 - lx;
+        y = 239 - ly;
+        w = 320;
+      } else if (s_orient == 3) {
+        // Inverted Portrait (TFT rotation 2): 240x320
+        x = ly;
+        y = 319 - lx;
+        w = 240;
       }
       pressX = x;
       pressY = y;
-      pressZone = x < 107 ? ZONE_LEFT : (x < 213 ? ZONE_MID : ZONE_RIGHT);
+      pressZone = x < (w / 3) ? ZONE_LEFT : (x < (w * 2) / 3 ? ZONE_MID : ZONE_RIGHT);
       pressStart = now;
       holdFired = false;
       wasTouched = true;

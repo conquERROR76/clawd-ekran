@@ -24,13 +24,14 @@ from autostart import is_autostart_enabled, set_autostart
 from macros import execute_button_spec
 from market_mgr import MARKET_CATALOG
 from monitors import list_monitors
+from pad_media import AI_TARGETS, VOICE_ENGINES
 from sports_mgr import SPORTS_LEAGUES
 from user_config import UserConfig
 from weather import search_cities
 
 STUDIO_HOST = "127.0.0.1"
 STUDIO_PORT = 8765
-LOCAL_VERSION = "v1.1"
+LOCAL_VERSION = "v1.2"
 _REL_URL = "https://github.com/conquERROR76/clawd-ekran/releases"
 _VER_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 
@@ -92,6 +93,8 @@ class StudioState:
         self.active_ai = "claude"
         self.color: dict[str, Any] = {}
         self.active_macro_page_2 = 0
+        self.screen_locked = False
+        self.orientation = "landscape"
 
     def update(
         self,
@@ -106,6 +109,8 @@ class StudioState:
         active_ai: str | None = None,
         color: dict[str, Any] | None = None,
         active_macro_page_2: int | None = None,
+        screen_locked: bool | None = None,
+        orientation: str | None = None,
     ) -> None:
         with self._lock:
             self.connected = connected
@@ -125,6 +130,10 @@ class StudioState:
                 self.active_ai = active_ai
             if color is not None:
                 self.color = dict(color)
+            if screen_locked is not None:
+                self.screen_locked = bool(screen_locked)
+            if orientation is not None:
+                self.orientation = str(orientation)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -140,6 +149,8 @@ class StudioState:
                 "weather": dict(self.weather),
                 "active_ai": self.active_ai,
                 "color": dict(self.color),
+                "screen_locked": self.screen_locked,
+                "orientation": self.orientation,
             }
 
 
@@ -262,6 +273,8 @@ class _StudioHandler(BaseHTTPRequestHandler):
                 "calendar_ics_urls": ics_urls,
                 "autostart": is_autostart_enabled(),
                 "telegram": tg_status,
+                "voice_engines": VOICE_ENGINES,
+                "ai_targets": AI_TARGETS,
                 "now": int(time.time()),
             })
             return

@@ -244,6 +244,35 @@ static void drawVinyl3D(int cx, int cy) {
 static void drawLyricsScreen(const char* clockStr, const char* title, bool playing) {
   char hdr[40];
   snprintf(hdr, sizeof(hdr), "SÖZLER · %s", title && *title ? title : "-");
+  if (isPortrait()) {
+    textFit(10, 21, hdr, F_LABEL, playing ? C_SPOTIFY : C_MUTED, 140);
+    textR(230, 21, clockStr, F_SMALL, C_MUTED);
+    JsonObjectConst lyr = g_state["music"]["lyrics"];
+    JsonArrayConst lines = lyr["lines"].as<JsonArrayConst>();
+    const int active = lyr["active"] | -1;
+    if (lines.isNull() || lines.size() == 0) {
+      rrect(10, 56, 220, 180, 8, C_PANEL);
+      textC(120, 148, "Şarkı sözü bulunamadı", F_BODY_B, C_MUTED);
+    } else {
+      int i = 0;
+      for (JsonVariantConst ln : lines) {
+        const int y = 32 + i * 44;
+        const bool cur = (i == active);
+        rrect(10, y, 220, 39, 7, cur ? C_ROW_SEL : C_PANEL);
+        if (cur) rect(10, y + 7, 4, 25, C_SPOTIFY);
+        textFit(20, y + 24, jstr(ln, ""), cur ? F_BODY_B : F_BODY, cur ? C_TEXT : C_MUTED, 202);
+        if (++i >= 5) break;
+      }
+    }
+    rrect(8, 268, 70, 36, 8, C_ROW);
+    textC(43, 291, "< Plak", F_LABEL, C_TEXT);
+    rrect(84, 268, 72, 36, 8, playing ? C_SPOTIFY : C_ROW_SEL);
+    textC(120, 291, playing ? "Duraklat" : "Oynat", F_LABEL, playing ? C_BG : C_TEXT);
+    rrect(162, 268, 70, 36, 8, C_ROW);
+    textC(197, 291, "İleri >", F_LABEL, C_TEXT);
+    return;
+  }
+
   textFit(14, 21, hdr, F_LABEL, playing ? C_SPOTIFY : C_MUTED, 144);
   textR(306, 21, clockStr, F_SMALL, C_MUTED);
 
@@ -283,6 +312,76 @@ void musicDraw(const char* clockStr, int dotCount, int dotActive, bool autoRotat
 
   if (g_showLyrics) {
     drawLyricsScreen(clockStr, jstr(m["title"], "-"), playing);
+    return;
+  }
+
+  if (isPortrait()) {
+    circle(14, 16, 4, playing ? C_SPOTIFY : C_MUTED);
+    textFit(23, 20, app, F_LABEL, playing ? C_SPOTIFY : C_MUTED, 110);
+    textR(230, 20, clockStr, F_SMALL, C_MUTED);
+
+    // Centered 3D Vinyl turntable on upper half
+    drawVinyl3D(112, 96);
+
+    if (!hasTrack) {
+      textC(120, 192, L().noMusic, F_MED, C_MUTED);
+      textC(120, 214, "Spotify / Medya", F_SMALL, C_IDLE);
+    } else {
+      const char* title  = jstr(m["title"], "-");
+      const char* artist = jstr(m["artist"], "");
+      const int pos = m["pos"] | 0;
+      const int dur = m["dur"] | 0;
+
+      textFit(14, 182, title, F_LARGE, C_TEXT, 212);
+      textFit(14, 202, artist, F_BODY, C_MUTED, 212);
+
+      // Status pill + animated 5-bar equalizer
+      const int eqY = 224;
+      const char* stLbl = playing ? L().playing : L().paused;
+      const int pillW = textW(stLbl, F_LABEL) + 12;
+      rrect(14, eqY - 12, pillW, 16, 4, playing ? C_SPOTIFY : C_TRACK);
+      text(20, eqY, stLbl, F_LABEL, playing ? C_BG : C_MUTED);
+
+      const int eqX = 14 + pillW + 10;
+      const uint32_t t = millis() / 90;
+      for (int i = 0; i < 5; i++) {
+        int h = playing ? (4 + static_cast<int>((sinf(t * 0.8f + i * 1.35f) * 0.5f + 0.5f) * 12.0f)) : 3;
+        rrect(eqX + i * 7, eqY + 3 - h, 4, h, 1, playing ? C_SPOTIFY : C_DOT_OFF);
+      }
+
+      const int pct = (dur > 0) ? constrain(pos * 100 / dur, 0, 100) : 0;
+      bar(14, 238, 212, 6, pct, playing ? C_SPOTIFY : C_MUTED, C_TRACK);
+      char tPos[12], tDur[12];
+      fmtTime(tPos, sizeof(tPos), pos);
+      fmtTime(tDur, sizeof(tDur), dur);
+      text(14, 258, tPos, F_MONO, C_SOFT);
+      textR(226, 258, tDur, F_MONO, C_MUTED);
+    }
+
+    // Bottom buttons: Prev | Next | Sözler
+    for (int i = 0; i < 2; i++) {
+      int cx = 44 + i * 76, dir = i ? 1 : -1;
+      rrect(cx - 34, 268, 68, 34, 9, rgb(0x332920));
+      rrectLine(cx - 34, 268, 68, 34, 9, rgb(0xBC9164));
+      for (int j = 0; j < 2; j++) for (int a = 0; a < 8; a++)
+        rect(cx + dir * (j * 8 + a - 9), 277 + a, 2, 16 - 2 * a, rgb(0xFFDFB1));
+      rect(cx + dir * 9, 277, 3, 16, rgb(0xFFDFB1));
+    }
+    rrect(162, 268, 68, 34, 8, C_PANEL);
+    rrectLine(162, 268, 68, 34, 8, C_SPOTIFY);
+    textC(196, 290, "Sözler", F_LABEL, C_TEXT);
+
+    if (dotCount >= 2) {
+      int total = 0;
+      for (int i = 0; i < dotCount; i++) total += (i == dotActive ? 10 : 4) + (i ? 3 : 0);
+      int x = (W - total) / 2;
+      for (int i = 0; i < dotCount; i++) {
+        const int w = (i == dotActive) ? 10 : 4;
+        const uint16_t on = autoRotate ? C_CLAY : C_TEXT;
+        rrect(x, 310, w, 4, 2, i == dotActive ? on : C_DOT_OFF);
+        x += w + 3;
+      }
+    }
     return;
   }
 

@@ -66,20 +66,29 @@
 #define PIN_BACKLIGHT       21
 
 // ---------------------------------------------------------------------------
-//  Palette (same as the design canvas)
+//  Dynamic UI Theme Palette (0=Siyah Koyu, 1=Lacivert Koyu, 2=Beyaz, 3=Bykyo)
 // ---------------------------------------------------------------------------
 constexpr uint16_t rgb(uint32_t h) {
   return ((h >> 8) & 0xF800) | ((h >> 5) & 0x07E0) | ((h >> 3) & 0x001F);
 }
-constexpr uint16_t C_BG        = rgb(0x141413);
-constexpr uint16_t C_PANEL     = rgb(0x1F1E1C);
-constexpr uint16_t C_TRACK     = rgb(0x34322E);
-constexpr uint16_t C_TEXT      = rgb(0xFAF9F5);
-constexpr uint16_t C_MUTED     = rgb(0xA8A49C);
-constexpr uint16_t C_SOFT      = rgb(0xCFCBC2);
-constexpr uint16_t C_CLAY      = rgb(0xD97757);
-constexpr uint16_t C_CLAY_LT   = rgb(0xE08A6B);
-constexpr uint16_t C_CLAY_DK   = rgb(0xA9553A);
+extern uint16_t C_BG;
+extern uint16_t C_PANEL;
+extern uint16_t C_TRACK;
+extern uint16_t C_TEXT;
+extern uint16_t C_MUTED;
+extern uint16_t C_SOFT;
+extern uint16_t C_CLAY;
+extern uint16_t C_CLAY_LT;
+extern uint16_t C_CLAY_DK;
+extern uint16_t C_ROW;
+extern uint16_t C_ROW_SEL;
+extern uint16_t C_ROW_LINE;
+extern uint16_t C_DOT_OFF;
+
+void themeApply(uint8_t idx);
+uint8_t themeGet();
+const char* themeName(uint8_t idx);
+
 constexpr uint16_t C_CODEX     = rgb(0x7FA7D9);
 constexpr uint16_t C_ANTIGRAV  = rgb(0x60A5FA);
 constexpr uint16_t C_CHATGPT   = rgb(0x10A37F);
@@ -90,10 +99,6 @@ constexpr uint16_t C_RED       = rgb(0xE63946);
 constexpr uint16_t C_CYAN      = rgb(0x38BDF8);
 constexpr uint16_t C_PURPLE    = rgb(0xA78BFA);
 constexpr uint16_t C_IDLE      = rgb(0x6B6862);
-constexpr uint16_t C_DOT_OFF   = rgb(0x4A4844);
-constexpr uint16_t C_ROW       = rgb(0x1A1917);
-constexpr uint16_t C_ROW_SEL   = rgb(0x2A2825);
-constexpr uint16_t C_ROW_LINE  = rgb(0x262421);
 constexpr uint16_t C_NIGHT_TXT = rgb(0x8A8680);
 constexpr uint16_t C_NIGHT_CLD = rgb(0x7A4532);
 constexpr uint16_t C_BLACK     = 0x0000;

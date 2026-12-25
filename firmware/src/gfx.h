@@ -9,11 +9,13 @@
 
 namespace gfx {
 
-constexpr int W = 320;
-constexpr int H = 240;
-constexpr int BAND_H = 48;
+extern int W;
+extern int H;
+extern int BAND_H;
 
-void begin(TFT_eSPI& tft);
+bool isPortrait();
+void setPortrait(bool portrait);
+void begin(TFT_eSPI& tft, bool portrait = false);
 // Calls draw() once per strip; draw() should paint the whole screen.
 void frame(uint16_t bg, void (*draw)());
 

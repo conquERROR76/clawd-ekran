@@ -5,7 +5,7 @@
 
 // The screen is a grid of 8 px "pixels": 40 x 30.
 static constexpr int U = 8;
-static constexpr uint16_t EYE = C_BG;
+static constexpr uint16_t EYE = rgb(0x141413);
 
 static uint8_t g_theme = 0;
 
@@ -141,8 +141,26 @@ void faceUpdate(Mood mood, bool happy, bool aiDone, bool night, uint32_t now) {
 }
 
 static void block(float x, float y, float w, float h, uint16_t c) {
-  const int x0 = lroundf(x * U), y0 = lroundf(y * U);
-  gfx::rect(x0, y0, lroundf((x + w) * U) - x0, lroundf((y + h) * U) - y0, c);
+  const bool port = gfx::isPortrait();
+  const float sx = port ? 6.0f : static_cast<float>(U);
+  const float sy = static_cast<float>(U);
+  const int oy = port ? 40 : 0;
+  const int x0 = lroundf(x * sx);
+  int y0 = lroundf(y * sy) + oy;
+  const int y1 = lroundf((y + h) * sy) + oy;
+  if (port && y <= 0.05f && h >= 2.0f && w >= 9.5f) y0 = 0;
+  const int bw = static_cast<int>(lroundf((x + w) * sx)) - x0;
+  gfx::rect(x0, y0, max(1, bw), max(1, y1 - y0), c);
+}
+
+static void visorFrame(float x, float y, float w, float h, int r, uint16_t c) {
+  const bool port = gfx::isPortrait();
+  const float sx = port ? 6.0f : static_cast<float>(U);
+  const float sy = static_cast<float>(U);
+  const int oy = port ? 40 : 0;
+  const int x0 = lroundf(x * sx);
+  const int y0 = lroundf(y * sy) + oy;
+  gfx::rrectLine(x0, y0, lroundf((x + w) * sx) - x0, lroundf((y + h) * sy) + oy - y0, r, c);
 }
 
 static void eyePair(float w, float h, float dx, float dy, uint16_t col = EYE) {
@@ -409,7 +427,7 @@ void faceDraw(int8_t themeOverride) {
     block(36.8f, 10 - ey, 2.4f, 8.0f, gYellow);
     // Wide dark visor
     block(4.5f, 6.0f, 31.0f, 14.5f, rgb(0x0B1020));
-    gfx::rrectLine(36, 48, 248, 116, 12, gBlue);
+    visorFrame(4.5f, 6.0f, 31.0f, 14.5f, 12, gBlue);
     drawVisorEyes(13.0f, 27.0f, 13.0f, C_TEXT, rgb(0x4ADE80));
     // Bottom 4-color levitating dots
     block(9, 25.0f, 4, 2.0f, gBlue);
@@ -431,7 +449,7 @@ void faceDraw(int8_t themeOverride) {
     block(0.8f, 9.5f, 2.2f, 8.5f, purp);
     block(37.0f, 9.5f, 2.2f, 8.5f, purp);
     block(4.5f, 6.0f, 31.0f, 14.5f, rgb(0x0B1526));
-    gfx::rrectLine(36, 48, 248, 116, 12, cyan);
+    visorFrame(4.5f, 6.0f, 31.0f, 14.5f, 12, cyan);
     drawVisorEyes(13.0f, 27.0f, 13.0f, cyan, rgb(0x4ADE80));
     const float bw = (f.tick % 2) ? 14.0f : 10.0f;
     block(20.0f - bw * 0.5f, 25.0f, bw, 1.8f, cyan);
@@ -447,7 +465,7 @@ void faceDraw(int8_t themeOverride) {
     block(1.0f, 9.0f, 2.2f, 9.5f, mag);
     block(36.8f, 9.0f, 2.2f, 9.5f, cya);
     block(4.5f, 6.0f, 31.0f, 14.5f, rgb(0x110A22));
-    gfx::rrectLine(36, 48, 248, 116, 10, mag);
+    visorFrame(4.5f, 6.0f, 31.0f, 14.5f, 10, mag);
     drawVisorEyes(13.0f, 27.0f, 13.0f, mag, rgb(0x4ADE80));
     block(10, 25.0f, 8, 1.8f, mag);
     block(22, 25.0f, 8, 1.8f, cya);
@@ -462,7 +480,7 @@ void faceDraw(int8_t themeOverride) {
     for (int i = 0; i < 5; i++) block(2 + i * 8, 0.5f, 4, 2.5f, (i % 2) ? C_TEXT : amb);
     block(34.5f, 5.0f, 2.5f, 2.5f, (f.tick % 4 < 2) ? C_RED : rgb(0x7F1D1D));
     block(4.5f, 6.5f, 31.0f, 14.5f, rgb(0x0F172A));
-    gfx::rrectLine(36, 52, 248, 116, 10, amb);
+    visorFrame(4.5f, 6.5f, 31.0f, 14.5f, 10, amb);
     drawVisorEyes(13.0f, 27.0f, 13.5f, amb, amb);
     block(12, 24.8f, 16, 1.6f, amb);
   } else if (th == 5) {
@@ -473,7 +491,7 @@ void faceDraw(int8_t themeOverride) {
     block(15, 1.2f, 4, 2.0f, rgb(0xFACC15));
     block(20.5f, 1.2f, 4, 2.0f, C_TEXT);
     block(4.5f, 5.5f, 31.0f, 15.5f, rgb(0x071529));
-    gfx::rrectLine(36, 44, 248, 124, 10, cyan);
+    visorFrame(4.5f, 5.5f, 31.0f, 15.5f, 10, cyan);
     drawVisorEyes(13.0f, 27.0f, 13.0f, cyan, cyan);
     block(16, 24.8f, 8, 1.4f, rgb(0xEC4899));
   } else if (th == 6) {
@@ -484,7 +502,7 @@ void faceDraw(int8_t themeOverride) {
     block(5.8f, 1.2f, 2.0f, 2.0f, rgb(0xFACC15));
     block(9.1f, 1.2f, 2.0f, 2.0f, C_GREEN);
     block(4.5f, 6.0f, 31.0f, 15.0f, rgb(0x091326));
-    gfx::rrectLine(36, 48, 248, 120, 10, teal);
+    visorFrame(4.5f, 6.0f, 31.0f, 15.0f, 10, teal);
     drawVisorEyes(13.0f, 27.0f, 13.5f, teal, teal);
     block(11, 24.8f, 18, 1.6f, teal);
   } else if (th == 7) {
