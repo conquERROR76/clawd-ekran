@@ -858,6 +858,15 @@ class Transport:
                 return False
         return False
 
+    def send_picture(self, stream: str, jpg: bytes):
+        packet = b"JPG" + stream[0].encode() + b":" + base64.b64encode(jpg) + b"\n"
+        if len(packet) >= 24576:
+            return
+        with self._lock:
+            if self._ser and self._ser.is_open:
+                self._ser.write(packet)
+                self._ser.flush()
+
     def send_art(self, rgb565_bytes: bytes) -> bool:
         if self.port or self.auto_usb:
             with self._lock:
@@ -1034,7 +1043,7 @@ def main() -> int:
             "live": cs["live"],
             "music": {
                 "app": media["app"],
-                "title": _clean_text(media["title"], 48),
+                "title": _clean_text(media["title"], 256),
                 "artist": _clean_text(media["artist"], 48),
                 "playing": media["playing"],
                 "pos": media["pos"],
@@ -1054,6 +1063,11 @@ def main() -> int:
     transport = Transport(host=args.host if not (args.port or use_auto) else None, port=args.port, auto_usb=use_auto)
     cmd_q: queue.Queue[str] = queue.Queue()
     wake_ev = threading.Event()
+    from pad_media import PadMedia, Assistant
+    gallery = PadMedia(transport.send_picture, user_cfg.get_copy)
+    assistant = Assistant(transport.send_cmd, wake_ev.set)
+    second_weather = None
+    second_location = None
     manual_macro_until = 0.0
     studio_state = StudioState()
     voice_rec.on_change = wake_ev.set
@@ -1185,7 +1199,8 @@ def main() -> int:
         if sid == "edit":
             if not sys_slow["dnd"]:
                 _ok, sys_slow["dnd"], _ = toggle_dnd()
-            cfg["led"] = {"mode": "d65", "color": "#FFF3D6", "brightness": 85}
+            if cfg["led"]["mode"] != "off":
+                cfg["led"] = {"mode": "d65", "color": "#FFF3D6", "brightness": 85}
             idx = _find_page(("premiere", "resolve", "after"))
             if idx is not None:
                 cfg["active_macro_page"] = idx
@@ -1193,7 +1208,8 @@ def main() -> int:
         elif sid == "design":
             if not sys_slow["dnd"]:
                 _ok, sys_slow["dnd"], _ = toggle_dnd()
-            cfg["led"] = {"mode": "d65", "color": "#38BDF8", "brightness": 85}
+            if cfg["led"]["mode"] != "off":
+                cfg["led"] = {"mode": "d65", "color": "#38BDF8", "brightness": 85}
             idx = _find_page(("photoshop", "illustrator", "figma"))
             if idx is not None:
                 cfg["active_macro_page"] = idx
@@ -1201,7 +1217,8 @@ def main() -> int:
         elif sid == "focus":
             if not sys_slow["dnd"]:
                 _ok, sys_slow["dnd"], _ = toggle_dnd()
-            cfg["led"] = {"mode": "cyber", "color": "#A78BFA", "brightness": 75}
+            if cfg["led"]["mode"] != "off":
+                cfg["led"] = {"mode": "cyber", "color": "#A78BFA", "brightness": 75}
             cmd_q.put("pomo_start")
             toast_msg = "Sahne: Odak + Pomodoro"
         elif sid == "night":
@@ -1210,7 +1227,8 @@ def main() -> int:
             if sys_slow["dnd"]:
                 _ok, sys_slow["dnd"], _ = toggle_dnd()
             set_master_volume(35)
-            cfg["led"] = {"mode": "warm", "color": "#FFB060", "brightness": 45}
+            if cfg["led"]["mode"] != "off":
+                cfg["led"] = {"mode": "warm", "color": "#FFB060", "brightness": 45}
             toast_msg = "Sahne: Gece & Mola"
 
         user_cfg.update(cfg)
@@ -1355,12 +1373,15 @@ def main() -> int:
             connected = transport.check_health() if (args.port or use_auto) else True
             if connected != was_connected:
                 if connected:
+                    if args.port or use_auto:
+                        cmd_q.put("usb_only")
                     last_art_hash = ""
                     last_logo_hashes = ["", ""]
                     wake_ev.set()
                     if tray:
                         tray.set_tooltip(f"ClawdPad · {transport._port_name or 'Bağlı'}")
                 else:
+                    gallery.select("")
                     media_playing_flag[0] = False
                     studio_state.update(
                         connected=False,
@@ -1380,7 +1401,27 @@ def main() -> int:
 
             for ev in transport.poll_events():
                 etype = ev.get("ev")
-                if etype == "play_pause":
+                if etype == "stream":
+                    gallery.select(ev.get("id",""))
+                elif etype == "frame_next":
+                    gallery.advance.set()
+                elif etype == "radio_open":
+                    webbrowser.open("https://youtu.be/tRsQsTMvPNg", new=2)
+                elif etype == "assistant":
+                    threading.Thread(target=assistant.toggle, daemon=True).start()
+                elif etype == "voice_folder":
+                    try:
+                        directory = Path(user_cfg.get_copy()["voice_dir"]).expanduser().resolve()
+                        directory.mkdir(parents=True, exist_ok=True)
+                        if directory.is_dir():
+                            os.startfile(str(directory))
+                    except OSError:
+                        transport.send_cmd("toast:Klasör açılamadı")
+                elif etype in ("media_next", "media_prev"):
+                    key = 0xB0 if etype == "media_next" else 0xB1
+                    ctypes.windll.user32.keybd_event(key, 0, 0, 0)
+                    ctypes.windll.user32.keybd_event(key, 0, 2, 0)
+                elif etype == "play_pause":
                     trigger_media_play_pause()
                     print("[screen] Play/Pause tetiklendi")
                 elif etype == "macro":
@@ -1588,6 +1629,9 @@ def main() -> int:
                             print(f"[sports] logo{slot + 1} gonderildi ({lh})")
 
                 cfg_snap = user_cfg.get_copy()
+                if second_location != cfg_snap.get("weather2"):
+                    second_location = cfg_snap.get("weather2")
+                    second_weather = WeatherFetcher(**second_location, on_change=wake_ev.set) if second_location else None
                 cur_lang = cfg_snap.get("lang", "tr")
                 macro_payload = get_active_macro_payload(user_cfg, current_fg_app, manual_macro_until)
                 macro2_payload = get_active_macro_2_payload(user_cfg, macro_payload["page"])
@@ -1628,6 +1672,8 @@ def main() -> int:
                     "time": datetime.now().strftime("%H:%M"),
                     "dt": format_dt_payload(),
                     "weather": w_pay,
+                    "weather2": second_weather.get_payload() if second_weather else None,
+                    "listening": assistant.listening,
                     "color": c_pay,
                     "mode": cs["mode"],
                     "home": cs["home"],
@@ -1663,7 +1709,7 @@ def main() -> int:
                     "live": cs["live"],
                     "music": {
                         "app": media["app"],
-                        "title": _clean_text(media["title"], 48),
+                        "title": _clean_text(media["title"], 256),
                         "artist": _clean_text(media["artist"], 48),
                         "playing": media["playing"],
                         "pos": media["pos"],

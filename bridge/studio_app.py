@@ -30,7 +30,7 @@ from weather import search_cities
 
 STUDIO_HOST = "127.0.0.1"
 STUDIO_PORT = 8765
-LOCAL_VERSION = "v1"
+LOCAL_VERSION = "v1.1"
 _REL_URL = "https://github.com/conquERROR76/clawd-ekran/releases"
 _VER_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 
@@ -298,6 +298,20 @@ class _StudioHandler(BaseHTTPRequestHandler):
             body = self._read_json()
         except Exception as e:
             self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(e)})
+            return
+
+        if path == "/api/pick-folder":
+            import subprocess
+            script = """
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+$d = New-Object Windows.Forms.FolderBrowserDialog
+$d.ShowNewFolderButton = $true
+if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.SelectedPath) }
+"""
+            result = subprocess.run(["powershell","-NoProfile","-STA","-Command",script],
+                                    capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            self._send_json(HTTPStatus.OK, {"folder": result.stdout.decode("utf-8-sig")})
             return
 
         if path == "/api/config":

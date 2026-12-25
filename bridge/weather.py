@@ -79,7 +79,7 @@ def fetch_weather_once(city: str, lat: float, lon: float) -> dict[str, Any] | No
     try:
         w_url = (
             f"https://api.open-meteo.com/v1/forecast?latitude={lat:.4f}&longitude={lon:.4f}"
-            "&current=temperature_2m,weather_code&hourly=temperature_2m,precipitation_probability"
+            "&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m,apparent_temperature&hourly=temperature_2m,precipitation_probability"
             "&forecast_days=1&timezone=auto"
         )
         a_url = (
@@ -133,6 +133,9 @@ def fetch_weather_once(city: str, lat: float, lon: float) -> dict[str, Any] | No
         return {
             "city": city[:24] or "İstanbul",
             "temp": temp,
+            "humidity": round(cur["relative_humidity_2m"]),
+            "wind": round(cur["wind_speed_10m"]),
+            "feels": round(cur["apparent_temperature"]),
             "t_morn": t_morn if t_morn is not None else temp,
             "t_eve": t_eve if t_eve is not None else temp,
             "code": icon_id,
@@ -187,7 +190,7 @@ class WeatherFetcher:
             self.lat = float(lat)
             self.lon = float(lon)
             if changed:
-                self._cached["city"] = self.city[:24]
+                self._cached = dict(city=self.city[:24], temp=0, code=1, desc="Yükleniyor...", aqi=-1, rain=0)
                 self._last = 0.0
         if changed:
             self.get_payload(force=False)

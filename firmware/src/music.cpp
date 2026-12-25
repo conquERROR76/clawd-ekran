@@ -338,6 +338,14 @@ void musicDraw(const char* clockStr, int dotCount, int dotActive, bool autoRotat
     textR(rx + rw, 184, tDur, F_MONO, C_MUTED);
   }
 
+  for (int i=0;i<2;i++) {
+    int cx=57+i*103, dir=i?1:-1;
+    rrect(cx-48,190,96,35,10,rgb(0x332920));
+    rrectLine(cx-48,190,96,35,10,rgb(0xBC9164));
+    for(int j=0;j<2;j++) for(int a=0;a<10;a++)
+      rect(cx+dir*(j*10+a-11),199+a,2,18-2*a,rgb(0xFFDFB1));
+    rect(cx+dir*11,199,3,18,rgb(0xFFDFB1));
+  }
   // Easy-to-tap Lyrics toggle button at bottom-right
   rrect(222, 195, 86, 27, 7, C_PANEL);
   rrectLine(222, 195, 86, 27, 7, C_SPOTIFY);

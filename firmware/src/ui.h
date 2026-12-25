@@ -13,6 +13,7 @@ enum Screen : uint8_t {
   SCR_SESSIONS, SCR_DETAIL,                               // opened by touch
   SCR_NIGHT,                                              // light sensor
   SCR_FACE,                                               // face mode: Clawd's face only
+  SCR_RADIO, SCR_FRAME, SCR_FORECAST, SCR_ASSISTANT,
   SCR_MESSAGE                                             // boot / Wi-Fi setup messages
 };
 

@@ -100,6 +100,15 @@
   table.hk code{background:var(--card);padding:2px 6px;border-radius:5px;font-family:var(--mono);color:var(--cyan)}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .pad-dialog{color:var(--text);background:#161b24;border:1px solid #394454;border-radius:20px;width:min(580px,92vw);padding:26px;margin:auto;box-shadow:0 16px 70px #0008}
+  .pad-dialog::backdrop{background:#050911bd}
+  .pad-dialog p,.pad-dialog small{color:#a9b6c9;line-height:1.65}
+  .pad-dialog h2{margin:0 0 14px;font-size:21px}
+  .pad-dialog a{color:#8ac8ff}
+  .pad-dialog label{display:block;font-size:13px;margin:12px 0}
+  .pad-dialog select,.pad-dialog input:not([type=checkbox]){width:100%;margin-top:6px;padding:10px;color:#f2f5fa;background:#0e131c;border:1px solid #394454;border-radius:8px}
+  .pad-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .pad-dialog footer{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 </style>
 </head>
 <body>
@@ -112,7 +121,7 @@
     </div>
   </div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <a id="verPill" href="https://github.com/conquERROR76/clawd-ekran/releases" target="_blank" rel="noopener" class="status-pill" style="text-decoration:none;color:var(--soft)">v1</a>
+    <a id="verPill" href="https://github.com/conquERROR76/clawd-ekran/releases" target="_blank" rel="noopener" class="status-pill" style="text-decoration:none;color:var(--soft)">v1.1</a>
     <a href="https://buymeacoffee.com/bykyo" target="_blank" rel="noopener" class="btn sm coffee" title="Buy Me a Coffee">☕ Buy Me a Coffee</a>
     <button class="btn sm" id="langBtn" onclick="toggleLang()" title="CYD Ekran Dili">TR / EN</button>
     <div class="status-pill"><span class="dot" id="connDot"></span><span id="connText">Köprü aranıyor...</span></div>
@@ -122,7 +131,35 @@
   </div>
 </header>
 
+<dialog class="pad-dialog" id="voiceSetup">
+  <h2>Sesli fikirler nereye kaydedilsin?</h2>
+  <p>Klasörü istediğin zaman değiştirebilir, ekrandaki klasör simgesiyle açabilirsin.</p>
+  <input type="text" id="ideaPath" aria-label="Kayıt klasörü">
+  <button class="btn sm" onclick="pickFolder('ideaPath')">Klasör seç</button>
+  <h3 style="margin-top:22px">Gemini asistanı · isteğe bağlı</h3>
+  <p>1. <a href="https://handy.computer/" target="_blank" rel="noopener">Handy’yi kur</a> ve Chrome’da Gemini hesabına giriş yap.<br>
+  2. Türkçe için Whisper Large v3 Turbo seç. İlk kullanımdan önce modeli indirip Handy’de dene. Daha hızlı başlatmak için Handy’yi arka planda açık tut.<br>
+  3. Yapıştırmayı Ctrl+V yap, otomatik göndermeyi kapat. Asistan ekranına dokun, Gemini açılınca konuş. Metin kutusunu odakta tut ve bitirmek için tekrar dokun.</p>
+  <footer><button class="btn" onclick="this.closest('dialog').close()">Sonra</button><button class="btn primary" onclick="saveIdeas()">Kaydet</button></footer>
+</dialog>
+<dialog class="pad-dialog" id="gallerySetup">
+  <h2>Akıllı resim çerçevesi</h2>
+  <small>USB · 320 × 240 · Sessiz oynatma</small>
+  <label>Medya klasörü<input id="galleryPath" type="text"></label>
+  <button class="btn sm" onclick="pickFolder('galleryPath')">Klasör seç</button>
+  <div class="pad-pair">
+    <label>İçerik<select id="gkind"><option value="all">Fotoğraf ve video</option><option value="photo">Yalnız fotoğraf</option><option value="video">Yalnız video</option></select></label>
+    <label>Fotoğraf süresi (sn)<input id="gseconds" type="number" min="2" max="3600"></label>
+    <label>Fotoğraf geçişi<select id="geffect"><option value="fade">Yumuşak geçiş</option><option value="slide">Sola kaydır</option><option value="cut">Anında</option></select></label>
+    <label>Görünüm<select id="gfit"><option value="contain">Tamamını sığdır</option><option value="cover">Ekranı doldur</option></select></label>
+  </div>
+  <label>Uzantılar · virgülle ayır<input type="text" id="gext"></label>
+  <div class="pad-pair"><label><input type="checkbox" id="gshuffle"> Karışık oynat</label><label><input type="checkbox" id="grecursive"> Alt klasörleri tara</label></div>
+  <p>Liste sürekli tekrarlanır. Ortaya dokunarak sonraki dosyaya geç. Kenarlardan sayfa değiştir. Video için FFmpeg, Claude Radyo için ayrıca yt-dlp gerekir.</p>
+  <footer><button class="btn" onclick="this.closest('dialog').close()">Vazgeç</button><button class="btn primary" onclick="saveGallery()">Kaydet ve göster</button></footer>
+</dialog>
 <nav class="tabs">
+  <button class="btn sm" onclick="openGallery()">Resim Çerçevesi</button>
   <button class="tab active" onclick="openTab('macros',this)">Makro Stüdyosu</button>
   <button class="tab" onclick="openTab('agy',this)">Antigravity Kota (4 Halka)</button>
   <button class="tab" onclick="openTab('signs',this)">Oda Tabelaları (15) &amp; LED</button>
@@ -152,8 +189,9 @@
           </div>
         </div>
         <label class="fld"><input type="checkbox" id="autoSwitch" onchange="cfg.auto_switch_macros=this.checked;saveConfig(false)"> Aktif uygulamaya göre sayfayı otomatik değiştir</label>
-        <label class="fld">Sesli Not Kayıt Klasörü (Yerel Whisper Markdown)</label>
+        <label class="fld">Sesli fikir kayıt klasörü</label>
         <input type="text" id="voiceDir" oninput="cfg.voice_dir=this.value">
+        <button class="btn sm" onclick="openIdeas()">Klasör seç ve Handy’yi ayarla</button>
         <div id="voicePreview" style="font-size:12px;color:var(--soft);margin-top:6px"></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
           <button class="btn sm" onclick="exportJson()">JSON İndir</button>
@@ -546,10 +584,17 @@
 
   <!-- SETUP & WEATHER -->
   <section id="pane-setup" class="pane">
+    <div class="cmd-row"><button class="btn" onclick="openIdeas()">Sesli fikir klasörü ve Handy kurulumu</button>
+    <button class="btn" onclick="sendCmd('assistant')">Gemini asistanı</button>
+    <button class="btn" onclick="sendCmd('radio')">Claude Radyo</button>
+    <button class="btn" onclick="sendCmd('forecast')">Hava durumu</button></div>
     <div class="row2">
       <div class="box">
         <h2>Şehir &amp; Hava Durumu (Ana Ekran 2)</h2>
         <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Açık kaynak Open-Meteo üzerinden API anahtarı gerekmeden anlık sıcaklık, hava kalitesi (AQI) ve yağmur ihtimali çekilir.</p>
+        <div class="cmd-row"><select id="citySlot"><option value="main">Ana ekran şehri</option><option value="extra">İkinci şehir</option></select>
+          <button class="btn sm" onclick="cfg.weather2=null;saveConfig(true);updateCityLabel()">İkinci şehri kaldır</button></div>
+        <p id="extraCity"></p>
         <div style="display:flex;gap:8px">
           <input type="text" id="citySearchInput" placeholder="Şehir ara (ör. İstanbul, Ankara, Berlin)..." onkeydown="if(event.key==='Enter')searchWeatherCity()">
           <button class="btn primary" onclick="searchWeatherCity()">Ara</button>
@@ -800,12 +845,43 @@ function openTab(id,el){
   el.classList.add("active");
 }
 
+const padEl=id=>document.getElementById(id);
+function updateCityLabel(){padEl("extraCity").textContent="İkinci şehir · "+(cfg.weather2?.city||"Kapalı");}
+async function pickFolder(id){
+  const r=await fetch("/api/pick-folder",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  const d=await r.json(); if(d.folder)padEl(id).value=d.folder;
+}
+function openIdeas(){padEl("ideaPath").value=cfg.voice_dir;padEl("voiceSetup").showModal();}
+async function saveIdeas(){
+  const path=padEl("ideaPath").value.trim();if(!path)return;
+  cfg.voice_setup=true;cfg.voice_dir=path;padEl("voiceDir").value=path;
+  await saveConfig(true);padEl("voiceSetup").close();
+}
+function openGallery(){
+  if(!cfg)return;
+  padEl("galleryPath").value=cfg.frame.folder;
+  for(const [k,v] of Object.entries(cfg.frame)){
+    if(k!=="folder")padEl("g"+k)[typeof v==="boolean"?"checked":"value"]=v;
+  }
+  padEl("gallerySetup").showModal();
+}
+async function saveGallery(){
+  const f=cfg.frame;
+  if(!padEl("galleryPath").value.trim() || !padEl("gext").value.trim()){alert("Klasör ve uzantı seç.");return;}
+  f.folder=padEl("galleryPath").value.trim();
+  for(const k of ["kind","effect","fit","ext"])f[k]=padEl("g"+k).value;
+  for(const k of ["recursive","shuffle"])f[k]=padEl("g"+k).checked;
+  f.seconds=Math.round(Number(padEl("gseconds").value))||8;
+  await saveConfig(true);padEl("gallerySetup").close();sendCmd("frame");
+}
 async function loadState(){
   try{
     const r=await fetch("/api/state",{cache:"no-store"});
     const d=await r.json();
     if(!cfg){
       cfg=d.config;
+      updateCityLabel();
+      if(!cfg.voice_setup)openIdeas();
       selPage=cfg.active_macro_page||0;
       document.getElementById("autoSwitch").checked=!!cfg.auto_switch_macros;
       document.getElementById("voiceDir").value=cfg.voice_dir||"";
@@ -820,7 +896,7 @@ async function loadState(){
     if(d.telegram){
       tgState=d.telegram;
       renderTelegramStatus();
-      if(!tgWizardAutoPrompted && !tgState.configured && tgState.setup_status==="pending"){
+      if(!padEl("voiceSetup").open && !tgWizardAutoPrompted && !tgState.configured && tgState.setup_status==="pending"){
         tgWizardAutoPrompted=true;
         openTelegramWizard(true);
       }
@@ -888,7 +964,8 @@ async function searchWeatherCity(){
 
 async function pickCity(name,lat,lon){
   if(!cfg)return;
-  cfg.weather={city:name,lat:Number(lat),lon:Number(lon)};
+  cfg[padEl("citySlot").value==="extra"?"weather2":"weather"]={city:name,lat:Number(lat),lon:Number(lon)};
+  updateCityLabel();
   await saveConfig(true);
   document.getElementById("cityResults").innerHTML="";
   loadState();
@@ -1246,7 +1323,7 @@ const LED_MODES=[
 function renderLedStudio(){
   const box=document.getElementById("ledModeBtns");
   if(!box||!cfg)return;
-  if(!cfg.led) cfg.led={mode:"auto",color:"#D97757",brightness:80};
+  if(!cfg.led) cfg.led={mode:"off",color:"#D97757",brightness:80};
   const l=cfg.led;
   box.innerHTML=LED_MODES.map(m=>`
     <button class="btn sm ${l.mode===m.id?"primary":""}" onclick="setLedMode('${m.id}')">${m.label}</button>`).join("");
@@ -1257,7 +1334,7 @@ function renderLedStudio(){
 }
 
 function setLedMode(m){
-  if(!cfg.led) cfg.led={mode:"auto",color:"#D97757",brightness:80};
+  if(!cfg.led) cfg.led={mode:"off",color:"#D97757",brightness:80};
   cfg.led.mode=m;
   renderLedStudio();
   saveConfig(true);
@@ -1270,7 +1347,7 @@ function setLedColor(hex){
   saveConfig(false);
 }
 function setLedBright(val){
-  if(!cfg.led) cfg.led={mode:"auto",color:"#D97757",brightness:80};
+  if(!cfg.led) cfg.led={mode:"off",color:"#D97757",brightness:80};
   cfg.led.brightness=Number(val);
   document.getElementById("ledBrightLbl").textContent="%"+val;
   saveConfig(false);
@@ -1345,7 +1422,7 @@ async function checkVersion(){
       el.style.borderColor="#8FC27A";
       el.style.color="#8FC27A";
     }else{
-      el.textContent=(d.current||"v1")+" · Güncel";
+      el.textContent=(d.current||"v1.1")+" · Güncel";
     }
   }catch{}
 }
@@ -1698,7 +1775,8 @@ async function searchWeatherCity(){
 
 async function pickCity(name,lat,lon){
   if(!cfg)return;
-  cfg.weather={city:name,lat:Number(lat),lon:Number(lon)};
+  cfg[padEl("citySlot").value==="extra"?"weather2":"weather"]={city:name,lat:Number(lat),lon:Number(lon)};
+  updateCityLabel();
   await saveConfig(true);
   document.getElementById("cityResults").innerHTML="";
   loadState();

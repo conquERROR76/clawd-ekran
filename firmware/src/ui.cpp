@@ -1,6 +1,7 @@
 // Every screen of the device. Layouts follow the design canvas 1:1
 // (320x240, coordinates in pixels, text y = baseline).
 #include "ui.h"
+uint32_t mediaToastStart;
 #include "config.h"
 #include "data.h"
 #include "extras.h"
@@ -1483,6 +1484,74 @@ static void drawColor() {
 }
 
 // ------------------------------------------------------------------ VOICE IDEAS
+static void skyCard(JsonObjectConst w,int x,int width) {
+  const int mid=x+width/2, code=w["code"]|1;
+  float t=millis()/540.f;
+  int y=83+int(3*sinf(t));
+  rrect(x,29,width,126,13,rgb(0x192E49));
+  const char* city=jstr(w["city"],"--");
+  if(textW(city,F_BODY_B)>width-10) textFit(x+5,49,city,F_BODY_B,C_TEXT,width-10);
+  else textC(mid,49,city,F_BODY_B,C_TEXT);
+  if(code<=1){
+    for(int i=0;i<10;i++){
+      float a=i*0.6283f+t*.12f;
+      line(mid+23*cosf(a),y+23*sinf(a),mid+27*cosf(a),y+27*sinf(a),C_AMBER);
+    }
+    circle(mid,y,19,rgb(0xFFCA55));
+  }
+  if(code){
+    uint16_t c=rgb(0xD9EAFB);
+    circle(mid-16,y,13,c);circle(mid,y-7,17,c);circle(mid+16,y,12,c);
+    rrect(mid-23,y,46,13,6,c);
+    if(code==6){rrect(mid-21,y+10,42,6,3,C_RED);rrect(mid+10,y+13,6,10,3,C_RED);}
+    if(code>=4) for(int k=0;k<6;k++){
+      int py=y+17+(millis()/65+k*7)%12;
+      if(code==6)circle(mid-25+k*10,py,2,C_TEXT);
+      else line(mid-25+k*10,py,mid-27+k*10,py+4,C_CYAN);
+    }
+    if(code==3) for(int k=0;k<3;k++) hline(mid-19+k*3,y+16+k*4,38,C_SOFT);
+    if(code==5){line(mid,y+12,mid-5,y+21,C_AMBER);line(mid-5,y+21,mid+2,y+19,C_AMBER);line(mid+2,y+19,mid-2,y+29,C_AMBER);}
+  }
+  circle(mid-7,y-3,2,C_BG);circle(mid+7,y-3,2,C_BG);
+  for(int k=-5;k<=5;k++)circle(mid+k,y+5-k*k/7,1,C_BG);
+  char b[64];
+  if(w["humidity"].isNull()) strcpy(b,"Bekleniyor...");
+  else snprintf(b,sizeof b,"%d°C  %s",w["temp"]|0,jstr(w["desc"]));
+  if(textW(b,F_BODY_B)>width-8) textFit(x+4,139,b,F_BODY_B,C_TEXT,width-8);
+  else textC(mid,139,b,F_BODY_B,C_TEXT);
+  for(int k=0;k<2;k++){
+    int cx=x+k*width/2;
+    rrect(cx,160,width/2-2,38,7,C_PANEL);
+    textC(cx+width/4,175,k?"Rüzgar":"Nem",F_LABEL,C_MUTED);
+    if(w["humidity"].isNull()) strcpy(b,"--");
+    else snprintf(b,sizeof b,k?"%d km/h":"%%%d",k?(w["wind"]|0):(w["humidity"]|0));
+    textC(cx+width/4,191,b,F_BODY_B,C_TEXT);
+  }
+}
+static void drawNewPage(Screen s){
+  if(s==SCR_FORECAST){
+    topBar("Hava Durumu",C_CYAN);
+    JsonObjectConst other=g_state["weather2"];
+    skyCard(g_state["weather"],7,other.isNull()?306:150);
+    if(!other.isNull()) skyCard(other,163,150);
+  }else if(s==SCR_ASSISTANT){
+    topBar("Gemini  /  Handy",C_CYAN);
+    bool on=g_state["listening"]|false;
+    circle(160,96,51+int(3*sinf(millis()/220.f)),rgb(0x253659));
+    circle(160,96,43,on?C_RED:rgb(0x5066CC));
+    rrect(151,72,18,31,9,C_TEXT);
+    rrectLine(145,85,30,24,11,C_TEXT);
+    rect(159,109,3,10,C_TEXT);rect(151,118,19,2,C_TEXT);
+    textC(160,172,on?"Bitir ve yapıştır":"Konuşmak için dokun",F_MED,C_TEXT);
+    textC(160,192,"Yeni Chrome sekmesi",F_SMALL,C_MUTED);
+  }else{
+    topBar(s==SCR_FRAME?"Resim Çerçevesi":"Claude Radyo",C_CLAY);
+    textC(160,112,s==SCR_FRAME?"Studio'dan klasör seç":"Canlı görüntü bekleniyor",F_BODY_B,C_TEXT);
+    textC(160,142,s==SCR_FRAME?"Dokunarak sonraki kareye geç":"YouTube için dokun",F_BODY,C_MUTED);
+  }
+  text(12,221,"< Önceki",F_BODY_B,C_MUTED);textR(308,221,"Sonraki >",F_BODY_B,C_TEXT);
+}
+
 static void drawVoice() {
   topBar(L().voiceTitle, C_MUTED);
   JsonObjectConst v = g_state["voice"];
@@ -1521,8 +1590,8 @@ static void drawVoice() {
 
   JsonArrayConst notes = v["notes"].as<JsonArrayConst>();
   if (notes.isNull() || notes.size() == 0) {
-    rrect(10, 112, 300, 76, 8, C_PANEL);
-    textC(160, 155, "Henüz sesli fikir kaydı yok", F_BODY, C_MUTED);
+    rrect(10, 112, 300, 47, 8, C_PANEL);
+    textC(160, 141, "Henüz sesli fikir kaydı yok", F_BODY, C_MUTED);
   } else {
     int i = 0;
     for (JsonObjectConst nt : notes) {
@@ -1530,10 +1599,13 @@ static void drawVoice() {
       rrect(10, y, 300, 23, 5, C_PANEL);
       text(16, y + 16, jstr(nt["t"], "--:--"), F_LABEL, C_CLAY_LT);
       textFit(56, y + 16, jstr(nt["txt"], "-"), F_SMALL, C_TEXT, 248);
-      if (++i >= 3) break;
+      if (++i >= 2) break;
     }
   }
 
+  rrect(10,163,300,28,7,C_ROW_SEL);
+  rect(23,173,18,12,C_AMBER); rect(23,170,8,4,C_AMBER);
+  textC(171,182,"Sesli fikir kayıt klasörünü aç",F_BODY_B,C_TEXT);
   rrect(10, 195, 146, 31, 8, C_ROW);
   textC(83, 215, "< Önceki", F_BODY_B, C_MUTED);
   rrect(164, 195, 146, 31, 8, C_ROW);
@@ -1779,6 +1851,7 @@ static void drawCurrent() {
     case SCR_SPORTS:      extrasDrawSports(*C); break;
     case SCR_TIMER:       drawTimer(); break;
     case SCR_CALC:      drawCalc(); break;
+    case SCR_ASSISTANT: case SCR_FORECAST: case SCR_FRAME: case SCR_RADIO: drawNewPage(C->screen); break;
     case SCR_VOICE:     drawVoice(); break;
     case SCR_CAPTURE:   drawCapture(); break;
     case SCR_EXPORTS:   drawExports(); break;
@@ -1802,6 +1875,14 @@ static void drawCurrent() {
 static void drawToast() {
   if (!C->toast) return;
   const int w = textW(C->toast, F_BODY_B) + 28;
+  if(w>312 && !strncmp(C->toast,"Medya: ",7)){
+    rrect(3,186,314,30,12,C_TEXT);
+    int elapsed=constrain((int)(millis()-mediaToastStart),0,2000);
+    int shift=(w-312)*constrain(elapsed-180,0,1640)/1640;
+    text(16-shift,206,C->toast,F_BODY_B,C_BG);
+    rect(3,193,9,18,C_TEXT);rect(308,193,9,18,C_TEXT);
+    return;
+  }
   const int x = (W - w) / 2;
   rrect(x, 186, w, 30, 15, C_TEXT);
   textC(160, 206, C->toast, F_BODY_B, C_BG);
