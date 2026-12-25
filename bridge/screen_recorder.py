@@ -173,7 +173,7 @@ def _snipping_overlay_open() -> bool:
             buf = ctypes.create_unicode_buffer(260)
             sz = wintypes.DWORD(len(buf))
             if _k32.QueryFullProcessImageNameW(hp, 0, buf, ctypes.byref(sz)):
-                if "screenclippinghost" in buf.value.lower():
+                if any(n in buf.value.lower() for n in ("screenclippinghost", "snippingtool")):
                     found[0] = True
                     return False
         finally:
@@ -188,7 +188,7 @@ def _uia_find_snipping_button(action: str) -> tuple[int, int] | None:
     """Find Start or Stop button center on Snipping Tool / ScreenClippingHost via UIA."""
     if action == "start":
         pattern = r"^(Başlat|Start|Record|Kaydet)"
-        aid_pat = r"Start|Record"
+        aid_pat = r"^StartButton$"
     else:
         pattern = r"^(Durdur|Stop)"
         aid_pat = r"Stop"
@@ -342,8 +342,14 @@ class ScreenRecorder:
                 else:
                     _send_key_combo(VK_RETURN)
                 with self._lock:
+                    # Measured Start-to-first-frame offset on Windows 11.
+                    self._started_at = time.time() + 4.5
+                self._notify()
+                time.sleep(4.5)
+                with self._lock:
+                    if self._state != "starting":
+                        return
                     self._state = "rec"
-                    self._started_at = time.time()
                     self._last_msg = "Kaydediliyor"
                 print("[capture] Windows ekran kaydi basladi (Tam Ekran)")
             except Exception as e:
@@ -371,7 +377,9 @@ class ScreenRecorder:
 
     def stop_and_send_telegram(self) -> str:
         with self._lock:
-            was_rec = self._state in ("rec", "starting")
+            if self._state == "starting":
+                return "starting"
+            was_rec = self._state == "rec"
             if self._state in ("sending", "trashing"):
                 return self._state
             self._state = "sending"
@@ -407,7 +415,9 @@ class ScreenRecorder:
 
     def stop_and_trash(self) -> str:
         with self._lock:
-            was_rec = self._state in ("rec", "starting")
+            if self._state == "starting":
+                return "starting"
+            was_rec = self._state == "rec"
             if self._state in ("sending", "trashing"):
                 return self._state
             self._state = "trashing"

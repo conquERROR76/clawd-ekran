@@ -7,7 +7,7 @@
 **ESP32-2432S028R ("Cheap Yellow Display" / CYD 2.8") için Masaüstü Akıllı Kontrol Deck'i, 3D Plak & Senkron Söz Oynatıcısı, Canlı PC Telemetrisi ve Çoklu Makro İstasyonu**
 
 [![Donanım](https://img.shields.io/badge/ESP32--2432S028R-CYD%202.8%22-D97757?style=for-the-badge&logo=espressif&logoColor=white)](#uyumlu-ekran-modelleri)
-[![Sürüm](https://img.shields.io/badge/Sürüm-v1%20Portable-1DB954?style=for-the-badge&logo=github&logoColor=white)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1)
+[![Sürüm](https://img.shields.io/badge/Sürüm-v1.1%20Portable-1DB954?style=for-the-badge&logo=github&logoColor=white)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.1)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-bykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/bykyo)
 [![Python](https://img.shields.io/badge/Python-3.12%20·%20Zero--Deps-60A5FA?style=for-the-badge&logo=python&logoColor=white)](#hızlı-kurulum)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#hızlı-kurulum)
@@ -22,6 +22,20 @@
 > ESP32-2432S028R (2.8" 320×240 CYD) dirençsel dokunmatik ekranın hassasiyeti düşünülerek **sıfır kaydırma hareketi** ilkesiyle; tek dokunuş butonları, tam ekran maskot modları ve `Ctrl + Shift + Alt` çakışmasız klavye kısayollarıyla çalışacak şekilde baştan tasarlanmıştır.
 
 ---
+
+## v1.1 ile gelen yenilikler
+
+[Windows paketini indir](https://github.com/conquERROR76/clawd-ekran/releases/download/v1.1/ClawdPad_Studio_v1.1_Windows_Portable.zip) · [Kurulum ve kullanım](docs/GUNCELLEME-1.1.md)
+
+- **Akıllı resim çerçevesi** seçtiğiniz klasördeki fotoğraf ve videoları oynatır. Uzantıları, süreyi, kadrajı ve geçişleri Studio’dan ayarlayabilirsiniz.
+- **Claude Radyo** canlı görüntüyü USB üzerinden sessiz aktarır. Ekrana dokununca yayın tarayıcıda açılır.
+- **Gemini asistanı** ilk dokunuşta Chrome’da yeni sekme açar ve Handy ile dikteyi başlatır. İkinci dokunuşta metin odaktaki alana yapıştırılır.
+- **Hava durumu** ana ekranla aynı şehri kullanır. İkinci bir şehir seçerek sıcaklık, nem ve rüzgârı yan yana görebilirsiniz.
+- Pikaba önceki ve sonraki parça düğmeleri, sesli fikirlere klasör seçimi ve klasörü açma düğmesi eklendi.
+- Medya bildirimi iki saniyeyle sınırlandı. Uzun başlıklar kayarak gösteriliyor. Windows ekran kaydı sayacına hazırlık süresi eklendi.
+- Yeni kurulumlarda RGB kapalıdır. USB bağlantısı kurulduğunda Wi-Fi kapanır.
+
+Yeni ekranlar için Studio ve kart yazılımını birlikte güncelleyin. Video için FFmpeg, canlı yayın için ayrıca yt-dlp gerekir.
 
 ## Ekranlar & Özellikler
 
@@ -57,7 +71,7 @@
 | **Gelişmiş Arka RGB LED Stüdyosu** | Studio üzerinden **Sistem (Otomatik)**, **Sabit Özel Renk (HEX/Seçici)**, **Gökkuşağı**, **Nefes Alma**, **2700K Sıcak Lamba**, **Stüdyo D65 (6500K)**, **Siber Nabız** veya **Kapalı** modları + parlaklık (`%10–%100`) anında seçilebilir. |
 | **Tamagotchi & Mini Oyunlar (`I` & `Q`)** | **Tamagotchi (`I`)**: ekrana özel **9 maskottan** dilediğini seç, besle, oyna, `+250ml SU`, uyut, sev; seviye & NVS su sayacı + olay tepkileri. **Mini Oyunlar (`Q`)**: `1/2 Zar`, `D4..D100 RPG`, `Yazı-Tura`, Studio'dan özelleştirilen `Karar Çarkı` ve `ms` `Refleks Testi`. |
 | **Canlı Piyasa, Haberler & Maç Skoru (`1`, `3`, `2`)** | **Canlı Piyasa (`1`)**: Üst %60 grafikli ana kur + 5 aralık, alt split kurlar. **Haberler (`3`)**: 50/50 bölünmüş 5 ciddi Türkiye + 5 Dünya gündem başlığı (tıkla tam metin). **Maç Skoru (`2`)**: Seçilen takımın sırası, puanı, son 3/gelecek 3 & canlı yeşil saha. |
-| **Özelleştirilebilir Ekran Sırası & Oda Tabelası (`S`)** | Studio'daki **Ekranlar & Kontrol** sekmesinden 27 ekranı aç/kapa & sırala; **15 Oda Tabelası** senaryosu için üstte görünecek **maskotu** Studio'dan seç. |
+| **Özelleştirilebilir Ekran Sırası & Oda Tabelası (`S`)** | Studio'daki **Ekranlar & Kontrol** sekmesinden 31 ekranı aç/kapa & sırala; **15 Oda Tabelası** senaryosu için üstte görünecek **maskotu** Studio'dan seç. |
 | **Canlı Renk, 4'lü Palet, Sabit Pano & Render → TG** | İmleç pikseli 10 Hz ekrana + RGB LED'e yansır; **`PALET`** moduyla 4 uyumlu renk kartı (**HEX/RGB/CMYK**) + dokunarak kopyalama (`SCR_COLOR`), sabit/canlı pano QR (`SCR_CLIPBOARD`) ve Render → TG. |
 | **Tak-Çıkar USB + Windows Başlangıcı** | `ClawdPad_Studio.exe` açılışta arka planda (Sistem Tepsisi ikonuyla) çalışır; USB takılı değilken ~0% CPU harcar ve ekranı takar takmaz anında bağlanır. Görev Yöneticisi'nden veya tepsi ikonundan tek tıkla kapatılabilir. |
 
@@ -142,7 +156,7 @@ flowchart LR
     X["460800 baud USB Serial<br/>(veya İsteğe Bağlı Wi-Fi HTTP)"]
 
     subgraph CYD["ESP32-2432S028R · CYD 2.8 inç"]
-        LCD["320×240 TFT UI<br/>27 Ekran · 0 Kaydırma"]
+        LCD["320×240 TFT UI<br/>31 Ekran · 0 Kaydırma"]
         LED["Arka RGB LED<br/>Durum / Uyarı / Müzik Ritim"]
         TCH["Dirençsel Dokunmatik<br/>(Yalnızca Bas / Basılı Tut)"]
     end
@@ -203,8 +217,8 @@ Tüm kısayollar **`Ctrl + Shift + Alt + ...`** kombinasyonuyla çalışır; Win
 ## Hızlı Kurulum
 
 ### Seçenek 1 — Taşınabilir Windows Uygulaması (Önerilen)
-1. [Releases (v1)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1) sayfasından **`ClawdPad_Studio_v1_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
-2. ESP32 CYD kartını veri aktaran Type-C / Micro-USB kablosuyla bilgisayara bağlayın.
+1. [Releases (v1.1)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.1) sayfasından **`ClawdPad_Studio_v1.1_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
+2. Paketteki [güncelleme kılavuzuna](docs/GUNCELLEME-1.1.md) göre kartınıza uygun firmware’i yükleyin. ESP32 CYD kartını veri aktaran Type-C / Micro-USB kablosuyla bilgisayara bağlayın.
 3. **`ClawdPad_Studio.exe`** dosyasını çalıştırın; COM portu (`CH340`/`CP210x`) otomatik algılanır, Studio paneli `http://127.0.0.1:8765` adresinde açılır ve Telegram kurulum sihirbazı ilk açılışta size sorar.
 
 ### Seçenek 2 — Kaynak Koddan Çalıştırma & Firmware Yükleme

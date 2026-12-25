@@ -156,6 +156,9 @@ void netLoop() {
       serialBuf.trim();
       if (serialBuf.startsWith("{")) {
         if (applyStateJson(serialBuf.c_str(), serialBuf.length())) Serial.println("{\"ok\":true}");
+      } else if (serialBuf.startsWith("JPG") && serialBuf.length()>5) {
+        extern void acceptPicture(String&);
+        acceptPicture(serialBuf);
       } else if (serialBuf.startsWith("ART:")) {
         if (musicSetArtBase64(serialBuf.c_str() + 4, serialBuf.length() - 4)) {
           Serial.println("{\"ok\":true,\"art\":true}");

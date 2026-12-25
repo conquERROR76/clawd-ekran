@@ -38,9 +38,12 @@ DEFAULT_SCREENS: list[dict[str, Any]] = [
     {"id": "antigravity", "label": "Antigravity Kota (4 Halka)", "enabled": True},
     {"id": "agenda", "label": "Ajanda & Hatırlatıcı", "enabled": True},
     {"id": "music", "label": "Medya Kontrol (Plak & Söz)", "enabled": True},
+    {"id": "radio", "label": "Claude Radyo", "enabled": True},
+    {"id": "frame", "label": "Resim Çerçevesi", "enabled": True},
     {"id": "capture", "label": "Ekran Görüntüsü & Kayıt (Telegram)", "enabled": True},
     {"id": "color", "label": "Canlı Renk Seçici", "enabled": True},
     {"id": "market", "label": "Canlı Piyasa & Grafik", "enabled": True},
+    {"id": "forecast", "label": "Hava Durumu", "enabled": True},
     {"id": "news", "label": "Türkiye & Dünya Haberleri", "enabled": True},
     {"id": "sports", "label": "Maç Skoru & Puan Durumu", "enabled": True},
     {"id": "macros", "label": "Makro Pedi 1", "enabled": True},
@@ -54,6 +57,7 @@ DEFAULT_SCREENS: list[dict[str, Any]] = [
     {"id": "downloads", "label": "Son İndirilenler (Downloads)", "enabled": True},
     {"id": "exports", "label": "Telegram Export Geçmişi", "enabled": True},
     {"id": "voice", "label": "Sesli Not", "enabled": True},
+    {"id": "assistant", "label": "Gemini Asistan", "enabled": True},
     {"id": "timer", "label": "Kurgu Süresi", "enabled": True},
     {"id": "calc", "label": "Kurgu Hesap", "enabled": True},
     {"id": "checklist", "label": "Export Kontrol Listesi", "enabled": True},
@@ -67,7 +71,7 @@ _SIGN_MASCOTS = (
 )
 
 _DEFAULT_LED: dict[str, Any] = {
-    "mode": "auto",
+    "mode": "off",
     "color": "#D97757",
     "brightness": 80,
 }
@@ -245,6 +249,9 @@ def default_config() -> dict[str, Any]:
             "lon": 28.9784,
         },
         "voice_dir": _default_voice_dir(),
+        "voice_setup": False, "weather2": None,
+        "frame": {"folder":"", "ext":"jpg,jpeg,png,webp,bmp,mp4,mkv,mov,avi,webm", "kind":"all",
+                  "seconds":8, "effect":"fade", "fit":"contain", "shuffle":False, "recursive":False},
         "face_theme": 0,
         "sign_mode": 0,
         "sign_mascot": "claude",
@@ -316,7 +323,9 @@ def _normalize_screens(raw_screens: Any) -> list[dict[str, Any]]:
                 })
     for s in DEFAULT_SCREENS:
         if s["id"] not in seen:
-            out.append(dict(s))
+            anchor = {"forecast":"market", "assistant":"voice", "radio":"music", "frame":"radio"}.get(s["id"])
+            pos = next((i+1 for i,v in enumerate(out) if v["id"] == anchor), len(out))
+            out.insert(pos, dict(s))
     if not any(x["enabled"] for x in out):
         out[0]["enabled"] = True
     return out
@@ -342,9 +351,9 @@ def _normalize_checklist(raw_cl: Any) -> dict[str, Any]:
 def _normalize_led(raw_led: Any) -> dict[str, Any]:
     if not isinstance(raw_led, dict):
         return copy.deepcopy(_DEFAULT_LED)
-    mode = str(raw_led.get("mode") or "auto").strip().lower()
+    mode = str(raw_led.get("mode") or "off").strip().lower()
     if mode not in _LED_MODES:
-        mode = "auto"
+        mode = "off"
     col = str(raw_led.get("color") or "#D97757").strip()
     if not (col.startswith("#") and len(col) == 7):
         col = "#D97757"
@@ -513,6 +522,23 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
     if cfg["macro2_from_m1"] >= n_pages:
         cfg["macro2_from_m1"] = -1
 
+    cfg["voice_setup"] = bool(raw.get("voice_setup"))
+    f = raw.get("frame")
+    cfg["frame"] = dict(base["frame"])
+    if isinstance(f, dict):
+        for k, v in base["frame"].items():
+            if type(f.get(k)) is type(v):
+                cfg["frame"][k] = f[k]
+    cfg["frame"]["seconds"] = max(2,min(3600,cfg["frame"]["seconds"]))
+    cfg["weather2"] = None
+    w2 = raw.get("weather2")
+    if isinstance(w2, dict):
+        try:
+            lat, lon = float(w2["lat"]), float(w2["lon"])
+            if -90 <= lat <= 90 and -180 <= lon <= 180:
+                cfg["weather2"] = dict(city=str(w2["city"])[:24],lat=lat,lon=lon)
+        except (ValueError, TypeError, KeyError):
+            pass
     w_in = raw.get("weather") if isinstance(raw.get("weather"), dict) else {}
     w_base = base["weather"]
     try:

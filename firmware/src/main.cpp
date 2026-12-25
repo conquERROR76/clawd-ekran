@@ -9,6 +9,7 @@
 // and the BOOT button on the back works as a physical "next" button.
 #include <Arduino.h>
 #include <Preferences.h>
+#include <WiFi.h>
 #include <TFT_eSPI.h>
 #include "config.h"
 #include "data.h"
@@ -22,14 +23,49 @@
 
 static TFT_eSPI tft;
 static UiCtx ui;
+#include <esp_jpg_decode.h>
+#include <mbedtls/base64.h>
+static uint32_t pictureAt;
+static size_t jpegLength;
+static const char* streamId() {
+  return ui.screen==SCR_FRAME ? "frame" : ui.screen==SCR_RADIO ? "radio" : "";
+}
+static size_t readJpeg(void* p,size_t offset,uint8_t* dst,size_t n) {
+  if(offset>=jpegLength) return 0;
+  n=min(n,jpegLength-offset);
+  if(dst) memcpy(dst,(uint8_t*)p+offset,n);
+  return n;
+}
+static bool drawBlock(void*,uint16_t x,uint16_t y,uint16_t w,uint16_t h,uint8_t* data) {
+  if(!data) return true;
+  if(x+w>320 || y+h>240 || w*h>256) return false;
+  uint16_t pixels[256];
+  for(int i=0;i<w*h;i++,data+=3) pixels[i]=tft.color565(data[0],data[1],data[2]);
+  tft.pushImage(x,y,w,h,pixels);
+  return true;
+}
+void acceptPicture(String& msg) {
+  if(!*streamId() || msg[3]!=streamId()[0]) return;
+  auto bytes=(uint8_t*)msg.begin();
+  size_t len=0;
+  if(mbedtls_base64_decode(bytes,msg.length(),&len,bytes+5,msg.length()-5)) return;
+  jpegLength=len;
+  bool swap=tft.getSwapBytes();
+  tft.setSwapBytes(true);
+  if(esp_jpg_decode(len,JPG_SCALE_NONE,readJpeg,drawBlock,bytes)==ESP_OK) {
+    if(!pictureAt) Serial.println("{\"picture\":true}");
+    pictureAt=millis();
+  }
+  tft.setSwapBytes(swap);
+}
 static Preferences prefs;
 static bool invertColors = false;
 static bool flip180 = false;
 static bool wifiMode = false;
-static uint8_t ledMode = 0;  // 0=Oto, 1=Kapalı, 2=D65 6500K, 3=Turuncu, 4=Yeşil, 5=Mavi, 6=Mor
-static char customToastBuf[48] = "";
+static uint8_t ledMode = 1;  // 0=Oto, 1=Kapalı, 2=D65 6500K, 3=Turuncu, 4=Yeşil, 5=Mavi, 6=Mor
+static char customToastBuf[1040] = "";
 static const char* customToast = nullptr;
-static char lastTrackTitle[48] = "";
+static char lastTrackTitle[1025] = "";
 static char lastAlertTitle[48] = "";
 static bool prevRendering = false;
 static bool prevMic = false;
@@ -73,6 +109,10 @@ static bool screenFromId(const char* s, Screen& out) {
   if (!strcmp(s, "antigravity")) { out = SCR_ANTIGRAVITY; return true; }
   if (!strcmp(s, "agenda")) { out = SCR_AGENDA; return true; }
   if (!strcmp(s, "limits")) { out = SCR_LIMITS; return true; }
+  if (!strcmp(s, "forecast")) { out = SCR_FORECAST; return true; }
+  if (!strcmp(s, "radio")) { out = SCR_RADIO; return true; }
+  if (!strcmp(s, "frame")) { out = SCR_FRAME; return true; }
+  if (!strcmp(s, "assistant")) { out = SCR_ASSISTANT; return true; }
   if (!strcmp(s, "music")) { out = SCR_MUSIC; return true; }
   if (!strcmp(s, "macros")) { out = SCR_MACROS; return true; }
   if (!strcmp(s, "macros2")) { out = SCR_MACROS2; return true; }
@@ -121,9 +161,9 @@ static void buildRotation() {
   if (rotN == 0) {
     static const Screen DEFAULTS[] = {
       SCR_HOME, SCR_DASH, SCR_PC, SCR_ANTIGRAVITY, SCR_AGENDA,
-      SCR_MUSIC, SCR_CAPTURE, SCR_COLOR, SCR_MARKET, SCR_NEWS, SCR_SPORTS,
+      SCR_MUSIC, SCR_RADIO, SCR_FRAME, SCR_CAPTURE, SCR_COLOR, SCR_MARKET, SCR_FORECAST, SCR_NEWS, SCR_SPORTS,
       SCR_MACROS, SCR_MACROS2, SCR_GAMES, SCR_PET, SCR_SCENES, SCR_POMODORO,
-      SCR_MIXER, SCR_CLIPBOARD, SCR_DOWNLOADS, SCR_EXPORTS, SCR_VOICE,
+      SCR_MIXER, SCR_CLIPBOARD, SCR_DOWNLOADS, SCR_EXPORTS, SCR_VOICE, SCR_ASSISTANT,
       SCR_TIMER, SCR_CALC, SCR_CHECKLIST, SCR_LIMITS, SCR_SIGN
     };
     for (Screen s : DEFAULTS) addRotUnique(s);
@@ -207,7 +247,7 @@ static void onStateChanged() {
 
   // Auto-Mic ON AIR sign
   const bool micNow = g_state["mic"] | false;
-  if (micNow && !prevMic && ui.screen != SCR_ATTENTION) {
+  if (micNow && !prevMic && ui.screen != SCR_ATTENTION && ui.screen != SCR_ASSISTANT && !*streamId()) {
     micAutoSign = true;
     go(SCR_SIGN);
   } else if (!micNow && prevMic && micAutoSign && ui.screen == SCR_SIGN) {
@@ -252,16 +292,18 @@ static void onStateChanged() {
   const int n = uiSessionCount();
   if (n > 0) ui.sel %= n; else ui.sel = 0;
 
-  // Show 3-second track-change toast when a new song starts on another page
+  // Show 2-second track-change toast when a new song starts on another page
   JsonObjectConst m = g_state["music"];
   if (!m.isNull() && (m["playing"] | false)) {
     const char* title = jstr(m["title"]);
     if (*title && strcmp(title, lastTrackTitle) != 0) {
       strlcpy(lastTrackTitle, title, sizeof(lastTrackTitle));
       if (ui.screen != SCR_MUSIC && ui.screen != SCR_ATTENTION) {
-        snprintf(customToastBuf, sizeof(customToastBuf), "Medya: %.34s", title);
+        snprintf(customToastBuf, sizeof(customToastBuf), "Medya: %s", title);
         customToast = customToastBuf;
-        toastUntil = millis() + 3000;
+        extern uint32_t mediaToastStart;
+        mediaToastStart=millis();
+        toastUntil = mediaToastStart + 2000;
       }
     }
   }
@@ -320,6 +362,10 @@ static void handleTap(const TouchEvent& te) {
         }
         return;
       }
+      if (y >= 188 && x < 216) {
+        Serial.println(x < 108 ? "{\"ev\":\"media_prev\"}" : "{\"ev\":\"media_next\"}");
+        return;
+      }
       if (x >= 216 && y >= 188) { musicToggleLyrics(); return; }
       if (z == ZONE_RIGHT) { go(rot[(ri + 1) % rotN]); return; }
       Serial.println("{\"ev\":\"play_pause\"}");
@@ -327,7 +373,15 @@ static void handleTap(const TouchEvent& te) {
       toastUntil = now + 1100;
       return;
     }
+    if (ui.screen == SCR_RADIO || ui.screen == SCR_FRAME || ui.screen == SCR_FORECAST || ui.screen == SCR_ASSISTANT) {
+      if (x < 40 || x >= 280 || y >= 200) go(rot[(ri + (x < 160 ? rotN-1 : 1)) % rotN]);
+      else if (ui.screen == SCR_ASSISTANT) Serial.println("{\"ev\":\"assistant\"}");
+      else if (ui.screen == SCR_RADIO) Serial.println("{\"ev\":\"radio_open\"}");
+      else if (ui.screen == SCR_FRAME) Serial.println("{\"ev\":\"frame_next\"}");
+      return;
+    }
     if (ui.screen == SCR_VOICE) {
+      if (y >= 162 && y < 192) { Serial.println("{\"ev\":\"voice_folder\"}"); return; }
       if (y < 94) {
         if (x < 160) {
           Serial.println("{\"ev\":\"voice_start\"}");
@@ -1018,6 +1072,17 @@ static void handleRemoteCmd(const char* cmd) {
     toastUntil = now + 1800;
     if (displayMode == MODE_FACE) go(SCR_FACE);
     else if (ui.screen == SCR_FACE) go(SCR_HOME);
+  } else if (!strcmp(cmd, "frame") || !strcmp(cmd, "radio") || !strcmp(cmd, "forecast") || !strcmp(cmd, "assistant")) {
+    Screen target;
+    if(screenFromId(cmd,target)) go(target);
+  } else if (!strcmp(cmd, "usb_only")) {
+    if(wifiMode) {
+      wifiMode=false;
+      prefs.putBool("wifi",false);
+      netSetWifiEnabled(false);
+    }
+  } else if (!strcmp(cmd, "power_status")) {
+    Serial.printf("{\"wifi\":%d,\"led\":%d,\"heap\":%u}\n",WiFi.getMode()!=WIFI_OFF,ledMode,ESP.getFreeHeap());
   } else if (!strcmp(cmd, "wifi_toggle")) {
     wifiMode = !wifiMode;
     prefs.putBool("wifi", wifiMode);
@@ -1271,7 +1336,7 @@ void setup() {
   tft.setRotation(flip180 ? 3 : 1);
   hwSetFlip180(flip180);
   wifiMode = prefs.getBool("wifi", false);  // Default: Saf USB modu (Wi-Fi kapalı)
-  ledMode = prefs.getUChar("led", 0);
+  ledMode = prefs.getUChar("led", 1);
   ui.faceAuto = prefs.getBool("fauto", true);
   ui.faceTheme = prefs.getUChar("ftheme", 0) % FACE_THEME_COUNT;
   faceSetTheme(ui.faceTheme);
@@ -1397,7 +1462,7 @@ void loop() {
     forceRender = true;
   }
 
-  const uint32_t frameMs = (ui.screen == SCR_MUSIC || extrasNeedsFastAnim(ui.screen)) ? MUSIC_ANIM_MS : ANIM_MS;
+  const uint32_t frameMs = (ui.screen == SCR_MUSIC || ui.screen == SCR_FORECAST || ui.screen == SCR_ASSISTANT || (ui.toast && !strncmp(ui.toast,"Medya: ",7)) || extrasNeedsFastAnim(ui.screen)) ? MUSIC_ANIM_MS : ANIM_MS;
   if (forceRender || (now - lastFrame >= frameMs)) {
     forceRender = false;
     lastFrame = now;
@@ -1413,7 +1478,14 @@ void loop() {
     if (ui.screen == SCR_MUSIC) musicTick(now);
     const bool dim = ui.screen == SCR_NIGHT || (ui.screen == SCR_FACE && night);
     hwBacklight(dim ? BL_NIGHT : BL_DAY);
-    uiRender(ui);
+    static Screen reported = SCR_MESSAGE;
+    static uint32_t sentAt = 0;
+    if(reported!=ui.screen || (*streamId() && now-sentAt>2000)) {
+      if(reported!=ui.screen) pictureAt=0;
+      reported=ui.screen; sentAt=now;
+      Serial.printf("{\"ev\":\"stream\",\"id\":\"%s\"}\n",streamId());
+    }
+    if(!*streamId() || !pictureAt || now-pictureAt>6000) uiRender(ui);
     updateLed(now);
     lastLedMs = now;
   } else if ((ledMode == 3 || ledMode == 4 || ledMode == 7) && (now - lastLedMs >= 25)) {
