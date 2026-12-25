@@ -133,9 +133,10 @@
     </div>
   </div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <a id="verPill" href="https://github.com/conquERROR76/clawd-ekran/releases" target="_blank" rel="noopener" class="status-pill" style="text-decoration:none;color:var(--soft)">v1.1</a>
+    <a id="verPill" href="https://github.com/conquERROR76/clawd-ekran/releases" target="_blank" rel="noopener" class="status-pill" style="text-decoration:none;color:var(--soft)">v1.2</a>
     <a href="https://buymeacoffee.com/bykyo" target="_blank" rel="noopener" class="btn sm coffee" title="Buy Me a Coffee">☕ Buy Me a Coffee</a>
     <button class="btn sm" id="langBtn" onclick="toggleLang()" title="CYD Ekran Dili">TR / EN</button>
+    <button class="btn sm" id="lockBtn" onclick="sendCmd('screen_lock')" title="Açık ekranı sabitle / kilidi aç (Ctrl+Shift+Alt+4)">🔓 Ekran Kilidi</button>
     <div class="status-pill"><span class="dot" id="connDot"></span><span id="connText">Köprü aranıyor...</span></div>
     <button class="btn green" onclick="sendSsTg()">SS → Telegram (X)</button>
     <button class="btn danger" id="voiceBtn" onclick="toggleVoice()">Sesli Not (V)</button>
@@ -149,15 +150,11 @@
     <h2 id="profilesHeading">Profillerim</h2>
     <button class="btn sm" onclick="padEl('profileDialog').close()">Kapat ×</button>
   </div>
-  <p style="margin-top:12px">Studio’daki mevcut düzeni, ekran sırasını, şehirleri, saat dilimini, takımı, klasörleri, tabelaları, makroları ve diğer tercihleri birlikte kaydet.</p>
-  <div class="pad-pair">
-    <label>Profil adı<input type="text" id="profileName" maxlength="48" placeholder="Örn. Kurgu masası"></label>
-    <label>Yüklenince açılacak ekran<select id="profileScreen"></select></label>
-    <label>Seçili oda tabelası<select id="profileSign"></select></label>
-  </div>
-  <div class="profile-bar">
-    <button class="btn primary" onclick="storeProfile()">Yeni profil kaydet</button>
-    <button class="btn" onclick="padEl('profileFile').click()">Dosyadan içe aktar</button>
+  <p style="margin-top:12px">Studio’daki mevcut düzeni, ekran sırasını, temayı, yönü, makroları ve tüm tercihleri tek tıkla profil olarak kaydet.</p>
+  <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+    <input type="text" id="profileName" maxlength="48" placeholder="Profil adı (ör. Kurgu masası)" style="flex:1" onkeydown="if(event.key==='Enter')storeProfile()">
+    <button class="btn primary" onclick="storeProfile()">Kaydet</button>
+    <button class="btn" onclick="padEl('profileFile').click()">İçe aktar</button>
     <input type="file" hidden accept=".json" id="profileFile" onchange="importProfile(this)">
   </div>
   <div role="status" id="profileStatus"></div>
@@ -508,6 +505,81 @@
 
   <!-- SCREENS & CHECKLIST -->
   <section id="pane-screens" class="pane">
+    <div class="row2" style="margin-bottom:16px">
+      <div class="box">
+        <h2>Ekran Yönü (4 Yön · Yatay &amp; Dikey Mod)</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Seçtiğin yön tüm 41 pencereye anında uygulanır. Dikey modda her ekran 240×320 özel dikey düzene geçer.</p>
+        <div class="cmd-row" id="orientBtns">
+          <button class="btn sm" data-orient="landscape" onclick="setOrientation('landscape')">↔ Yatay (0°)</button>
+          <button class="btn sm" data-orient="portrait" onclick="setOrientation('portrait')">↕ Dikey (90°)</button>
+          <button class="btn sm" data-orient="landscape_inv" onclick="setOrientation('landscape_inv')">↔ Ters Yatay (180°)</button>
+          <button class="btn sm" data-orient="portrait_inv" onclick="setOrientation('portrait_inv')">↕ Ters Dikey (270°)</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:14px 0">
+        <h2>CYD Ekran Parlaklığı &amp; Genel Tema</h2>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <span style="font-size:13px;color:var(--soft);min-width:95px">Parlaklık: <b id="cydBrightLbl">%100</b></span>
+          <input type="range" id="cydBrightRange" min="10" max="100" step="5" value="100" style="flex:1" oninput="onCydBrightInput(this.value)" onchange="onCydBrightCommit(this.value)">
+        </div>
+        <div class="cmd-row" id="uiThemeBtns" style="margin-bottom:12px">
+          <button class="btn sm" data-theme="0" onclick="setUiTheme(0)">⬛ Siyah Koyu</button>
+          <button class="btn sm" data-theme="1" onclick="setUiTheme(1)">🟦 Lacivert Koyu</button>
+          <button class="btn sm" data-theme="2" onclick="setUiTheme(2)">⬜ Beyaz Tema</button>
+          <button class="btn sm" data-theme="3" onclick="setUiTheme(3)">✨ Bykyo Teması</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:14px 0">
+        <h2>AI İş Bitti Uyarı Önceliği (4 Seviye)</h2>
+        <div id="aiAlertBtns" style="display:grid;gap:6px;margin-bottom:10px">
+          <button class="btn sm" style="text-align:left" data-alert="1" onclick="setAiAlertLevel(1)"><b>1 · Normal</b> — Uyarı gelir, 6 sn sonra otomatik kapanır</button>
+          <button class="btn sm" style="text-align:left" data-alert="2" onclick="setAiAlertLevel(2)"><b>2 · Dokununca Kapanır</b> — Sen ekrana dokunana kadar ekranda kalır</button>
+          <button class="btn sm" style="text-align:left" data-alert="3" onclick="setAiAlertLevel(3)"><b>3 · Siyah-Beyaz Flaş</b> — Dokunana kadar kalır, arka plan siyah-beyaz yanıp söner</button>
+          <button class="btn sm" style="text-align:left" data-alert="4" onclick="setAiAlertLevel(4)"><b>4 · Panik Maskot!</b> — Siyah-beyaz flaş + uygulama maskotu panikleyip seni çağırır</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--track);margin:14px 0">
+        <h2>Ekran Sabitleme Kilidi (Pin)</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Aktif ekranı sabitlemek için <code>Ctrl+Shift+Alt+4</code> kısayoluna bas. Tekrar basınca kilit açılır. Yön çevirme: <code>Ctrl+Shift+Alt+5</code>.</p>
+        <div class="cmd-row">
+          <button class="btn sm" id="lockBtnPanel" onclick="sendCmd('screen_lock')">🔓 Ekranı Kilitle / Kilidi Aç</button>
+        </div>
+      </div>
+      <div class="box">
+        <h2>Sesli Asistan Motoru &amp; Hedef AI Sitesi</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px">Asistan ekranına dokununca hangi ses algılama motorunun çalışacağını ve hangi yapay zeka sitesinin açılacağını seç:</p>
+        <div class="pad-pair" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div>
+            <label class="fld">Ses Algılama Motoru</label>
+            <select id="astEngine" onchange="onAssistantChange()"></select>
+          </div>
+          <div>
+            <label class="fld">Hedef AI Sitesi</label>
+            <select id="astTarget" onchange="onAssistantChange()"></select>
+          </div>
+          <div>
+            <label class="fld">Tarayıcı</label>
+            <select id="astBrowser" onchange="onAssistantChange()">
+              <option value="auto">Otomatik (Chrome/Edge/Brave)</option>
+              <option value="chrome">Google Chrome</option>
+              <option value="edge">Microsoft Edge</option>
+              <option value="brave">Brave</option>
+              <option value="firefox">Firefox</option>
+              <option value="default">Sistem Varsayılanı</option>
+            </select>
+          </div>
+          <div id="astHotkeyWrap">
+            <label class="fld">Dikte Kısayolu (Wispr / Özel)</label>
+            <input type="text" id="astHotkey" placeholder="ctrl+win" oninput="onAssistantChange(false)">
+          </div>
+        </div>
+        <div id="astCustomUrlWrap" style="margin-top:8px;display:none">
+          <label class="fld">Özel AI Site Adresi (URL)</label>
+          <input type="text" id="astCustomUrl" placeholder="https://..." oninput="onAssistantChange(false)">
+        </div>
+        <div class="cmd-row" style="margin-top:12px">
+          <button class="btn sm primary" onclick="saveConfig(true)">Asistan Ayarlarını Kaydet</button>
+          <button class="btn sm" onclick="sendCmd('assistant')">Ekranda Asistanı Aç</button>
+        </div>
+      </div>
+    </div>
     <div class="row2">
       <div class="box">
         <h2>Ekranları Aç / Kapat &amp; Sırala <button class="btn sm primary" onclick="saveConfig(true)">Kaydet &amp; Uygula</button></h2>
@@ -687,8 +759,9 @@
         <p style="color:var(--muted);font-size:13px;margin-bottom:8px">Ekran Görüntüsü (X) ve Windows Ekran Kaydı (Y) hangi monitörü yakalasın?</p>
         <select id="capMonitorSel" onchange="cfg.capture_monitor=this.value;saveConfig(true)"></select>
         <hr style="border:none;border-top:1px solid var(--track);margin:16px 0">
-        <h2>Antigravity Oturum Takibi &amp; Hook Kurulumu</h2>
-        <p style="color:var(--muted);font-size:13px;margin-bottom:12px">Antigravity açıkken ana ekranda maskotunun görünmesi, adım takibi ve yazışma bitince uyarı verilmesi için hook kurabilirsin.</p>
+        <h2>T3 Code &amp; Antigravity Oturum Takibi</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:10px"><b>T3 Code:</b> Kurulum gerektirmez — <code>~/.t3/userdata/statev2.sqlite</code> üzerinden aktif yazışmalar otomatik takip edilir ve bir yazışma bittiğinde ekranda <b>Bitti!</b> uyarısı + yeşil LED yanar.</p>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:12px"><b>Antigravity:</b> Açıkken ana ekranda maskotunun görünmesi, adım takibi ve yazışma bitince uyarı verilmesi için tek tıkla hook kurabilirsin.</p>
         <button class="btn green" onclick="installAgyHooks()">Antigravity Hook'unu Kur (Tek Tık)</button>
         <div id="agyHookStatus" style="margin-top:10px;font-size:12px;color:var(--soft)"></div>
         <hr style="border:none;border-top:1px solid var(--track);margin:16px 0">
@@ -719,7 +792,9 @@
       <table class="hk">
         <tr><th>Kısayol</th><th>Ekrandaki İşlev</th></tr>
         <tr><td><code>Sağ / Sol Ok</code></td><td>Sonraki / Önceki sayfa</td></tr>
-        <tr><td><code>Yukarı / Aşağı Ok</code></td><td>Alt sayfa değiştir / listeyi kaydır (Makro Seti, Export, Pano, Sesli Not, Sözler, Tabela)</td></tr>
+        <tr><td><code>Yukarı / Aşağı Ok</code></td><td>Ana ekranda üstten açılır <b>Kontrol Merkezi</b>; diğer sayfalarda alt sayfa / liste kaydırma</td></tr>
+        <tr><td><code>4</code></td><td><b>Ekran Kilidi (Pin)</b> — açık ekranı sabitler; tekrar basınca kilidi açar</td></tr>
+        <tr><td><code>5</code></td><td><b>Ekran Yönü (4 Yön)</b> — Yatay / Dikey / Ters Yatay / Ters Dikey arasında çevirir</td></tr>
         <tr><td><code>D</code></td><td>Ana Ekran 2 (Analog + Dijital Saat, 30 Gün Takvim, Hava Durumu &amp; 6'lı Kota)</td></tr>
         <tr><td><code>P</code></td><td>PC Durumu (CPU % &amp; °C, GPU % &amp; °C, VRAM, RAM, Ağ DL/UL, Disk C:)</td></tr>
         <tr><td><code>G</code></td><td>Antigravity 4'lü Kota Sayfası (Otomatik agy usage)</td></tr>
@@ -883,6 +958,7 @@ const SIGNS=[
 ];
 
 let cfg=null, selPage=0, selBank=1, selBtn=0, recording=false;
+let voiceEnginesMeta=[], aiTargetsMeta=[];
 let tgState={configured:false,setup_status:"pending",bot_username:"",user_name:""};
 let tgWizardAutoPrompted=false, tgPollTimer=null;
 const curBankPages=()=>(selBank===2 && Array.isArray(cfg.macro2_pages) && cfg.macro2_pages.length) ? cfg.macro2_pages : cfg.macro_pages;
@@ -939,6 +1015,8 @@ async function loadState(){
     const d=await r.json();
     if(!cfg){
       cfg=d.config;
+      if(Array.isArray(d.voice_engines)) voiceEnginesMeta=d.voice_engines;
+      if(Array.isArray(d.ai_targets)) aiTargetsMeta=d.ai_targets;
       updateCityLabel();
       if(!cfg.voice_setup)openIdeas();
       selPage=cfg.active_macro_page||0;
@@ -947,8 +1025,25 @@ async function loadState(){
       const icsEl=document.getElementById("icsUrlsInput");
       if(icsEl && Array.isArray(d.calendar_ics_urls)) icsEl.value=d.calendar_ics_urls.join("\n");
       renderMonitors(d.monitors||[]);
+      renderOrientationAndAssistant();
       renderAll();
     }else{
+      if(d.config && d.config.orientation && cfg.orientation!==d.config.orientation){
+        cfg.orientation=d.config.orientation;
+        renderOrientationButtons();
+      }
+      if(d.config && typeof d.config.cyd_bright==="number" && cfg.cyd_bright!==d.config.cyd_bright){
+        cfg.cyd_bright=d.config.cyd_bright;
+        renderBrightAndTheme();
+      }
+      if(d.config && typeof d.config.ui_theme==="number" && cfg.ui_theme!==d.config.ui_theme){
+        cfg.ui_theme=d.config.ui_theme;
+        renderBrightAndTheme();
+      }
+      if(d.config && typeof d.config.ai_alert_level==="number" && cfg.ai_alert_level!==d.config.ai_alert_level){
+        cfg.ai_alert_level=d.config.ai_alert_level;
+        renderBrightAndTheme();
+      }
       renderMonitors(d.monitors||[]);
     }
     updateLive(d.live,d.antigravity_live);
@@ -971,6 +1066,18 @@ function updateLive(live,ag){
   const dot=document.getElementById("connDot"),txt=document.getElementById("connText");
   dot.classList.toggle("on",!!live.connected);
   txt.textContent=live.connected?`USB Bağlı (${live.port||"COM"}) · AI: ${live.active_ai||"-"} · Aktif: ${live.fg_app||"-"}`:"CYD USB bekleniyor";
+  const locked=!!live.screen_locked;
+  const lb=document.getElementById("lockBtn"), lbp=document.getElementById("lockBtnPanel");
+  if(lb){
+    lb.textContent=locked?"🔒 Ekran Kilitli":"🔓 Ekran Kilidi";
+    lb.style.borderColor=locked?"var(--amber)":"";
+    lb.style.color=locked?"var(--amber)":"";
+  }
+  if(lbp){
+    lbp.textContent=locked?"🔒 Ekran Kilitli (Kilidi Aç)":"🔓 Ekranı Kilitle (Sabitle)";
+    lbp.style.borderColor=locked?"var(--amber)":"";
+    lbp.style.color=locked?"var(--amber)":"";
+  }
   const wp=document.getElementById("weatherPreviewBox");
   if(wp){
     const w=live.weather||{};
@@ -1027,7 +1134,114 @@ async function pickCity(name,lat,lon){
   updateCityLabel();
   await saveConfig(true);
   document.getElementById("cityResults").innerHTML="";
-  loadState();
+  function renderOrientationButtons(){
+  const cur=(cfg && cfg.orientation) || "landscape";
+  document.querySelectorAll("#orientBtns button").forEach(b=>{
+    const on=b.dataset.orient===cur;
+    b.classList.toggle("primary",on);
+  });
+}
+
+async function setOrientation(orient){
+  if(!cfg) return;
+  cfg.orientation=orient;
+  renderOrientationButtons();
+  await saveConfig(false);
+  await sendCmd("orient:"+orient);
+  const names={landscape:"Yatay",portrait:"Dikey",landscape_inv:"Ters Yatay",portrait_inv:"Ters Dikey"};
+  showToast("Ekran yönü: "+(names[orient]||orient));
+}
+
+function renderBrightAndTheme(){
+  if(!cfg) return;
+  const bl=Number(cfg.cyd_bright??100);
+  const rng=padEl("cydBrightRange"), lbl=padEl("cydBrightLbl");
+  if(rng) rng.value=bl;
+  if(lbl) lbl.textContent="%"+bl;
+  const th=Number(cfg.ui_theme??0);
+  document.querySelectorAll("#uiThemeBtns button").forEach(b=>{
+    b.classList.toggle("primary", Number(b.dataset.theme)===th);
+  });
+  const al=Number(cfg.ai_alert_level??1);
+  document.querySelectorAll("#aiAlertBtns button").forEach(b=>{
+    b.classList.toggle("primary", Number(b.dataset.alert)===al);
+  });
+}
+
+async function setAiAlertLevel(lvl){
+  if(!cfg) return;
+  cfg.ai_alert_level=Number(lvl);
+  renderBrightAndTheme();
+  await saveConfig(false);
+  await sendCmd("ai_alert:"+cfg.ai_alert_level);
+  showToast("AI Uyarı Seviyesi: "+cfg.ai_alert_level);
+}
+
+function onCydBrightInput(v){
+  const lbl=padEl("cydBrightLbl");
+  if(lbl) lbl.textContent="%"+v;
+}
+
+async function onCydBrightCommit(v){
+  if(!cfg) return;
+  cfg.cyd_bright=Number(v);
+  await saveConfig(false);
+  await sendCmd("bl_set:"+cfg.cyd_bright);
+  showToast("CYD Parlaklık: %"+cfg.cyd_bright);
+}
+
+async function setUiTheme(idx){
+  if(!cfg) return;
+  cfg.ui_theme=Number(idx);
+  renderBrightAndTheme();
+  await saveConfig(false);
+  await sendCmd("ui_theme:"+cfg.ui_theme);
+  const names=["Siyah Koyu","Lacivert Koyu","Beyaz Tema","Bykyo Teması"];
+  showToast("Genel Tema: "+(names[cfg.ui_theme]||"Siyah"));
+}
+
+function renderOrientationAndAssistant(){
+  renderOrientationButtons();
+  renderBrightAndTheme();
+  if(!cfg) return;
+  if(!cfg.assistant) cfg.assistant={engine:"handy",ai_target:"gemini",custom_url:"",browser:"auto",hotkey:"ctrl+win"};
+  const engSel=padEl("astEngine"), aiSel=padEl("astTarget"), brSel=padEl("astBrowser");
+  if(engSel && voiceEnginesMeta.length){
+    engSel.innerHTML=voiceEnginesMeta.map(e=>`<option value="${esc(e.id)}">${esc(e.label)}</option>`).join("");
+    engSel.value=cfg.assistant.engine||"handy";
+  }
+  if(aiSel && aiTargetsMeta.length){
+    aiSel.innerHTML=aiTargetsMeta.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join("");
+    aiSel.value=cfg.assistant.ai_target||"gemini";
+  }
+  if(brSel) brSel.value=cfg.assistant.browser||"auto";
+  if(padEl("astHotkey")) padEl("astHotkey").value=cfg.assistant.hotkey||"ctrl+win";
+  if(padEl("astCustomUrl")) padEl("astCustomUrl").value=cfg.assistant.custom_url||"";
+  syncAssistantVisibility();
+}
+
+function syncAssistantVisibility(){
+  if(!cfg || !cfg.assistant) return;
+  const eng=cfg.assistant.engine||"handy";
+  const ai=cfg.assistant.ai_target||"gemini";
+  const hw=padEl("astHotkeyWrap"), cw=padEl("astCustomUrlWrap");
+  if(hw) hw.style.display=(eng==="wispr" || eng==="custom_hotkey") ? "" : "none";
+  if(cw) cw.style.display=(ai==="custom") ? "" : "none";
+}
+
+function onAssistantChange(autoSave=true){
+  if(!cfg) return;
+  if(!cfg.assistant) cfg.assistant={};
+  cfg.assistant.engine=padEl("astEngine").value;
+  cfg.assistant.ai_target=padEl("astTarget").value;
+  cfg.assistant.browser=padEl("astBrowser").value;
+  cfg.assistant.hotkey=padEl("astHotkey").value.trim()||"ctrl+win";
+  cfg.assistant.custom_url=padEl("astCustomUrl").value.trim();
+  syncAssistantVisibility();
+  if(autoSave) saveConfig(true);
+}
+
+loadState();
 }
 
 async function installAgyHooks(){
@@ -1847,24 +2061,18 @@ async function openProfiles(){
   if(!cfg)return;
   const dialog=padEl("profileDialog");
   padEl("profileName").value="";
-  const screens=cfg.screens.filter(s=>s.enabled), signs=allSigns().filter(s=>!cfg.hidden_signs.includes(s.id));
-  const page=padEl("profileScreen"),sign=padEl("profileSign");
-  page.replaceChildren(...screens.map(s=>new Option(s.label,s.id)));
-  sign.replaceChildren(...signs.map(s=>new Option(s.title,String(s.id))));
   profileNotice("Profiller okunuyor…");dialog.showModal();
   try{
     const d=await profileRequest("list");
-    page.value=(screens.find(s=>s.id===d.current)||screens.find(s=>s.id===cfg.start_screen)||screens[0]).id;
-    sign.value=String((signs.find(s=>s.id===d.sign)||signs.find(s=>s.id===cfg.sign_mode)||signs[0]).id);
     showProfiles(d.profiles);
-    profileNotice(d.modern?"Cihazın açık ekranı ve seçili tabelası önerildi.":"Ekranı listeden seç. Otomatik algılama ve özel tabelalar için güncel kart yazılımı gerekir.");
+    profileNotice("Profil adını yazıp Kaydet'e basman yeterli.");
   }catch(e){profileNotice(e.message);}
 }
 async function storeProfile(item){
   const name=item?item.name:padEl("profileName").value.trim();
   if(!name){profileNotice("Önce profil adı gir.");return;}
   if(item&&!confirm("“"+name+"” profilinin kayıtlı ayarları mevcut düzenle değiştirilsin mi?"))return;
-  const config={...cfg,start_screen:padEl("profileScreen").value,sign_mode:Number(padEl("profileSign").value)};
+  const config={...cfg};
   config[selBank===1?"active_macro_page":"active_macro_page_2"]=selPage;
   try{
     const d=await profileRequest("save",{name,config,id:item?.id});
@@ -1880,7 +2088,114 @@ async function applyProfile(item){
   editSign(-1);updateCityLabel();renderAll();
   padEl("profileDialog").close();
   showToast(item.name+" yüklendi.");
-  await loadState();
+  await function renderOrientationButtons(){
+  const cur=(cfg && cfg.orientation) || "landscape";
+  document.querySelectorAll("#orientBtns button").forEach(b=>{
+    const on=b.dataset.orient===cur;
+    b.classList.toggle("primary",on);
+  });
+}
+
+async function setOrientation(orient){
+  if(!cfg) return;
+  cfg.orientation=orient;
+  renderOrientationButtons();
+  await saveConfig(false);
+  await sendCmd("orient:"+orient);
+  const names={landscape:"Yatay",portrait:"Dikey",landscape_inv:"Ters Yatay",portrait_inv:"Ters Dikey"};
+  showToast("Ekran yönü: "+(names[orient]||orient));
+}
+
+function renderBrightAndTheme(){
+  if(!cfg) return;
+  const bl=Number(cfg.cyd_bright??100);
+  const rng=padEl("cydBrightRange"), lbl=padEl("cydBrightLbl");
+  if(rng) rng.value=bl;
+  if(lbl) lbl.textContent="%"+bl;
+  const th=Number(cfg.ui_theme??0);
+  document.querySelectorAll("#uiThemeBtns button").forEach(b=>{
+    b.classList.toggle("primary", Number(b.dataset.theme)===th);
+  });
+  const al=Number(cfg.ai_alert_level??1);
+  document.querySelectorAll("#aiAlertBtns button").forEach(b=>{
+    b.classList.toggle("primary", Number(b.dataset.alert)===al);
+  });
+}
+
+async function setAiAlertLevel(lvl){
+  if(!cfg) return;
+  cfg.ai_alert_level=Number(lvl);
+  renderBrightAndTheme();
+  await saveConfig(false);
+  await sendCmd("ai_alert:"+cfg.ai_alert_level);
+  showToast("AI Uyarı Seviyesi: "+cfg.ai_alert_level);
+}
+
+function onCydBrightInput(v){
+  const lbl=padEl("cydBrightLbl");
+  if(lbl) lbl.textContent="%"+v;
+}
+
+async function onCydBrightCommit(v){
+  if(!cfg) return;
+  cfg.cyd_bright=Number(v);
+  await saveConfig(false);
+  await sendCmd("bl_set:"+cfg.cyd_bright);
+  showToast("CYD Parlaklık: %"+cfg.cyd_bright);
+}
+
+async function setUiTheme(idx){
+  if(!cfg) return;
+  cfg.ui_theme=Number(idx);
+  renderBrightAndTheme();
+  await saveConfig(false);
+  await sendCmd("ui_theme:"+cfg.ui_theme);
+  const names=["Siyah Koyu","Lacivert Koyu","Beyaz Tema","Bykyo Teması"];
+  showToast("Genel Tema: "+(names[cfg.ui_theme]||"Siyah"));
+}
+
+function renderOrientationAndAssistant(){
+  renderOrientationButtons();
+  renderBrightAndTheme();
+  if(!cfg) return;
+  if(!cfg.assistant) cfg.assistant={engine:"handy",ai_target:"gemini",custom_url:"",browser:"auto",hotkey:"ctrl+win"};
+  const engSel=padEl("astEngine"), aiSel=padEl("astTarget"), brSel=padEl("astBrowser");
+  if(engSel && voiceEnginesMeta.length){
+    engSel.innerHTML=voiceEnginesMeta.map(e=>`<option value="${esc(e.id)}">${esc(e.label)}</option>`).join("");
+    engSel.value=cfg.assistant.engine||"handy";
+  }
+  if(aiSel && aiTargetsMeta.length){
+    aiSel.innerHTML=aiTargetsMeta.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join("");
+    aiSel.value=cfg.assistant.ai_target||"gemini";
+  }
+  if(brSel) brSel.value=cfg.assistant.browser||"auto";
+  if(padEl("astHotkey")) padEl("astHotkey").value=cfg.assistant.hotkey||"ctrl+win";
+  if(padEl("astCustomUrl")) padEl("astCustomUrl").value=cfg.assistant.custom_url||"";
+  syncAssistantVisibility();
+}
+
+function syncAssistantVisibility(){
+  if(!cfg || !cfg.assistant) return;
+  const eng=cfg.assistant.engine||"handy";
+  const ai=cfg.assistant.ai_target||"gemini";
+  const hw=padEl("astHotkeyWrap"), cw=padEl("astCustomUrlWrap");
+  if(hw) hw.style.display=(eng==="wispr" || eng==="custom_hotkey") ? "" : "none";
+  if(cw) cw.style.display=(ai==="custom") ? "" : "none";
+}
+
+function onAssistantChange(autoSave=true){
+  if(!cfg) return;
+  if(!cfg.assistant) cfg.assistant={};
+  cfg.assistant.engine=padEl("astEngine").value;
+  cfg.assistant.ai_target=padEl("astTarget").value;
+  cfg.assistant.browser=padEl("astBrowser").value;
+  cfg.assistant.hotkey=padEl("astHotkey").value.trim()||"ctrl+win";
+  cfg.assistant.custom_url=padEl("astCustomUrl").value.trim();
+  syncAssistantVisibility();
+  if(autoSave) saveConfig(true);
+}
+
+loadState();
 }
 async function downloadProfile(item){
   const d=await profileRequest("export",{id:item.id});
@@ -2019,7 +2334,114 @@ async function pickCity(name,lat,lon){
   updateCityLabel();
   await saveConfig(true);
   document.getElementById("cityResults").innerHTML="";
-  loadState();
+  function renderOrientationButtons(){
+  const cur=(cfg && cfg.orientation) || "landscape";
+  document.querySelectorAll("#orientBtns button").forEach(b=>{
+    const on=b.dataset.orient===cur;
+    b.classList.toggle("primary",on);
+  });
+}
+
+async function setOrientation(orient){
+  if(!cfg) return;
+  cfg.orientation=orient;
+  renderOrientationButtons();
+  await saveConfig(false);
+  await sendCmd("orient:"+orient);
+  const names={landscape:"Yatay",portrait:"Dikey",landscape_inv:"Ters Yatay",portrait_inv:"Ters Dikey"};
+  showToast("Ekran yönü: "+(names[orient]||orient));
+}
+
+function renderBrightAndTheme(){
+  if(!cfg) return;
+  const bl=Number(cfg.cyd_bright??100);
+  const rng=padEl("cydBrightRange"), lbl=padEl("cydBrightLbl");
+  if(rng) rng.value=bl;
+  if(lbl) lbl.textContent="%"+bl;
+  const th=Number(cfg.ui_theme??0);
+  document.querySelectorAll("#uiThemeBtns button").forEach(b=>{
+    b.classList.toggle("primary", Number(b.dataset.theme)===th);
+  });
+  const al=Number(cfg.ai_alert_level??1);
+  document.querySelectorAll("#aiAlertBtns button").forEach(b=>{
+    b.classList.toggle("primary", Number(b.dataset.alert)===al);
+  });
+}
+
+async function setAiAlertLevel(lvl){
+  if(!cfg) return;
+  cfg.ai_alert_level=Number(lvl);
+  renderBrightAndTheme();
+  await saveConfig(false);
+  await sendCmd("ai_alert:"+cfg.ai_alert_level);
+  showToast("AI Uyarı Seviyesi: "+cfg.ai_alert_level);
+}
+
+function onCydBrightInput(v){
+  const lbl=padEl("cydBrightLbl");
+  if(lbl) lbl.textContent="%"+v;
+}
+
+async function onCydBrightCommit(v){
+  if(!cfg) return;
+  cfg.cyd_bright=Number(v);
+  await saveConfig(false);
+  await sendCmd("bl_set:"+cfg.cyd_bright);
+  showToast("CYD Parlaklık: %"+cfg.cyd_bright);
+}
+
+async function setUiTheme(idx){
+  if(!cfg) return;
+  cfg.ui_theme=Number(idx);
+  renderBrightAndTheme();
+  await saveConfig(false);
+  await sendCmd("ui_theme:"+cfg.ui_theme);
+  const names=["Siyah Koyu","Lacivert Koyu","Beyaz Tema","Bykyo Teması"];
+  showToast("Genel Tema: "+(names[cfg.ui_theme]||"Siyah"));
+}
+
+function renderOrientationAndAssistant(){
+  renderOrientationButtons();
+  renderBrightAndTheme();
+  if(!cfg) return;
+  if(!cfg.assistant) cfg.assistant={engine:"handy",ai_target:"gemini",custom_url:"",browser:"auto",hotkey:"ctrl+win"};
+  const engSel=padEl("astEngine"), aiSel=padEl("astTarget"), brSel=padEl("astBrowser");
+  if(engSel && voiceEnginesMeta.length){
+    engSel.innerHTML=voiceEnginesMeta.map(e=>`<option value="${esc(e.id)}">${esc(e.label)}</option>`).join("");
+    engSel.value=cfg.assistant.engine||"handy";
+  }
+  if(aiSel && aiTargetsMeta.length){
+    aiSel.innerHTML=aiTargetsMeta.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join("");
+    aiSel.value=cfg.assistant.ai_target||"gemini";
+  }
+  if(brSel) brSel.value=cfg.assistant.browser||"auto";
+  if(padEl("astHotkey")) padEl("astHotkey").value=cfg.assistant.hotkey||"ctrl+win";
+  if(padEl("astCustomUrl")) padEl("astCustomUrl").value=cfg.assistant.custom_url||"";
+  syncAssistantVisibility();
+}
+
+function syncAssistantVisibility(){
+  if(!cfg || !cfg.assistant) return;
+  const eng=cfg.assistant.engine||"handy";
+  const ai=cfg.assistant.ai_target||"gemini";
+  const hw=padEl("astHotkeyWrap"), cw=padEl("astCustomUrlWrap");
+  if(hw) hw.style.display=(eng==="wispr" || eng==="custom_hotkey") ? "" : "none";
+  if(cw) cw.style.display=(ai==="custom") ? "" : "none";
+}
+
+function onAssistantChange(autoSave=true){
+  if(!cfg) return;
+  if(!cfg.assistant) cfg.assistant={};
+  cfg.assistant.engine=padEl("astEngine").value;
+  cfg.assistant.ai_target=padEl("astTarget").value;
+  cfg.assistant.browser=padEl("astBrowser").value;
+  cfg.assistant.hotkey=padEl("astHotkey").value.trim()||"ctrl+win";
+  cfg.assistant.custom_url=padEl("astCustomUrl").value.trim();
+  syncAssistantVisibility();
+  if(autoSave) saveConfig(true);
+}
+
+loadState();
 }
 
 async function installAgyHooks(){
@@ -2043,6 +2465,113 @@ async function toggleAutostart(en){
 async function quitClawdPad(){
   await fetch("/api/setup/quit",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
   showToast("ClawdPad kapatılıyor...");
+}
+
+function renderOrientationButtons(){
+  const cur=(cfg && cfg.orientation) || "landscape";
+  document.querySelectorAll("#orientBtns button").forEach(b=>{
+    const on=b.dataset.orient===cur;
+    b.classList.toggle("primary",on);
+  });
+}
+
+async function setOrientation(orient){
+  if(!cfg) return;
+  cfg.orientation=orient;
+  renderOrientationButtons();
+  await saveConfig(false);
+  await sendCmd("orient:"+orient);
+  const names={landscape:"Yatay",portrait:"Dikey",landscape_inv:"Ters Yatay",portrait_inv:"Ters Dikey"};
+  showToast("Ekran yönü: "+(names[orient]||orient));
+}
+
+function renderBrightAndTheme(){
+  if(!cfg) return;
+  const bl=Number(cfg.cyd_bright??100);
+  const rng=padEl("cydBrightRange"), lbl=padEl("cydBrightLbl");
+  if(rng) rng.value=bl;
+  if(lbl) lbl.textContent="%"+bl;
+  const th=Number(cfg.ui_theme??0);
+  document.querySelectorAll("#uiThemeBtns button").forEach(b=>{
+    b.classList.toggle("primary", Number(b.dataset.theme)===th);
+  });
+  const al=Number(cfg.ai_alert_level??1);
+  document.querySelectorAll("#aiAlertBtns button").forEach(b=>{
+    b.classList.toggle("primary", Number(b.dataset.alert)===al);
+  });
+}
+
+async function setAiAlertLevel(lvl){
+  if(!cfg) return;
+  cfg.ai_alert_level=Number(lvl);
+  renderBrightAndTheme();
+  await saveConfig(false);
+  await sendCmd("ai_alert:"+cfg.ai_alert_level);
+  showToast("AI Uyarı Seviyesi: "+cfg.ai_alert_level);
+}
+
+function onCydBrightInput(v){
+  const lbl=padEl("cydBrightLbl");
+  if(lbl) lbl.textContent="%"+v;
+}
+
+async function onCydBrightCommit(v){
+  if(!cfg) return;
+  cfg.cyd_bright=Number(v);
+  await saveConfig(false);
+  await sendCmd("bl_set:"+cfg.cyd_bright);
+  showToast("CYD Parlaklık: %"+cfg.cyd_bright);
+}
+
+async function setUiTheme(idx){
+  if(!cfg) return;
+  cfg.ui_theme=Number(idx);
+  renderBrightAndTheme();
+  await saveConfig(false);
+  await sendCmd("ui_theme:"+cfg.ui_theme);
+  const names=["Siyah Koyu","Lacivert Koyu","Beyaz Tema","Bykyo Teması"];
+  showToast("Genel Tema: "+(names[cfg.ui_theme]||"Siyah"));
+}
+
+function renderOrientationAndAssistant(){
+  renderOrientationButtons();
+  renderBrightAndTheme();
+  if(!cfg) return;
+  if(!cfg.assistant) cfg.assistant={engine:"handy",ai_target:"gemini",custom_url:"",browser:"auto",hotkey:"ctrl+win"};
+  const engSel=padEl("astEngine"), aiSel=padEl("astTarget"), brSel=padEl("astBrowser");
+  if(engSel && voiceEnginesMeta.length){
+    engSel.innerHTML=voiceEnginesMeta.map(e=>`<option value="${esc(e.id)}">${esc(e.label)}</option>`).join("");
+    engSel.value=cfg.assistant.engine||"handy";
+  }
+  if(aiSel && aiTargetsMeta.length){
+    aiSel.innerHTML=aiTargetsMeta.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join("");
+    aiSel.value=cfg.assistant.ai_target||"gemini";
+  }
+  if(brSel) brSel.value=cfg.assistant.browser||"auto";
+  if(padEl("astHotkey")) padEl("astHotkey").value=cfg.assistant.hotkey||"ctrl+win";
+  if(padEl("astCustomUrl")) padEl("astCustomUrl").value=cfg.assistant.custom_url||"";
+  syncAssistantVisibility();
+}
+
+function syncAssistantVisibility(){
+  if(!cfg || !cfg.assistant) return;
+  const eng=cfg.assistant.engine||"handy";
+  const ai=cfg.assistant.ai_target||"gemini";
+  const hw=padEl("astHotkeyWrap"), cw=padEl("astCustomUrlWrap");
+  if(hw) hw.style.display=(eng==="wispr" || eng==="custom_hotkey") ? "" : "none";
+  if(cw) cw.style.display=(ai==="custom") ? "" : "none";
+}
+
+function onAssistantChange(autoSave=true){
+  if(!cfg) return;
+  if(!cfg.assistant) cfg.assistant={};
+  cfg.assistant.engine=padEl("astEngine").value;
+  cfg.assistant.ai_target=padEl("astTarget").value;
+  cfg.assistant.browser=padEl("astBrowser").value;
+  cfg.assistant.hotkey=padEl("astHotkey").value.trim()||"ctrl+win";
+  cfg.assistant.custom_url=padEl("astCustomUrl").value.trim();
+  syncAssistantVisibility();
+  if(autoSave) saveConfig(true);
 }
 
 loadState();

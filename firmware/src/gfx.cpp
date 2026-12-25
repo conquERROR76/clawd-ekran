@@ -1,6 +1,99 @@
 #include "gfx.h"
+#include "config.h"
+
+uint16_t C_BG       = rgb(0x141413);
+uint16_t C_PANEL    = rgb(0x1F1E1C);
+uint16_t C_TRACK    = rgb(0x34322E);
+uint16_t C_TEXT     = rgb(0xFAF9F5);
+uint16_t C_MUTED    = rgb(0xA8A49C);
+uint16_t C_SOFT     = rgb(0xCFCBC2);
+uint16_t C_CLAY     = rgb(0xD97757);
+uint16_t C_CLAY_LT  = rgb(0xE08A6B);
+uint16_t C_CLAY_DK  = rgb(0xA9553A);
+uint16_t C_ROW      = rgb(0x1A1917);
+uint16_t C_ROW_SEL  = rgb(0x2A2825);
+uint16_t C_ROW_LINE = rgb(0x262421);
+uint16_t C_DOT_OFF  = rgb(0x4A4844);
+
+static uint8_t s_uiTheme = 0;
+
+uint8_t themeGet() { return s_uiTheme; }
+
+const char* themeName(uint8_t idx) {
+  static const char* NAMES[4] = {"Siyah Koyu", "Lacivert Koyu", "Beyaz", "Bykyo"};
+  return NAMES[idx & 3];
+}
+
+void themeApply(uint8_t idx) {
+  s_uiTheme = idx & 3;
+  if (s_uiTheme == 0) {
+    // 0: Siyah Koyu (Classic Clawd dark)
+    C_BG       = rgb(0x141413);
+    C_PANEL    = rgb(0x1F1E1C);
+    C_TRACK    = rgb(0x34322E);
+    C_TEXT     = rgb(0xFAF9F5);
+    C_MUTED    = rgb(0xA8A49C);
+    C_SOFT     = rgb(0xCFCBC2);
+    C_CLAY     = rgb(0xD97757);
+    C_CLAY_LT  = rgb(0xE08A6B);
+    C_CLAY_DK  = rgb(0xA9553A);
+    C_ROW      = rgb(0x1A1917);
+    C_ROW_SEL  = rgb(0x2A2825);
+    C_ROW_LINE = rgb(0x262421);
+    C_DOT_OFF  = rgb(0x4A4844);
+  } else if (s_uiTheme == 1) {
+    // 1: Lacivert Koyu (Midnight Navy)
+    C_BG       = rgb(0x0B132B);
+    C_PANEL    = rgb(0x152242);
+    C_TRACK    = rgb(0x263963);
+    C_TEXT     = rgb(0xF0F6FF);
+    C_MUTED    = rgb(0x8CA0C4);
+    C_SOFT     = rgb(0xC3D4EE);
+    C_CLAY     = rgb(0x38BDF8);
+    C_CLAY_LT  = rgb(0x7DD3FC);
+    C_CLAY_DK  = rgb(0x0284C7);
+    C_ROW      = rgb(0x111C38);
+    C_ROW_SEL  = rgb(0x1E305C);
+    C_ROW_LINE = rgb(0x203159);
+    C_DOT_OFF  = rgb(0x394D7A);
+  } else if (s_uiTheme == 2) {
+    // 2: Beyaz Tema (Clean Light)
+    C_BG       = rgb(0xF3F4F6);
+    C_PANEL    = rgb(0xFFFFFF);
+    C_TRACK    = rgb(0xD1D5DB);
+    C_TEXT     = rgb(0x111827);
+    C_MUTED    = rgb(0x4B5563);
+    C_SOFT     = rgb(0x374151);
+    C_CLAY     = rgb(0xD97757);
+    C_CLAY_LT  = rgb(0xC25E3E);
+    C_CLAY_DK  = rgb(0x9A3E24);
+    C_ROW      = rgb(0xE5E7EB);
+    C_ROW_SEL  = rgb(0xDBEAFE);
+    C_ROW_LINE = rgb(0xD1D5DB);
+    C_DOT_OFF  = rgb(0x9CA3AF);
+  } else {
+    // 3: Bykyo Teması (Obsidian Violet + Amber/Coral Gold)
+    C_BG       = rgb(0x110B1E);
+    C_PANEL    = rgb(0x1E1436);
+    C_TRACK    = rgb(0x352559);
+    C_TEXT     = rgb(0xFAF5FF);
+    C_MUTED    = rgb(0xB4A2D4);
+    C_SOFT     = rgb(0xDDD1F5);
+    C_CLAY     = rgb(0xFF6B35);
+    C_CLAY_LT  = rgb(0xF59E0B);
+    C_CLAY_DK  = rgb(0xC2410C);
+    C_ROW      = rgb(0x170F2B);
+    C_ROW_SEL  = rgb(0x2B1C4D);
+    C_ROW_LINE = rgb(0x2E1F52);
+    C_DOT_OFF  = rgb(0x523B82);
+  }
+}
 
 namespace gfx {
+
+int W = 320;
+int H = 240;
+int BAND_H = 48;
 
 static TFT_eSprite* spr = nullptr;
 static U8g2_for_TFT_eSPI u8f;
@@ -8,7 +101,30 @@ static int OY = 0;  // y offset of the strip currently being drawn
 
 static inline bool offBand(int y, int h) { return y + h < OY || y > OY + BAND_H; }
 
-void begin(TFT_eSPI& tft) {
+bool isPortrait() { return H > W; }
+
+void setPortrait(bool portrait) {
+  const int nw = portrait ? 240 : 320;
+  const int nh = portrait ? 320 : 240;
+  const int nb = portrait ? 64 : 48;
+  const bool changed = (nw != W || nh != H || nb != BAND_H);
+  W = nw;
+  H = nh;
+  BAND_H = nb;
+  if (spr && changed) {
+    spr->deleteSprite();
+    spr->setColorDepth(16);
+    spr->createSprite(W, BAND_H);
+    u8f.begin(*spr);
+    u8f.setFontMode(1);
+    u8f.setFontDirection(0);
+  }
+}
+
+void begin(TFT_eSPI& tft, bool portrait) {
+  W = portrait ? 240 : 320;
+  H = portrait ? 320 : 240;
+  BAND_H = portrait ? 64 : 48;
   spr = new TFT_eSprite(&tft);
   spr->setColorDepth(16);
   spr->createSprite(W, BAND_H);

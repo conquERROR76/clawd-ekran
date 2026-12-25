@@ -47,11 +47,20 @@ struct UiCtx {
   uint8_t pomoPreset = 0;      // 0=25/5, 1=50/10
   uint16_t pomoRemSec = 1500;
   uint8_t pomoRounds = 0;
+  bool screenLocked = false;
+  uint8_t orientation = 0;     // 0=landscape, 1=portrait, 2=landscape_inv, 3=portrait_inv
+  bool quickShadeOpen = false; // Home pull-down Control Center
+  bool shadeAlertView = false; // Sub-view inside Control Center for 4-level AI alert
+  uint8_t aiAlertLevel = 1;    // 1=Normal, 2=TapDismiss, 3=BWFlash, 4=PanicMascot
+  uint8_t cydBrightPct = 100;  // 10..100 CYD backlight brightness
+  uint8_t uiTheme = 0;         // 0=Siyah, 1=Lacivert, 2=Beyaz, 3=Bykyo
+  uint8_t ledMode = 1;         // mirror of main.cpp ledMode
+  bool wifiMode = false;       // mirror of main.cpp wifiMode
 };
 
 bool signEnabled(uint8_t index);
 uint8_t nextSign(uint8_t index, int direction);
-void uiBegin(TFT_eSPI& tft);
+void uiBegin(TFT_eSPI& tft, bool portrait = false);
 void uiRender(const UiCtx& ctx);
 int  uiSessionCount();
 void uiColorPaletteHex(int cardIdx, char* out, size_t cap);

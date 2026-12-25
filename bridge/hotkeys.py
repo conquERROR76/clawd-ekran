@@ -76,6 +76,8 @@ VK_Z = 0x5A
 VK_1 = 0x31
 VK_2 = 0x32
 VK_3 = 0x33
+VK_4 = 0x34
+VK_5 = 0x35
 
 HOTKEY_MAP = {
     1: (COMBO, VK_RIGHT, "next", "Ctrl+Shift+Alt+Sağ"),
@@ -111,6 +113,8 @@ HOTKEY_MAP = {
     31: (COMBO, VK_1, "market", "Ctrl+Shift+Alt+1"),
     32: (COMBO, VK_2, "sports", "Ctrl+Shift+Alt+2"),
     33: (COMBO, VK_3, "news", "Ctrl+Shift+Alt+3"),
+    34: (COMBO, VK_4, "screen_lock", "Ctrl+Shift+Alt+4 (Ekran Kilidi)"),
+    35: (COMBO, VK_5, "orient_cycle", "Ctrl+Shift+Alt+5 (Yön Çevir)"),
 }
 
 

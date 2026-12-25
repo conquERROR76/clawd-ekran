@@ -59,6 +59,7 @@ from screen_recorder import ScreenRecorder
 from screenshot_tg import ScreenshotSender
 from smtc_spotify import poll_media
 from studio_app import STUDIO_HOST, STUDIO_PORT, StudioState, start_studio_server
+from t3code_tracker import T3CodeTracker
 from telegram_mgr import TelegramManager
 from sys_controls import (
     cycle_audio_output,
@@ -320,6 +321,7 @@ class SessionTracker:
         self._agy_live_seen: dict[str, tuple[float, float]] = {}  # conv_id -> (start_ts, last_mtime)
         self._last_ai_scan = 0.0
         self._open_ai_wins: list[tuple[str, str]] = []
+        self.t3_tracker = T3CodeTracker()
 
     @staticmethod
     def _fmt_elapsed(sec: int) -> str:
@@ -517,6 +519,57 @@ class SessionTracker:
                     })
                 except Exception:
                     continue
+
+        # T3 Code live conversations & turn-completion alerts (read-only SQLite)
+        t3_sessions, t3_done_events = self.t3_tracker.poll(now)
+        for tev in t3_done_events:
+            self._done_id += 1
+            self._done_payload = {
+                "id": self._done_id,
+                "app": "t3code",
+                "project": _clean_text(str(tev.get("project") or "T3 Code"), 36),
+                "meta": f"T3 Code · {self._fmt_dur(int(tev.get('dur_sec') or 1))}",
+            }
+            self._done_until = now + 8.0
+            print(f"[t3code] yazisma bitti -> {self._done_payload['project']} ({self._done_payload['meta']})")
+
+        for ts_item in t3_sessions:
+            if len(sessions) >= 6:
+                break
+            t_age = int(ts_item.get("age_sec") or 0)
+            t_el = int(ts_item.get("elapsed_sec") or 0)
+            t_ago = "şimdi" if t_age < 60 else (f"{t_age // 60} dk" if t_age < 3600 else f"{t_age // 3600} sa")
+            t_lbl = _clean_text(str(ts_item.get("title") or "T3 Code"), 36)
+            t_st = str(ts_item.get("status") or "idle")
+            t_st_lbl = str(ts_item.get("status_label") or "Hazır")
+            t_prov = str(ts_item.get("provider") or "t3code")
+            sessions.append({
+                "name": t_lbl,
+                "tool": "T3 Code",
+                "app": "t3code",
+                "status": t_st,
+                "status_label": t_st_lbl,
+                "ago": t_ago,
+                "prompt": t_lbl,
+                "stats": [
+                    [self._fmt_dur(t_el), "SÜRE"],
+                    [t_prov[:10].upper(), "MODEL"],
+                ],
+                "last": f"T3 Code · {t_st_lbl}",
+                "_gear": {"job": "kod"},
+                "_sid": f"t3_{ts_item.get('thread_id', '')[:12]}",
+                "_tag": "RUN",
+                "_tool": f"T3 ({t_prov[:12]})",
+                "_app": "t3code",
+                "_elapsed": self._fmt_elapsed(t_el),
+            })
+            if t_st == "waiting" and attention is None:
+                attention = {
+                    "app": "t3code",
+                    "title": f"{t_lbl} onay bekliyor",
+                    "cmd": str(ts_item.get("pending_kind") or "T3 Code"),
+                    "meta": f"T3 Code · {t_ago}",
+                }
 
         fg_ai = _detect_fg_ai(fg_app, fg_title)
         win_ai = open_wins[0][0] if open_wins else ""
@@ -996,8 +1049,12 @@ def main() -> int:
         cap_stat["mon_lbl"] = cap_rect["short"]
         cap_stat["mon_cnt"] = cap_rect["count"]
         payload = {
-            "v": 13,
+            "v": 15,
             "lang": cur_lang,
+            "orientation": cfg_snap.get("orientation", "landscape"),
+            "cyd_bright": cfg_snap.get("cyd_bright", 100),
+            "ui_theme": cfg_snap.get("ui_theme", 0),
+            "ai_alert_level": cfg_snap.get("ai_alert_level", 1),
             "clock": format_tr_datetime(cur_lang, wall),
             "time": wall.strftime("%H:%M"),
             "dt": format_dt_payload(wall),
@@ -1066,7 +1123,8 @@ def main() -> int:
     wake_ev = threading.Event()
     from pad_media import PadMedia, Assistant
     gallery = PadMedia(transport.send_picture, user_cfg.get_copy)
-    assistant = Assistant(transport.send_cmd, wake_ev.set)
+    assistant = Assistant(transport.send_cmd, wake_ev.set, get_config=user_cfg.get_copy, voice_rec=voice_rec)
+    screen_locked_flag = [False]
     second_weather = None
     second_location = None
     profiles = user_cfg.profiles
@@ -1411,6 +1469,24 @@ def main() -> int:
                     profiles.modern = True
                     profiles.current = str(ev.get("page") or "")
                     profiles.sign = int(ev.get("sign") or 0)
+                    if "locked" in ev:
+                        screen_locked_flag[0] = bool(ev.get("locked"))
+                elif etype == "set_orient":
+                    orient_v = user_cfg.set_orientation(str(ev.get("orient") or "landscape"))
+                    wake_ev.set()
+                    print(f"[orient] yon -> {orient_v}")
+                elif etype == "set_cyd_bright":
+                    bl_v = user_cfg.set_cyd_bright(int(ev.get("v", 100)))
+                    wake_ev.set()
+                    print(f"[cyd] parlaklik -> %{bl_v}")
+                elif etype == "set_ui_theme":
+                    th_v = user_cfg.set_ui_theme(int(ev.get("v", 0)))
+                    wake_ev.set()
+                    print(f"[cyd] tema -> {th_v}")
+                elif etype == "set_ai_alert":
+                    al_v = user_cfg.set_ai_alert_level(int(ev.get("v", 1)))
+                    wake_ev.set()
+                    print(f"[cyd] ai uyari seviyesi -> {al_v}")
                 elif etype == "stream":
                     gallery.select(ev.get("id",""))
                 elif etype == "frame_next":
@@ -1665,6 +1741,8 @@ def main() -> int:
                     weather=w_pay,
                     active_ai=active_ai_app[0],
                     color=c_pay,
+                    screen_locked=screen_locked_flag[0],
+                    orientation=cfg_snap.get("orientation", "landscape"),
                 )
 
                 lyr_payload = (
@@ -1679,14 +1757,18 @@ def main() -> int:
                 )
                 sys_stat = _read_sys_stat()
                 payload = {
-                    "v": 13,
+                    "v": 15,
                     "lang": cur_lang,
+                    "orientation": cfg_snap.get("orientation", "landscape"),
+                    "cyd_bright": cfg_snap.get("cyd_bright", 100),
+                    "ui_theme": cfg_snap.get("ui_theme", 0),
                     "clock": format_tr_datetime(cur_lang, wall),
                     "time": wall.strftime("%H:%M"),
                     "dt": format_dt_payload(wall),
                     "weather": w_pay,
                     "weather2": second_weather.get_payload() if second_weather else None,
                     "listening": assistant.listening,
+                    "assistant": assistant.get_display_payload(),
                     "color": c_pay,
                     "mode": cs["mode"],
                     "home": cs["home"],
