@@ -31,3 +31,7 @@ Sesli fikirler için yazılabilir bir yerel klasör seçin. Studio’daki **Kuru
 - **Hava Durumu** birinci şehri ana ekrandan alır. Kurulum sekmesinde ikinci şehri seçip arayın. Open-Meteo verileri yaklaşık 15 dakikada bir yenilenir.
 - RGB yeni kurulumda kapalıdır. USB bağlantısında kartın Wi-Fi radyosu kapanır. Studio’dan Wi-Fi modunu elle açabilirsiniz.
 - **Ekran kaydı** Windows’un Başlat düğmesinden sonra yaklaşık 4,5 saniye hazırlık gösterir. Bu süre makineye ve Windows sürümüne göre değişebilir.
+- **Profiller** penceresinden ekran düzenini, hava durumu şehirlerini, saat dilimini, resim çerçevesi klasörünü, takımı ve özel/gizli oda tabelalarını kaydedip yükleyebilirsiniz ([PROFILLER.md](PROFILLER.md)).
+- **Saat dilimi ve yaz saati** Studio → **Kurulum, Takvim & Hava** sekmesinden ayarlanır. Varsayılan Türkiye (`UTC+3`) ve yaz saati kapalıdır.
+- **Evrensel medya algılama** Windows SMTC’deki tüm oturumları ve aktif ses çıkışı veren uygulamaları (WASAPI) birlikte izler; Spotify, YouTube, iTunes, Apple Music, VLC, Foobar2000 ve PotPlayer gibi oynatıcıları destekler.
+- Telegram kurulum penceresindeki **Mevcut botu kontrol et ve onayla** düğmesi bilgisayarınızda zaten kayıtlı olan Telegram botunu tekrar token girmeden doğrular.

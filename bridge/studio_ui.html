@@ -109,6 +109,18 @@
   .pad-dialog select,.pad-dialog input:not([type=checkbox]){width:100%;margin-top:6px;padding:10px;color:#f2f5fa;background:#0e131c;border:1px solid #394454;border-radius:8px}
   .pad-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .pad-dialog footer{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+  #profileDialog{width:min(780px,94vw);max-height:90vh;background:var(--panel);border-color:#4b453e;color:var(--text)}
+  #profileDialog small{display:block;color:var(--muted);overflow-wrap:anywhere}
+  #profileDialog select,#profileDialog input{background:#181715;border-color:#49443c}
+  #profileDialog .profile-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  #profileDialog .profile-entry{background:var(--card);border:1px solid #413c35;border-radius:12px;padding:14px;margin-top:10px}
+  .profile-entry strong{font-size:15px;overflow-wrap:anywhere}
+  .profile-entry .cmd-row{margin:8px 0 0}
+  #profileStatus{font-size:13px;margin:12px 0;color:var(--amber);min-height:18px}
+  #profileDialog h2{margin:0}
+  #profileDialog .pad-pair{grid-template-columns:repeat(auto-fit,minmax(194px,1fr))}
+  .sign-card input[type=checkbox]{accent-color:var(--accent)}
+  .sign-card .btn{margin-top:10px}
 </style>
 </head>
 <body>
@@ -127,10 +139,32 @@
     <div class="status-pill"><span class="dot" id="connDot"></span><span id="connText">Köprü aranıyor...</span></div>
     <button class="btn green" onclick="sendSsTg()">SS → Telegram (X)</button>
     <button class="btn danger" id="voiceBtn" onclick="toggleVoice()">Sesli Not (V)</button>
+    <button class="btn" id="profilesBtn" onclick="openProfiles()">Profiller</button>
     <button class="btn primary" onclick="saveConfig(true)">Kaydet &amp; Ekrana Gönder</button>
   </div>
 </header>
 
+<dialog class="pad-dialog" id="profileDialog" aria-labelledby="profilesHeading">
+  <div class="profile-bar">
+    <h2 id="profilesHeading">Profillerim</h2>
+    <button class="btn sm" onclick="padEl('profileDialog').close()">Kapat ×</button>
+  </div>
+  <p style="margin-top:12px">Studio’daki mevcut düzeni, ekran sırasını, şehirleri, saat dilimini, takımı, klasörleri, tabelaları, makroları ve diğer tercihleri birlikte kaydet.</p>
+  <div class="pad-pair">
+    <label>Profil adı<input type="text" id="profileName" maxlength="48" placeholder="Örn. Kurgu masası"></label>
+    <label>Yüklenince açılacak ekran<select id="profileScreen"></select></label>
+    <label>Seçili oda tabelası<select id="profileSign"></select></label>
+  </div>
+  <div class="profile-bar">
+    <button class="btn primary" onclick="storeProfile()">Yeni profil kaydet</button>
+    <button class="btn" onclick="padEl('profileFile').click()">Dosyadan içe aktar</button>
+    <input type="file" hidden accept=".json" id="profileFile" onchange="importProfile(this)">
+  </div>
+  <div role="status" id="profileStatus"></div>
+  <b>Kayıtlı profiller</b>
+  <div id="profilesList"></div>
+  <small style="margin-top:15px">Profiller bu bilgisayarda saklanır. Dışa aktarılan dosya makroları, sabitlenmiş metinleri ve klasör yollarını içerir. Telegram kimlik bilgileri, takvim bağlantıları ve medya dosyaları dahil değildir.</small>
+</dialog>
 <dialog class="pad-dialog" id="voiceSetup">
   <h2>Sesli fikirler nereye kaydedilsin?</h2>
   <p>Klasörü istediğin zaman değiştirebilir, ekrandaki klasör simgesiyle açabilirsin.</p>
@@ -162,7 +196,7 @@
   <button class="btn sm" onclick="openGallery()">Resim Çerçevesi</button>
   <button class="tab active" onclick="openTab('macros',this)">Makro Stüdyosu</button>
   <button class="tab" onclick="openTab('agy',this)">Antigravity Kota (4 Halka)</button>
-  <button class="tab" onclick="openTab('signs',this)">Oda Tabelaları (15) &amp; LED</button>
+  <button class="tab" onclick="openTab('signs',this)">Oda Tabelaları &amp; LED</button>
   <button class="tab" onclick="openTab('screens',this)">Ekranlar &amp; Kontrol</button>
   <button class="tab" onclick="openTab('extras',this)">Piyasa, Maç &amp; Eğlence</button>
   <button class="tab" onclick="openTab('setup',this)">Kurulum, Takvim &amp; Hava</button>
@@ -361,7 +395,7 @@
   <section id="pane-signs" class="pane">
     <div class="box">
       <h2 style="gap:10px;flex-wrap:wrap">
-        <span>Oda Tabelaları — 15 Varyasyon <small style="font-weight:400;text-transform:none">(Tıkla → ekran + arka LED anında değişir)</small></span>
+        <span>Oda Tabelaları <small style="font-weight:400;text-transform:none">Açık olanlar cihazda sırayla gösterilir.</small></span>
         <span style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:12px">
           Maskot:
           <select id="signMascotSel" style="width:auto;padding:4px 8px;font-size:12px" onchange="cfg.sign_mascot=this.value;saveConfig(true)">
@@ -378,6 +412,12 @@
           </select>
         </span>
       </h2>
+      <div class="cmd-row">
+        <input type="text" id="newSignTitle" maxlength="24" style="flex:1;min-width:155px" placeholder="Tabela başlığı" aria-label="Tabela başlığı">
+        <input type="text" id="newSignSub" maxlength="44" style="flex:2;min-width:180px" placeholder="Alt metin (isteğe bağlı)" aria-label="Alt metin">
+        <button class="btn primary" id="addSignBtn" onclick="saveCustomSign()">+ Tabela ekle</button>
+        <button class="btn sm" onclick="editSign(-1)" id="cancelSign" hidden>Vazgeç</button>
+      </div>
       <div class="sign-grid" id="signGrid"></div>
     </div>
     <div class="box" style="margin-top:16px">
@@ -584,6 +624,16 @@
 
   <!-- SETUP & WEATHER -->
   <section id="pane-setup" class="pane">
+    <div class="box" style="margin-bottom:14px">
+      <h2>Saat ve tarih <span id="clockPreview" style="color:var(--accent);font-size:14px"></span></h2>
+      <div class="cmd-row" style="align-items:center">
+        <label for="clockZone">Saat dilimi</label>
+        <select id="clockZone" style="width:min(100%,300px)" onchange="changeClock()"></select>
+        <label><input type="checkbox" id="clockDST" onchange="changeClock()"> Bölgenin yaz saatini uygula</label>
+        <button class="btn sm" onclick="resetClock()">Türkiye ayarına dön</button>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-top:10px">Varsayılan Türkiye (UTC+3), yaz saati kapalı. Açıldığında seçilen bölgenin mevsimsel geçişleri izlenir. Windows saati değişmez.</p>
+    </div>
     <div class="cmd-row"><button class="btn" onclick="openIdeas()">Sesli fikir klasörü ve Handy kurulumu</button>
     <button class="btn" onclick="sendCmd('assistant')">Gemini asistanı</button>
     <button class="btn" onclick="sendCmd('radio')">Claude Radyo</button>
@@ -719,8 +769,10 @@
     <div class="wiz-step active" id="wiz-step-ask">
       <p style="color:var(--soft);font-size:14px;line-height:1.55">ClawdPad'deki <b>Ekran Görüntüsü &amp; Kayıt</b> (SS/Video → Telefon) ve <b>Telegram Export Geçmişi</b> özelliklerinin çalışması için ücretsiz kişisel bir Telegram botu gerekiyor.</p>
       <div class="wiz-box">
-        <b>Kurulum sadece ~1 dakika sürer</b> ve bot token'ı yalnızca kendi bilgisayarındaki <code>telegram_config.json</code> dosyasında saklanır (hiçbir yere gönderilmez).<br><br>
-        Şimdi Telegram botu kurulsun mu?
+        <b>Botun zaten kurulu mu?</b><br>
+        Studio önce kendi ayarlarını, bulamazsa bu bilgisayardaki ortak Telegram ayarlarını kullanır. Bot ve sohbet doğrulanınca Telegram ekranları açılır. Test mesajı gönderilmez.
+        <button id="tgExistingBtn" class="btn green" type="button" style="width:100%;margin-top:12px;justify-content:center" onclick="checkExistingBot()">Mevcut botu kontrol et ve onayla</button>
+        <div id="tgExistingErr" class="wiz-err" role="alert" style="min-height:0"></div>
       </div>
       <div class="wiz-actions">
         <button class="btn danger" type="button" onclick="showWizStep('reconfirm')">Hayır, Kurmak İstemiyorum</button>
@@ -791,6 +843,13 @@
       </div>
     </div>
 
+    <div class="wiz-step" id="wiz-step-verified">
+      <div class="wiz-box ok"><b>Bot ve sohbet doğrulandı</b><br>
+        <span id="tgExistingResult"></span><br><br>
+        Ekran Görüntüsü &amp; Kayıt ve Telegram Export Geçmişi ekranları açıldı.
+      </div>
+      <div class="wiz-actions"><button class="btn primary" type="button" onclick="closeTelegramWizard()">Tamam</button></div>
+    </div>
     <div class="wiz-step" id="wiz-step-done">
       <div class="wiz-box ok">
         <b>Kurulum tamam!</b><br><br>
@@ -1036,9 +1095,33 @@ function showWizStep(step){
   if(step!=="wait") stopTgPoll();
 }
 
+async function checkExistingBot(){
+  const btn=padEl("tgExistingBtn"),err=padEl("tgExistingErr");
+  const actions=padEl("wiz-step-ask").querySelectorAll("button");
+  actions.forEach(b=>b.disabled=true);
+  err.textContent="";
+  btn.textContent="Bot ve sohbet kontrol ediliyor…";
+  try{
+    const r=await fetch("/api/telegram/check-existing",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    const d=await r.json();
+    if(!d.ok){err.textContent=d.error||"Doğrulama başarısız.";return;}
+    tgState=d.telegram;
+    cfg.telegram_setup_status="configured";
+    for(const s of cfg.screens)if(tgState.tg_screens.includes(s.id))s.enabled=true;
+    renderScreens();
+    renderTelegramStatus();
+    padEl("tgExistingResult").textContent="@"+tgState.bot_username+(tgState.user_name?" · "+tgState.user_name:"");
+    showWizStep("verified");
+  }catch(e){err.textContent="Studio bağlantısını kontrol edip tekrar dene.";}
+  finally{
+    actions.forEach(b=>b.disabled=false);
+    btn.textContent="Mevcut botu kontrol et ve onayla";
+  }
+}
+
 function openTelegramWizard(isAuto){
   stopTgPoll();
-  ["tgTokenErr","tgWaitErr","tgConfirmErr"].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent="";});
+  ["tgTokenErr","tgWaitErr","tgConfirmErr","tgExistingErr"].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent="";});
   showWizStep(isAuto?"ask":"ask");
   document.getElementById("tgWizardModal").classList.add("open");
 }
@@ -1177,7 +1260,32 @@ async function sendSsTg(){
   showToast("Orijinal kalite ekran görüntüsü Telegram'a gönderiliyor!");
 }
 
+let clockRequest=0;
+async function renderClock(){
+  const zone=padEl("clockZone"), seq=++clockRequest;
+  const body={timezone:cfg.timezone,dst_enabled:cfg.dst_enabled,list:!zone.options.length};
+  padEl("clockDST").checked=cfg.dst_enabled;
+  const r=await fetch("/api/clock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json();
+  if(seq!==clockRequest)return;
+  if(d.zones.length){
+    const preferred=["Europe/Istanbul","UTC","Europe/London","Europe/Berlin","America/New_York","Asia/Tokyo"];
+    zone.replaceChildren(...[...new Set([...preferred,...d.zones])].map(z=>new Option(z==="Europe/Istanbul"?"Türkiye · İstanbul (UTC+3)":z.replaceAll("_"," "),z)));
+  }
+  zone.value=cfg.timezone;
+  padEl("clockPreview").textContent=d.preview;
+}
+async function changeClock(){
+  cfg.timezone=padEl("clockZone").value;
+  cfg.dst_enabled=padEl("clockDST").checked;
+  await saveConfig(false);await renderClock();showToast("Saat ayarları kaydedildi.");
+}
+function resetClock(){
+  padEl("clockZone").value="Europe/Istanbul";
+  padEl("clockDST").checked=false;changeClock();
+}
 function renderAll(){
+  renderClock();
   renderPages();
   renderPreview();
   renderBtnEditor();
@@ -1704,15 +1812,145 @@ async function saveAgy(){
   await sendCmd("antigravity");
 }
 
+const profileNotice=msg=>{padEl("profileStatus").textContent=msg;};
+async function profileRequest(action,body={}){
+  const r=await fetch("/api/profiles/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json();
+  if(!d.ok)throw Error(d.error||"İşlem tamamlanamadı.");
+  return d;
+}
+let savedProfiles=[];
+function showProfiles(items){
+  savedProfiles=items;
+  const box=padEl("profilesList");
+  box.replaceChildren();
+  if(!items.length){box.innerHTML='<small>Henüz kayıt yok. Mevcut düzenin için bir profil adı gir.</small>';return;}
+  items.forEach(item=>{
+    const card=document.createElement("div");
+    card.className="profile-entry";
+    card.innerHTML='<div class="profile-bar"><strong>'+esc(item.name)+'</strong><small>'+new Date(item.saved*1000).toLocaleString("tr-TR")+'</small></div>'+
+      '<small>'+esc(item.start)+' · '+item.count+' ekran · '+item.signs+' tabela</small>'+
+      '<small>'+esc(item.city)+' · '+esc(item.team)+'</small><small>Çerçeve · '+esc(item.frame||"Klasör seçilmedi")+'</small>';
+    const actions=document.createElement("div");actions.className="cmd-row";
+    function action(name,fn,style=""){
+      const b=document.createElement("button");b.className="btn sm "+style;b.textContent=name;
+      b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){profileNotice(e.message);}finally{b.disabled=false;}};
+      actions.append(b);
+    }
+    action(item.id==="previous"?"Geri dön":"Yükle",()=>applyProfile(item),"primary");
+    if(item.id!=="previous")action("Mevcut ayarlarla güncelle",()=>storeProfile(item));
+    action("Dışa aktar",()=>downloadProfile(item));
+    card.append(actions);box.append(card);
+  });
+}
+async function openProfiles(){
+  if(!cfg)return;
+  const dialog=padEl("profileDialog");
+  padEl("profileName").value="";
+  const screens=cfg.screens.filter(s=>s.enabled), signs=allSigns().filter(s=>!cfg.hidden_signs.includes(s.id));
+  const page=padEl("profileScreen"),sign=padEl("profileSign");
+  page.replaceChildren(...screens.map(s=>new Option(s.label,s.id)));
+  sign.replaceChildren(...signs.map(s=>new Option(s.title,String(s.id))));
+  profileNotice("Profiller okunuyor…");dialog.showModal();
+  try{
+    const d=await profileRequest("list");
+    page.value=(screens.find(s=>s.id===d.current)||screens.find(s=>s.id===cfg.start_screen)||screens[0]).id;
+    sign.value=String((signs.find(s=>s.id===d.sign)||signs.find(s=>s.id===cfg.sign_mode)||signs[0]).id);
+    showProfiles(d.profiles);
+    profileNotice(d.modern?"Cihazın açık ekranı ve seçili tabelası önerildi.":"Ekranı listeden seç. Otomatik algılama ve özel tabelalar için güncel kart yazılımı gerekir.");
+  }catch(e){profileNotice(e.message);}
+}
+async function storeProfile(item){
+  const name=item?item.name:padEl("profileName").value.trim();
+  if(!name){profileNotice("Önce profil adı gir.");return;}
+  if(item&&!confirm("“"+name+"” profilinin kayıtlı ayarları mevcut düzenle değiştirilsin mi?"))return;
+  const config={...cfg,start_screen:padEl("profileScreen").value,sign_mode:Number(padEl("profileSign").value)};
+  config[selBank===1?"active_macro_page":"active_macro_page_2"]=selPage;
+  try{
+    const d=await profileRequest("save",{name,config,id:item?.id});
+    showProfiles(d.profiles);padEl("profileName").value="";profileNotice(name+" kaydedildi.");
+  }catch(e){profileNotice(e.message);}
+}
+async function applyProfile(item){
+  if(!confirm("“"+item.name+"” yüklensin mi? Kaydedilmemiş düzenlemeler değişir. Son kayıtlı ayarlara Profiller’den geri dönebilirsin."))return;
+  const d=await profileRequest("load",{id:item.id});
+  cfg=d.config;selBank=1;selPage=cfg.active_macro_page;selBtn=0;
+  padEl("autoSwitch").checked=cfg.auto_switch_macros;
+  padEl("voiceDir").value=cfg.voice_dir;
+  editSign(-1);updateCityLabel();renderAll();
+  padEl("profileDialog").close();
+  showToast(item.name+" yüklendi.");
+  await loadState();
+}
+async function downloadProfile(item){
+  const d=await profileRequest("export",{id:item.id});
+  const url=URL.createObjectURL(new Blob([JSON.stringify(d.profile,null,2)],{type:"application/json"}));
+  const link=document.createElement("a");link.href=url;
+  link.download="ClawdPad-"+item.name.replace(/[^\p{L}\p{N}_-]/gu,"_")+".json";link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+async function importProfile(input){
+  const file=input.files[0];input.value="";if(!file)return;
+  try{
+    if(file.size>1000000)throw Error("Dosya 1 MB sınırını aşıyor.");
+    const data=JSON.parse(await file.text());
+    if(data.format&&data.format!=="clawdpad.profile/1")throw Error("Bu profil sürümü desteklenmiyor.");
+    const name=prompt("İçe aktarılacak profil adı",data.name||file.name.replace(/\.json$/i,""));
+    if(!name)return;
+    if(!confirm("Profil makrolar, pano metinleri ve klasör yolları içerebilir. Dosyanın kaynağına güveniyorsan içe aktar. Yüklemek için ayrıca Yükle’ye basmalısın."))return;
+    const d=await profileRequest("save",{name,config:data.config||data});
+    showProfiles(d.profiles);profileNotice(name+" içe aktarıldı. Henüz uygulanmadı.");
+  }catch(e){profileNotice(e instanceof SyntaxError?"Geçersiz JSON dosyası.":e.message);}
+}
+
+let editingSign=-1;
+function allSigns(){
+  return SIGNS.concat((cfg.custom_signs||[]).map((v,i)=>({...v,id:15+i,bg:"#182940",ac:"#83C7FF"})));
+}
 function renderSigns(){
-  const smEl=document.getElementById("signMascotSel");
-  if(smEl && cfg) smEl.value=cfg.sign_mascot||"claude";
-  document.getElementById("signGrid").innerHTML=SIGNS.map(s=>`
-    <div class="sign-card" style="background:${s.bg};border-color:${s.ac}55" onclick="sendCmd('sign:${s.id}')">
-      <div style="font-size:11px;color:${s.ac};font-weight:700">TABELA ${s.id+1}/15</div>
-      <div style="font-size:17px;font-weight:800;color:${s.ac};margin:6px 0 4px">${s.title}</div>
-      <div style="font-size:12px;color:var(--soft)">${s.sub}</div>
+  padEl("signMascotSel").value=cfg.sign_mascot||"claude";
+  const off=cfg.hidden_signs||[];
+  padEl("signGrid").innerHTML=allSigns().map(s=>`
+    <div class="sign-card" style="background:${s.bg};border-color:${s.ac}55;cursor:default">
+      <label style="display:flex;gap:7px;align-items:center;font-size:12px">
+        <input type="checkbox" onchange="toggleSign(${s.id},this.checked)" ${off.includes(s.id)?"":"checked"}>
+        ${off.includes(s.id)?"Kapalı":"Açık"} · ${s.id<15?"Hazır":"Özel"} ${cfg.sign_mode===s.id?" · Seçili":""}
+      </label>
+      <div style="font-size:17px;font-weight:800;color:${s.ac};margin:8px 0 4px;overflow-wrap:anywhere">${esc(s.title)}</div>
+      <div style="font-size:12px;color:var(--soft);overflow-wrap:anywhere">${esc(s.sub)}</div>
+      <button class="btn sm" ${off.includes(s.id)?"disabled":""} onclick="selectSign(${s.id})">Ekranda göster</button>
+      ${s.id>=15?'<button class="btn sm" onclick="editSign('+(s.id-15)+')">Düzenle</button>':""}
     </div>`).join("");
+}
+async function toggleSign(id,on){
+  const off=new Set(cfg.hidden_signs);
+  if(on)off.delete(id);else off.add(id);
+  if(off.size>=allSigns().length){showToast("En az bir tabela açık kalmalı.");renderSigns();return;}
+  cfg.hidden_signs=[...off];
+  if(off.has(cfg.sign_mode))cfg.sign_mode=allSigns().find(s=>!off.has(s.id)).id;
+  renderSigns();await saveConfig(false);
+}
+async function selectSign(id){
+  cfg.sign_mode=id;
+  await saveConfig(false);
+  renderSigns();await sendCmd("sign:"+id);
+}
+function editSign(i){
+  editingSign=i;
+  const sign=cfg.custom_signs[i];
+  padEl("newSignTitle").value=sign?.title||"";
+  padEl("newSignSub").value=sign?.sub||"";
+  padEl("addSignBtn").textContent=sign?"Tabelayı güncelle":"+ Tabela ekle";
+  padEl("cancelSign").style.display=sign?"inline-flex":"none";
+  if(sign)padEl("newSignTitle").focus();
+}
+async function saveCustomSign(){
+  const title=padEl("newSignTitle").value.trim(),sub=padEl("newSignSub").value.trim();
+  if(!title){showToast("Bir başlık gir.");return;}
+  if(editingSign<0&&cfg.custom_signs.length>=8){showToast("En fazla 8 özel tabela eklenebilir.");return;}
+  const i=editingSign<0?cfg.custom_signs.length:editingSign;
+  cfg.custom_signs[i]={title,sub};
+  editSign(-1);renderSigns();await saveConfig(true);
 }
 
 async function saveConfig(notify){
@@ -1733,6 +1971,8 @@ async function testCurBtn(){
 }
 
 async function sendCmd(cmd){
+  if(cfg.screens.some(s=>s.id===cmd && s.enabled))cfg.start_screen=cmd;
+  if(cmd.startsWith("face_theme:")){cfg.face_theme=Number(cmd.split(":")[1]);await saveConfig(false);}
   await fetch("/api/cmd",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cmd})});
   showToast("Ekrana gönderildi: "+cmd);
 }
@@ -1808,6 +2048,7 @@ async function quitClawdPad(){
 loadState();
 checkVersion();
 setInterval(loadState,2000);
+setInterval(()=>{if(cfg && !document.hidden && padEl("pane-setup").classList.contains("active"))renderClock();},1000);
 </script>
 </body>
 </html>

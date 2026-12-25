@@ -221,7 +221,7 @@ class AgendaLoader:
         if out:
             self._ics_events = out
 
-    def get_upcoming(self, max_items: int = 4) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    def get_upcoming(self, max_items: int = 4, *, now: datetime | None = None) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
         """Returns (up to 4 formatted agenda rows, optional <=10-min reminder alert)."""
         self.sync_daily_if_needed()
         self._refresh_ics()
@@ -233,7 +233,7 @@ class AgendaLoader:
             pass
         raw.extend(self._ics_events)
 
-        now = datetime.now().astimezone()
+        now = now or datetime.now().astimezone()
         today = now.date()
         tomorrow = today + timedelta(days=1)
 
@@ -244,6 +244,10 @@ class AgendaLoader:
             edt = _parse_dt(str(ev.get("end") or ""), all_day)
             if not sdt:
                 continue
+            if not all_day:
+                sdt = sdt.astimezone(now.tzinfo)
+                if edt:
+                    edt = edt.astimezone(now.tzinfo)
             if all_day:
                 if sdt.date() < today:
                     continue
@@ -269,7 +273,7 @@ class AgendaLoader:
                 day_lbl = "Bugün" if sdt.date() == today else ("Yarın" if sdt.date() == tomorrow else f"{sdt.day} {TR_DAYS[sdt.weekday()]}")
             else:
                 t_lbl = sdt.strftime("%H:%M")
-                mins = int((sdt - now).total_seconds() // 60)
+                mins = int((sdt.timestamp() - now.timestamp()) // 60)
                 if sdt <= now and (edt is None or now <= edt):
                     day_lbl = "ŞİMDİ"
                     live = True

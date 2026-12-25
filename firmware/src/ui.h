@@ -49,6 +49,8 @@ struct UiCtx {
   uint8_t pomoRounds = 0;
 };
 
+bool signEnabled(uint8_t index);
+uint8_t nextSign(uint8_t index, int direction);
 void uiBegin(TFT_eSPI& tft);
 void uiRender(const UiCtx& ctx);
 int  uiSessionCount();

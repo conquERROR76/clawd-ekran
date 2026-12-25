@@ -7,6 +7,7 @@ if config_user.json does not exist yet so fresh GitHub clones work immediately.
 from __future__ import annotations
 
 import copy
+from pad_clock import DEFAULT_ZONE, zones
 import json
 from pathlib import Path
 import threading
@@ -254,6 +255,11 @@ def default_config() -> dict[str, Any]:
                   "seconds":8, "effect":"fade", "fit":"contain", "shuffle":False, "recursive":False},
         "face_theme": 0,
         "sign_mode": 0,
+        "start_screen": "home",
+        "timezone": DEFAULT_ZONE,
+        "dst_enabled": False,
+        "hidden_signs": [],
+        "custom_signs": [],
         "sign_mascot": "claude",
         "capture_monitor": "1",
         "lang": "tr",
@@ -428,8 +434,9 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         "antigravity": {},
         "voice_dir": str(raw.get("voice_dir") or base["voice_dir"]).strip(),
         "face_theme": max(0, min(11, int(raw.get("face_theme", 0) or 0))),
-        "sign_mode": max(0, min(14, int(raw.get("sign_mode", 0) or 0))),
         "sign_mascot": sm_val,
+        "timezone": raw.get("timezone") if raw.get("timezone") in zones() else DEFAULT_ZONE,
+        "dst_enabled": raw.get("dst_enabled") is True,
         "capture_monitor": str(raw.get("capture_monitor") or "1").strip().lower()[:8] or "1",
         "lang": lang_val,
         "telegram_setup_status": (
@@ -446,6 +453,24 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         "checklist": _normalize_checklist(raw.get("checklist")),
     }
 
+    enabled = [s["id"] for s in cfg["screens"] if s["enabled"]]
+    start = raw.get("start_screen")
+    cfg["start_screen"] = start if start in enabled else enabled[0]
+    custom = raw.get("custom_signs")
+    cfg["custom_signs"] = []
+    if isinstance(custom, list):
+        for item in custom[:8]:
+            if isinstance(item, dict) and str(item.get("title") or "").strip():
+                cfg["custom_signs"].append(dict(title=str(item["title"]).strip()[:24],
+                                                sub=str(item.get("sub") or "").strip()[:44]))
+    count = 15 + len(cfg["custom_signs"])
+    hidden = raw.get("hidden_signs")
+    off = {i for i in hidden if type(i) is int and 0 <= i < count} if isinstance(hidden,list) else set()
+    if len(off) == count:
+        off.discard(0)
+    cfg["hidden_signs"] = sorted(off)
+    selected = int(raw.get("sign_mode") or 0)
+    cfg["sign_mode"] = selected if 0 <= selected < count and selected not in off else next(i for i in range(count) if i not in off)
     pages = raw.get("macro_pages")
     if not isinstance(pages, list) or not pages:
         pages = base["macro_pages"]
@@ -578,6 +603,8 @@ class UserConfig:
         self._lock = threading.RLock()
         self._version = 1
         self._data = self._load_or_init()
+        from pad_profiles import Profiles
+        self.profiles = Profiles(self.path.with_name("clawdpad_profiles.json"))
 
     def _load_or_init(self) -> dict[str, Any]:
         if self.path.exists():
