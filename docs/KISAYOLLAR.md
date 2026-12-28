@@ -1,4 +1,4 @@
-# ClawdPad — Tüm Kısayollar ve Donanım Kontrolleri (33 Global Kısayol)
+# ClawdPad — Tüm Kısayollar ve Donanım Kontrolleri (39 Global Kısayol)
 
 Tüm bilgisayar kısayolları **`Ctrl + Shift + Alt + <Tuş>`** kombinasyonuyla çalışır. Windows, Premiere Pro, After Effects, DaVinci Resolve ve tarayıcı kısayollarıyla çakışmaz.
 
@@ -10,8 +10,14 @@ Tüm bilgisayar kısayolları **`Ctrl + Shift + Alt + <Tuş>`** kombinasyonuyla 
 | `Ctrl + Shift + Alt + Sol Ok` | `prev` | Önceki ekrana anında geç |
 | `Ctrl + Shift + Alt + Yukarı Ok` | `sub_up` | Alt sayfa / liste / söz / tema / tabela yukarı |
 | `Ctrl + Shift + Alt + Aşağı Ok` | `sub_down` | Alt sayfa / liste / söz / tema / tabela aşağı |
+| `Ctrl + Shift + Alt + 4` | `screen_lock` | **Ekran Kilidi (Pin)** — aktif ekranı sabitler / kilidi açar |
+| `Ctrl + Shift + Alt + 5` | `orient_cycle` | **4 Yön Ekran Çevirme** (Yatay / Dikey / Ters Yatay / Ters Dikey) |
 | `Ctrl + Shift + Alt + D` | `dash` | **Ana Ekran 2** (Analog + Saniyeli Dijital Saat, Tarih `17 Ara(12) · Per · 2026`, Takvim, Hava/AQI/Yağmur + Sabah/Akşam, 4+2 Kota) |
-| `Ctrl + Shift + Alt + P` | `pc` | **PC Durumu** (CPU Adı + %/°C, GPU %/°C, VRAM, RAM, ↓ DL / ↑ UL Ağ, Disk C:) |
+| `Ctrl + Shift + Alt + P` | `pc` | **PC Durumu** (CPU Adı + GHz + %/°C, GPU %/°C, VRAM, RAM + Boş GB, ↓ DL / ↑ UL Ağ, Toplam+Boş Disk C:) |
+| `Ctrl + Shift + Alt + 7` | `tasks` | **Mini Görev Yöneticisi** (Peak-Dominant en yüksek CPU/RAM uygulamaları) |
+| `Ctrl + Shift + Alt + 6` | `radar` | **Canlı Uçak Radarı** (FR24, 6 UI modu, özel renkler, dönen çubuk & daireler) |
+| `Ctrl + Shift + Alt + 8` | `quake` | **Deprem Radarı** (AFAD / Kandilli / USGS `M ≥ 3.5` canlı liste) |
+| `Ctrl + Shift + Alt + 9` | `cargo` | **Kargo & Paket Takip** (12 firma, 4 aşamalı görsel teslimat çubuğu) |
 | `Ctrl + Shift + Alt + G` | `antigravity` | **Antigravity 4'lü Kota** (Gemini & Claude/GPT 5s + 7g) |
 | `Ctrl + Shift + Alt + A` | `agenda` | **Ajanda** (Google Takvim yaklaşan etkinlikler) |
 | `Ctrl + Shift + Alt + M` | `music` | **3D Dönen Plak** & Senkron Şarkı Sözleri |

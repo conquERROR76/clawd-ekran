@@ -18,6 +18,7 @@
 #include "gfx.h"
 #include "hw.h"
 #include "lang.h"
+#include "macro_img.h"
 #include "music.h"
 #include "net.h"
 #include "ui.h"
@@ -168,6 +169,7 @@ static bool screenFromId(const char* s, Screen& out) {
   if (!strcmp(s, "home")) { out = SCR_HOME; return true; }
   if (!strcmp(s, "dash")) { out = SCR_DASH; return true; }
   if (!strcmp(s, "pc")) { out = SCR_PC; return true; }
+  if (!strcmp(s, "tasks")) { out = SCR_TASKS; return true; }
   if (!strcmp(s, "antigravity")) { out = SCR_ANTIGRAVITY; return true; }
   if (!strcmp(s, "agenda")) { out = SCR_AGENDA; return true; }
   if (!strcmp(s, "limits")) { out = SCR_LIMITS; return true; }
@@ -187,6 +189,9 @@ static bool screenFromId(const char* s, Screen& out) {
   if (!strcmp(s, "market")) { out = SCR_MARKET; return true; }
   if (!strcmp(s, "news")) { out = SCR_NEWS; return true; }
   if (!strcmp(s, "sports")) { out = SCR_SPORTS; return true; }
+  if (!strcmp(s, "radar")) { out = SCR_RADAR; return true; }
+  if (!strcmp(s, "quake")) { out = SCR_QUAKE; return true; }
+  if (!strcmp(s, "cargo")) { out = SCR_CARGO; return true; }
   if (!strcmp(s, "timer")) { out = SCR_TIMER; return true; }
   if (!strcmp(s, "calc")) { out = SCR_CALC; return true; }
   if (!strcmp(s, "voice")) { out = SCR_VOICE; return true; }
@@ -222,8 +227,8 @@ static void buildRotation() {
   }
   if (rotN == 0) {
     static const Screen DEFAULTS[] = {
-      SCR_HOME, SCR_DASH, SCR_PC, SCR_ANTIGRAVITY, SCR_AGENDA,
-      SCR_MUSIC, SCR_RADIO, SCR_FRAME, SCR_CAPTURE, SCR_COLOR, SCR_MARKET, SCR_FORECAST, SCR_NEWS, SCR_SPORTS,
+      SCR_HOME, SCR_DASH, SCR_PC, SCR_TASKS, SCR_ANTIGRAVITY, SCR_AGENDA,
+      SCR_MUSIC, SCR_RADIO, SCR_FRAME, SCR_CAPTURE, SCR_COLOR, SCR_MARKET, SCR_FORECAST, SCR_NEWS, SCR_SPORTS, SCR_RADAR, SCR_QUAKE, SCR_CARGO,
       SCR_MACROS, SCR_MACROS2, SCR_GAMES, SCR_PET, SCR_SCENES, SCR_POMODORO,
       SCR_MIXER, SCR_CLIPBOARD, SCR_DOWNLOADS, SCR_EXPORTS, SCR_VOICE, SCR_ASSISTANT,
       SCR_TIMER, SCR_CALC, SCR_CHECKLIST, SCR_LIMITS, SCR_SIGN
@@ -947,7 +952,7 @@ static void handleTap(const TouchEvent& te) {
       }
       return;
     }
-    if (ui.screen == SCR_PET || ui.screen == SCR_GAMES || ui.screen == SCR_MARKET || ui.screen == SCR_NEWS || ui.screen == SCR_SPORTS) {
+    if (ui.screen == SCR_PET || ui.screen == SCR_GAMES || ui.screen == SCR_MARKET || ui.screen == SCR_NEWS || ui.screen == SCR_SPORTS || ui.screen == SCR_RADAR || ui.screen == SCR_TASKS || ui.screen == SCR_QUAKE || ui.screen == SCR_CARGO) {
       const char* tmsg = nullptr;
       bool handled = false;
       if (ui.screen == SCR_PET) handled = extrasTouchPet(x, y, now, prefs, tmsg);
@@ -955,6 +960,10 @@ static void handleTap(const TouchEvent& te) {
       else if (ui.screen == SCR_MARKET) handled = extrasTouchMarket(x, y, now, tmsg);
       else if (ui.screen == SCR_NEWS) handled = extrasTouchNews(x, y, now, tmsg);
       else if (ui.screen == SCR_SPORTS) handled = extrasTouchSports(x, y, now, tmsg);
+      else if (ui.screen == SCR_RADAR) handled = extrasTouchRadar(x, y, now, tmsg);
+      else if (ui.screen == SCR_TASKS) handled = extrasTouchTasks(x, y, now, tmsg);
+      else if (ui.screen == SCR_QUAKE) handled = extrasTouchQuake(x, y, now, tmsg);
+      else if (ui.screen == SCR_CARGO) handled = extrasTouchCargo(x, y, now, tmsg);
       if (tmsg) { customToast = tmsg; toastUntil = now + 1300; }
       if (handled) { forceRender = true; return; }
       if (x < (port ? 78 : 110)) { go(rot[(ri - 1 + rotN) % rotN]); return; }
@@ -1252,6 +1261,8 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_COLOR);
   } else if (!strcmp(cmd, "pc")) {
     go(SCR_PC);
+  } else if (!strcmp(cmd, "tasks")) {
+    go(SCR_TASKS);
   } else if (!strcmp(cmd, "antigravity")) {
     go(SCR_ANTIGRAVITY);
   } else if (!strcmp(cmd, "limits")) {
@@ -1280,6 +1291,12 @@ static void handleRemoteCmd(const char* cmd) {
     go(SCR_NEWS);
   } else if (!strcmp(cmd, "sports")) {
     go(SCR_SPORTS);
+  } else if (!strcmp(cmd, "radar")) {
+    go(SCR_RADAR);
+  } else if (!strcmp(cmd, "quake")) {
+    go(SCR_QUAKE);
+  } else if (!strcmp(cmd, "cargo")) {
+    go(SCR_CARGO);
   } else if (!strcmp(cmd, "pomo_start")) {
     ui.pomoRunning = true;
     lastPomoTick = now;
@@ -1875,7 +1892,10 @@ void loop() {
     forceRender = true;
   }
 
-  const uint32_t frameMs = (ui.screen == SCR_MUSIC || ui.screen == SCR_FORECAST || ui.screen == SCR_ASSISTANT || (ui.screen == SCR_DONE && aiAlertLevel >= 3) || (ui.toast && !strncmp(ui.toast,"Medya: ",7)) || extrasNeedsFastAnim(ui.screen)) ? MUSIC_ANIM_MS : ANIM_MS;
+  const bool macroAnim = (ui.screen == SCR_MACROS && macroImgHasAnim(0)) ||
+                         (ui.screen == SCR_MACROS2 && macroImgHasAnim(1));
+  const bool radarAnim = (ui.screen == SCR_RADAR && strcmp(jstr(g_state["radar"]["sw"], "circle"), "off") != 0);
+  const uint32_t frameMs = (ui.screen == SCR_MUSIC || ui.screen == SCR_FORECAST || ui.screen == SCR_ASSISTANT || macroAnim || radarAnim || (ui.screen == SCR_DONE && aiAlertLevel >= 3) || (ui.toast && !strncmp(ui.toast,"Medya: ",7)) || extrasNeedsFastAnim(ui.screen)) ? MUSIC_ANIM_MS : ANIM_MS;
   if (forceRender || (now - lastFrame >= frameMs)) {
     forceRender = false;
     lastFrame = now;

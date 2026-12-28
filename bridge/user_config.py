@@ -24,6 +24,8 @@ def _pad_buttons(buttons: list[dict[str, Any]], cols: int, rows: int) -> list[di
             "color": "#38BDF8",
             "type": "hotkey",
             "value": "",
+            "media": "",
+            "display": "text",
         })
     return out
 
@@ -36,6 +38,7 @@ DEFAULT_SCREENS: list[dict[str, Any]] = [
     {"id": "home", "label": "Ana Ekran (Maskot & Oturum)", "enabled": True},
     {"id": "dash", "label": "Saat, Takvim & Hava", "enabled": True},
     {"id": "pc", "label": "PC Durumu (CPU/RAM)", "enabled": True},
+    {"id": "tasks", "label": "Görev Yöneticisi (Top CPU/RAM)", "enabled": True},
     {"id": "antigravity", "label": "Antigravity Kota (4 Halka)", "enabled": True},
     {"id": "agenda", "label": "Ajanda & Hatırlatıcı", "enabled": True},
     {"id": "music", "label": "Medya Kontrol (Plak & Söz)", "enabled": True},
@@ -47,6 +50,9 @@ DEFAULT_SCREENS: list[dict[str, Any]] = [
     {"id": "forecast", "label": "Hava Durumu", "enabled": True},
     {"id": "news", "label": "Türkiye & Dünya Haberleri", "enabled": True},
     {"id": "sports", "label": "Maç Skoru & Puan Durumu", "enabled": True},
+    {"id": "radar", "label": "Canlı Uçak Radarı (Uçuş Takip)", "enabled": True},
+    {"id": "quake", "label": "Deprem Radarı (M≥3.5 AFAD/Kandilli)", "enabled": True},
+    {"id": "cargo", "label": "Kargo & Paket Takip Paneli", "enabled": True},
     {"id": "macros", "label": "Makro Pedi 1", "enabled": True},
     {"id": "macros2", "label": "Makro Pedi 2 (Sistem & Ses)", "enabled": True},
     {"id": "games", "label": "Mini Oyunlar (Zar, Çark, Refleks)", "enabled": True},
@@ -299,6 +305,30 @@ def default_config() -> dict[str, Any]:
             "team_name": "Real Madrid",
             "demo_live": False,
         },
+        "radar": {
+            "label": "İstanbul",
+            "lat_min": 40.35,
+            "lat_max": 41.65,
+            "lon_min": 27.95,
+            "lon_max": 30.05,
+            "center_lat": 41.0082,
+            "center_lon": 28.9784,
+            "zoom": 9,
+            "theme": "bykyo",
+            "bg_color": "#0D0D0F",
+            "plane_color": "#FFDD00",
+            "sweep_color": "#22C55E",
+            "sweep_mode": "circle",
+            "show_rings": True,
+            "ring_color": "#1E5B45",
+            "show_grid": True,
+            "show_labels": True,
+            "ui_mode": "full_ui",
+        },
+        "quake": {
+            "min_mag": 3.5,
+        },
+        "cargo": [],
         "telegram_setup_status": "pending",
         "wheel": ["Pizza", "Burger", "Tavuk", "Makarna", "Suşi", "Ev Yemeği"],
         "led": copy.deepcopy(_DEFAULT_LED),
@@ -348,7 +378,16 @@ def _normalize_screens(raw_screens: Any) -> list[dict[str, Any]]:
                 })
     for s in DEFAULT_SCREENS:
         if s["id"] not in seen:
-            anchor = {"forecast":"market", "assistant":"voice", "radio":"music", "frame":"radio"}.get(s["id"])
+            anchor = {
+                "forecast": "market",
+                "assistant": "voice",
+                "radio": "music",
+                "frame": "radio",
+                "tasks": "pc",
+                "radar": "sports",
+                "quake": "radar",
+                "cargo": "quake",
+            }.get(s["id"])
             pos = next((i+1 for i,v in enumerate(out) if v["id"] == anchor), len(out))
             out.insert(pos, dict(s))
     if not any(x["enabled"] for x in out):
@@ -428,6 +467,120 @@ def _normalize_sports(raw_sp: Any, base_sp: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _normalize_radar(raw_rd: Any, base_rd: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(raw_rd, dict):
+        return copy.deepcopy(base_rd)
+    try:
+        lat_min = max(-85.0, min(85.0, float(raw_rd.get("lat_min", base_rd["lat_min"]))))
+        lat_max = max(-85.0, min(85.0, float(raw_rd.get("lat_max", base_rd["lat_max"]))))
+        lon_min = max(-180.0, min(180.0, float(raw_rd.get("lon_min", base_rd["lon_min"]))))
+        lon_max = max(-180.0, min(180.0, float(raw_rd.get("lon_max", base_rd["lon_max"]))))
+    except Exception:
+        return copy.deepcopy(base_rd)
+    if lat_min >= lat_max:
+        lat_min, lat_max = base_rd["lat_min"], base_rd["lat_max"]
+    if lon_min >= lon_max:
+        lon_min, lon_max = base_rd["lon_min"], base_rd["lon_max"]
+    try:
+        clat = float(raw_rd.get("center_lat", (lat_min + lat_max) / 2.0))
+        clon = float(raw_rd.get("center_lon", (lon_min + lon_max) / 2.0))
+    except Exception:
+        clat = (lat_min + lat_max) / 2.0
+        clon = (lon_min + lon_max) / 2.0
+    try:
+        zoom = max(3, min(14, int(round(float(raw_rd.get("zoom", base_rd["zoom"]))))))
+    except Exception:
+        zoom = base_rd["zoom"]
+    label = str(raw_rd.get("label") or base_rd["label"]).strip()[:24] or base_rd["label"]
+    theme = str(raw_rd.get("theme") or base_rd.get("theme", "bykyo")).strip().lower()
+    if theme not in ("bykyo", "fr24", "classic", "white", "custom"):
+        theme = "bykyo"
+    sweep_mode = str(raw_rd.get("sweep_mode") or base_rd.get("sweep_mode", "circle")).strip().lower()
+    if sweep_mode not in ("off", "circle", "full"):
+        sweep_mode = "circle"
+    ui_mode = str(raw_rd.get("ui_mode") or base_rd.get("ui_mode", "full_ui")).strip().lower()
+    if ui_mode not in ("full_ui", "fullscreen", "header_only", "no_footer", "info_only", "no_info"):
+        ui_mode = "full_ui"
+
+    def _hex(val: Any, fb: str) -> str:
+        s = str(val or "").strip()
+        if len(s) == 7 and s.startswith("#"):
+            try:
+                int(s[1:], 16)
+                return s.upper()
+            except ValueError:
+                pass
+        return fb
+
+    return {
+        "label": label,
+        "lat_min": round(lat_min, 4),
+        "lat_max": round(lat_max, 4),
+        "lon_min": round(lon_min, 4),
+        "lon_max": round(lon_max, 4),
+        "center_lat": round(max(-85.0, min(85.0, clat)), 4),
+        "center_lon": round(max(-180.0, min(180.0, clon)), 4),
+        "zoom": zoom,
+        "theme": theme,
+        "bg_color": _hex(raw_rd.get("bg_color"), base_rd.get("bg_color", "#0D0D0F")),
+        "plane_color": _hex(raw_rd.get("plane_color"), base_rd.get("plane_color", "#FFDD00")),
+        "sweep_color": _hex(raw_rd.get("sweep_color"), base_rd.get("sweep_color", "#22C55E")),
+        "sweep_mode": sweep_mode,
+        "show_rings": bool(raw_rd.get("show_rings", base_rd.get("show_rings", True))),
+        "ring_color": _hex(raw_rd.get("ring_color"), base_rd.get("ring_color", "#1E5B45")),
+        "show_grid": bool(raw_rd.get("show_grid", base_rd.get("show_grid", True))),
+        "show_labels": bool(raw_rd.get("show_labels", base_rd.get("show_labels", True))),
+        "ui_mode": ui_mode,
+    }
+
+
+def _normalize_quake(raw_q: Any, base_q: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(raw_q, dict):
+        return copy.deepcopy(base_q)
+    try:
+        mm = float(raw_q.get("min_mag", base_q.get("min_mag", 3.5)))
+    except Exception:
+        mm = 3.5
+    return {"min_mag": round(max(1.0, min(8.0, mm)), 1)}
+
+
+def _normalize_cargo(raw_c: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_c, list):
+        return []
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for idx, item in enumerate(raw_c[:12]):
+        if not isinstance(item, dict):
+            continue
+        code = "".join(str(item.get("code") or "").split())[:32]
+        if not code:
+            continue
+        carrier = str(item.get("carrier") or "genel").strip().lower()[:20] or "genel"
+        cid = str(item.get("id") or f"{carrier}_{code[:12]}_{idx}").strip()[:32]
+        dedup_key = f"{carrier}:{code.upper()}"
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        raw_st = item.get("manual_stage")
+        m_stage = None
+        if raw_st is not None and raw_st != "" and raw_st != -1:
+            try:
+                ms = int(raw_st)
+                if 0 <= ms <= 3:
+                    m_stage = ms
+            except Exception:
+                m_stage = None
+        out.append({
+            "id": cid,
+            "carrier": carrier,
+            "code": code,
+            "label": str(item.get("label") or "").strip()[:20],
+            "manual_stage": m_stage,
+            "manual_note": str(item.get("manual_note") or "").strip()[:48],
+        })
+    return out
+
+
 def _normalize_wheel(raw_w: Any, base_w: list[str]) -> list[str]:
     if not isinstance(raw_w, list):
         return list(base_w)
@@ -497,6 +650,9 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         "pinned_snippets": _normalize_pinned(raw.get("pinned_snippets"), base["pinned_snippets"]),
         "market": _normalize_market(raw.get("market"), base["market"]),
         "sports": _normalize_sports(raw.get("sports"), base["sports"]),
+        "radar": _normalize_radar(raw.get("radar"), base["radar"]),
+        "quake": _normalize_quake(raw.get("quake"), base["quake"]),
+        "cargo": _normalize_cargo(raw.get("cargo")),
         "wheel": _normalize_wheel(raw.get("wheel"), base["wheel"]),
         "led": _normalize_led(raw.get("led")),
         "screens": _normalize_screens(raw.get("screens")),
@@ -540,11 +696,17 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
             col = str(b.get("color") or "#D97757").strip()
             if not (col.startswith("#") and len(col) == 7):
                 col = "#D97757"
+            disp = str(b.get("display") or "text").strip().lower()
+            if disp not in ("text", "image", "image_text"):
+                disp = "text"
+            media = Path(str(b.get("media") or "")).name[:64] if b.get("media") else ""
             clean_btns.append({
                 "label": str(b.get("label") or "")[:14],
                 "color": col,
                 "type": btype,
                 "value": str(b.get("value") or "")[:200],
+                "media": media,
+                "display": disp,
             })
         cfg["macro_pages"].append({
             "name": str(p.get("name") or f"Sayfa {idx + 1}")[:18],
@@ -578,11 +740,17 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
             col = str(b.get("color") or "#38BDF8").strip()
             if not (col.startswith("#") and len(col) == 7):
                 col = "#38BDF8"
+            disp = str(b.get("display") or "text").strip().lower()
+            if disp not in ("text", "image", "image_text"):
+                disp = "text"
+            media = Path(str(b.get("media") or "")).name[:64] if b.get("media") else ""
             clean_btns.append({
                 "label": str(b.get("label") or "")[:14],
                 "color": col,
                 "type": btype,
                 "value": str(b.get("value") or "")[:200],
+                "media": media,
+                "display": disp,
             })
         cfg["macro2_pages"].append({
             "name": str(p.get("name") or f"Sistem {idx + 1}")[:18],

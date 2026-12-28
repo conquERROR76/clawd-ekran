@@ -34,22 +34,28 @@ from agy_hook import resolve_durum_dirs
 from ai_limits import QuotaCache
 from audio_meter import AudioPeakMeter
 from autostart import TrayIcon
+from cargo_mgr import CargoManager
 from clipboard_mgr import ClipboardManager, write_clipboard_text
 from color_picker import ColorPickerManager
 from downloads_mgr import DownloadsManager
 from edit_timer import EditTimer
 from exports_mgr import ExportsManager
+from flight_radar import FlightRadarManager
 from hotkeys import HotkeyListener
 from lyrics import LyricsFetcher
+from macro_media import MacroMediaStore
 from market_mgr import MarketManager
 from news_mgr import NewsManager
+from quake_mgr import QuakeManager
 from sports_mgr import SportsManager
+from task_mgr import TaskManagerMonitor
 from macros import (
     detect_open_ai_windows,
     execute_macro_2_button,
     execute_macro_button,
     focus_ai_window,
     get_active_macro_2_payload,
+    get_active_macro_media_specs,
     get_active_macro_payload,
     resolve_macro_page_index,
 )
@@ -979,6 +985,36 @@ class Transport:
                 return False
         return False
 
+    def send_macro_img(self, bank: int, btn: int, blob: bytes | None) -> bool:
+        if bank not in (0, 1) or not (0 <= btn < 12):
+            return False
+        payload_b64 = b"CLR" if blob is None else base64.b64encode(blob)
+        if self.port or self.auto_usb:
+            with self._lock:
+                try:
+                    ser = self._ensure_serial()
+                    if not ser:
+                        return False
+                    ser.write(f"MIMG:{bank}:{btn}:".encode("ascii") + payload_b64 + b"\n")
+                    return True
+                except Exception:
+                    self._close_serial()
+                    return False
+        if self.host:
+            try:
+                req = urllib.request.Request(
+                    f"http://{self.host}/mimg?b={bank}&i={btn}",
+                    data=payload_b64,
+                    headers={"Content-Type": "text/plain"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=4) as resp:
+                    return resp.status == 200
+            except Exception as e:
+                print(f"[wifi] mimg err: {e}")
+                return False
+        return False
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Clawd Ekran PC Bridge")
@@ -1012,6 +1048,12 @@ def main() -> int:
     market_mgr = MarketManager(cfg_init.get("market"))
     news_mgr = NewsManager()
     sports_mgr = SportsManager(cfg_init.get("sports"))
+    radar_mgr = FlightRadarManager(cfg_init.get("radar"), poll_sec=15.0)
+    quake_mgr = QuakeManager(min_mag=float((cfg_init.get("quake") or {}).get("min_mag", 3.5)), poll_sec=60.0)
+    cargo_mgr = CargoManager(initial_items=cfg_init.get("cargo"), poll_sec=180.0)
+    macro_media = MacroMediaStore(DATA_DIR / "macro_media")
+    task_mgr = TaskManagerMonitor()
+    task_mgr.snapshot(limit=8)  # prime CPU baseline deltas
     voice_rec = VoiceNoteRecorder(get_out_dir=lambda: Path(user_cfg.get_copy()["voice_dir"]))
     lyrics = LyricsFetcher()
     edit_timer = EditTimer(DATA_DIR / "edit_timer.json")
@@ -1022,6 +1064,9 @@ def main() -> int:
         market_mgr.refresh_once()
         news_mgr.refresh_once()
         sports_mgr.refresh_once()
+        radar_mgr.refresh_sync()
+        quake_mgr.refresh_sync()
+        cargo_mgr.refresh_sync()
         time.sleep(0.25)
         snap = pcmon.snapshot()
         cs = tracker.read(fg_app=snap["fg_app"], fg_title=snap.get("fg_title", ""))
@@ -1093,6 +1138,10 @@ def main() -> int:
             "market": market_mgr.get_payload(),
             "news": news_mgr.get_payload(),
             "sports": sports_mgr.get_payload(),
+            "radar": radar_mgr.get_device_payload(max_planes=16),
+            "quake": quake_mgr.get_device_payload(limit=6),
+            "cargo": cargo_mgr.get_device_payload(max_items=8),
+            "tasks": task_mgr.snapshot(limit=8),
             "sign_mascot": cfg_snap.get("sign_mascot", "claude"),
             "wheel": cfg_snap.get("wheel", []),
             "active_scene": "",
@@ -1138,9 +1187,15 @@ def main() -> int:
     market_mgr.set_on_update(wake_ev.set)
     news_mgr.set_on_update(wake_ev.set)
     sports_mgr.set_on_update(wake_ev.set)
+    radar_mgr.set_on_update(wake_ev.set)
+    quake_mgr.set_on_update(wake_ev.set)
+    cargo_mgr.set_on_update(wake_ev.set)
     market_mgr.start()
     news_mgr.start()
     sports_mgr.start()
+    radar_mgr.poll_if_needed()
+    quake_mgr.poll_if_needed()
+    cargo_mgr.poll_if_needed()
     ss_sender.on_done = wake_ev.set
     screen_rec.on_change = wake_ev.set
     media_playing_flag = [False]
@@ -1409,6 +1464,11 @@ def main() -> int:
             agenda_loader=agenda,
             market_mgr=market_mgr,
             sports_mgr=sports_mgr,
+            radar_mgr=radar_mgr,
+            quake_mgr=quake_mgr,
+            cargo_mgr=cargo_mgr,
+            macro_media=macro_media,
+            task_mgr=task_mgr,
             tg_mgr=tg_mgr,
             on_quit=_quit_app,
         )
@@ -1421,6 +1481,7 @@ def main() -> int:
 
     last_art_hash = ""
     last_logo_hashes = ["", ""]
+    last_mimg_hashes: dict[tuple[int, int], str] = {}
     was_connected = False
     last_push = 0.0
     last_payload: dict[str, Any] | None = None
@@ -1438,6 +1499,7 @@ def main() -> int:
                         cmd_q.put("usb_only")
                     last_art_hash = ""
                     last_logo_hashes = ["", ""]
+                    last_mimg_hashes.clear()
                     wake_ev.set()
                     if tray:
                         tray.set_tooltip(f"ClawdPad · {transport._port_name or 'Bağlı'}")
@@ -1642,6 +1704,15 @@ def main() -> int:
                 elif etype == "sports_refresh":
                     sports_mgr.request_refresh()
                     wake_ev.set()
+                elif etype == "radar_refresh":
+                    radar_mgr.force_refresh()
+                    wake_ev.set()
+                elif etype == "quake_refresh":
+                    quake_mgr.force_refresh()
+                    wake_ev.set()
+                elif etype == "cargo_refresh":
+                    cargo_mgr.force_refresh()
+                    wake_ev.set()
                 elif etype == "exp_scroll":
                     exports_mgr.scroll_by(int(ev.get("dir", 1)))
                     wake_ev.set()
@@ -1681,6 +1752,11 @@ def main() -> int:
                 wake_ev.clear()
                 last_push = now
                 snap = pcmon.snapshot()
+                radar_mgr.poll_if_needed()
+                quake_mgr.poll_if_needed()
+                cargo_mgr.poll_if_needed()
+                task_snap_studio = task_mgr.snapshot(limit=12)
+                task_snap_dev = {**task_snap_studio, "apps": task_snap_studio["apps"][:8]}
                 current_fg_app = snap["fg_app"]
                 cs = tracker.read(fg_app=current_fg_app, fg_title=snap.get("fg_title", ""))
                 if preview_mascot[0] and now < preview_mascot[1]:
@@ -1713,6 +1789,19 @@ def main() -> int:
                             last_logo_hashes[slot] = lh
                             print(f"[sports] logo{slot + 1} gonderildi ({lh})")
 
+                for bank_i, btn_i, m_file, m_disp in get_active_macro_media_specs(user_cfg, current_fg_app, manual_macro_until):
+                    mkey = (bank_i, btn_i)
+                    if m_file:
+                        enc = macro_media.encode_for_device(m_file, m_disp)
+                        if enc:
+                            chash, blob = enc
+                            if last_mimg_hashes.get(mkey) != chash:
+                                if transport.send_macro_img(bank_i, btn_i, blob):
+                                    last_mimg_hashes[mkey] = chash
+                    elif last_mimg_hashes.get(mkey):
+                        if transport.send_macro_img(bank_i, btn_i, None):
+                            last_mimg_hashes[mkey] = ""
+
                 with profiles.lock:
                     cfg_snap = user_cfg.get_copy()
                     revision = profiles.revision
@@ -1743,6 +1832,10 @@ def main() -> int:
                     color=c_pay,
                     screen_locked=screen_locked_flag[0],
                     orientation=cfg_snap.get("orientation", "landscape"),
+                    tasks=task_snap_studio,
+                    radar=radar_mgr.get_studio_payload(max_planes=60),
+                    quake=quake_mgr.get_studio_payload(limit=25),
+                    cargo=cargo_mgr.get_studio_payload(),
                 )
 
                 lyr_payload = (
@@ -1796,6 +1889,10 @@ def main() -> int:
                     "market": market_mgr.get_payload(),
                     "news": news_mgr.get_payload(),
                     "sports": sports_mgr.get_payload(),
+                    "radar": radar_mgr.get_device_payload(max_planes=16),
+                    "quake": quake_mgr.get_device_payload(limit=6),
+                    "cargo": cargo_mgr.get_device_payload(max_items=8),
+                    "tasks": task_snap_dev,
                     "sign_mascot": cfg_snap.get("sign_mascot", "claude"),
                     "sign_mode": cfg_snap["sign_mode"],
                     "sign_hidden": sum(1 << n for n in cfg_snap["hidden_signs"]),

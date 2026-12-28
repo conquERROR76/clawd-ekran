@@ -24,6 +24,10 @@ void extrasDrawGames(const UiCtx& ctx);
 void extrasDrawMarket(const UiCtx& ctx);
 void extrasDrawNews(const UiCtx& ctx);
 void extrasDrawSports(const UiCtx& ctx);
+void extrasDrawRadar(const UiCtx& ctx);
+void extrasDrawTasks(const UiCtx& ctx);
+void extrasDrawQuake(const UiCtx& ctx);
+void extrasDrawCargo(const UiCtx& ctx);
 
 // Ticks (called every frame)
 void extrasTickPet(uint32_t now, Preferences& prefs);
@@ -35,6 +39,10 @@ bool extrasTouchGames(int x, int y, uint32_t now, Preferences& prefs, const char
 bool extrasTouchMarket(int x, int y, uint32_t now, const char*& toastOut);
 bool extrasTouchNews(int x, int y, uint32_t now, const char*& toastOut);
 bool extrasTouchSports(int x, int y, uint32_t now, const char*& toastOut);
+bool extrasTouchRadar(int x, int y, uint32_t now, const char*& toastOut);
+bool extrasTouchTasks(int x, int y, uint32_t now, const char*& toastOut);
+bool extrasTouchQuake(int x, int y, uint32_t now, const char*& toastOut);
+bool extrasTouchCargo(int x, int y, uint32_t now, const char*& toastOut);
 
 // Navigation helper check: returns true if caller should navigate prev/next on footer
 int extrasNavDir(Screen s, int x, int y);

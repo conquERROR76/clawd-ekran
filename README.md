@@ -7,13 +7,14 @@
 **ESP32-2432S028R ("Cheap Yellow Display" / CYD 2.8") için Masaüstü Akıllı Kontrol Deck'i, 3D Plak & Senkron Söz Oynatıcısı, Canlı PC Telemetrisi ve Çoklu Makro İstasyonu**
 
 [![Donanım](https://img.shields.io/badge/ESP32--2432S028R-CYD%202.8%22-D97757?style=for-the-badge&logo=espressif&logoColor=white)](#uyumlu-ekran-modelleri)
-[![Sürüm](https://img.shields.io/badge/Sürüm-v1.1%20Portable-1DB954?style=for-the-badge&logo=github&logoColor=white)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.1)
+[![Sürüm](https://img.shields.io/badge/Sürüm-v1.3%20Portable-FFDD00?style=for-the-badge&logo=github&logoColor=black)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.3)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-bykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/bykyo)
+[![Öneri / Geri Bildirim](https://img.shields.io/badge/Öneri%20%2F%20Feedback-GitHub%20Issues-18181D?style=for-the-badge&logo=github&logoColor=FFDD00)](https://github.com/conquERROR76/clawd-ekran/issues)
 [![Python](https://img.shields.io/badge/Python-3.12%20·%20Zero--Deps-60A5FA?style=for-the-badge&logo=python&logoColor=white)](#hızlı-kurulum)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#hızlı-kurulum)
 [![Lisans](https://img.shields.io/badge/Lisans-MIT-94A3B8?style=for-the-badge)](LICENSE)
 
-[Ekranlar](#ekranlar--özellikler) · [Uyumlu Ekranlar](#uyumlu-ekran-modelleri) · [3D Kasa](#3d-yazdırılabilir-kasa) · [ClawdPad Studio](#clawdpad-studio) · [Telegram Kurulumu](#i̇steğe-bağlı-telegram-botu-kurulumu) · [Kısayollar (33)](#33-çakışmasız-global-kısayol) · [Kurulum](#hızlı-kurulum)
+[Ekranlar](#ekranlar--özellikler) · [Uyumlu Ekranlar](#uyumlu-ekran-modelleri) · [3D Kasa](#3d-yazdırılabilir-kasa) · [ClawdPad Studio](#clawdpad-studio) · [Telegram Kurulumu](#i̇steğe-bağlı-telegram-botu-kurulumu) · [Kısayollar (39)](#39-çakışmasız-global-kısayol) · [Kurulum](#hızlı-kurulum)
 
 </div>
 
@@ -23,23 +24,23 @@
 
 ---
 
-## v1.1 ile gelen yenilikler
+## v1.3 ile gelen yenilikler
 
-[Windows paketini indir](https://github.com/conquERROR76/clawd-ekran/releases/download/v1.1/ClawdPad_Studio_v1.1_Windows_Portable.zip) · [Kurulum ve kullanım](docs/GUNCELLEME-1.1.md)
+[Windows paketini indir (v1.3)](https://github.com/conquERROR76/clawd-ekran/releases/download/v1.3/ClawdPad_Studio_v1.3_Windows_Portable.zip) · [Tüm Sürümler](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.3) · [Güncelleme Kılavuzu](docs/GUNCELLEME-1.1.md)
 
-- **Akıllı resim çerçevesi** seçtiğiniz klasördeki fotoğraf ve videoları oynatır. Uzantıları, süreyi, kadrajı ve geçişleri Studio’dan ayarlayabilirsiniz.
-- **Claude Radyo** canlı görüntüyü USB üzerinden sessiz aktarır. Ekrana dokununca yayın tarayıcıda açılır.
-- **Gemini asistanı** ilk dokunuşta Chrome’da yeni sekme açar ve Handy ile dikteyi başlatır. İkinci dokunuşta metin odaktaki alana yapıştırılır.
-- **Hava durumu** ana ekranla aynı şehri kullanır. İkinci bir şehir seçerek sıcaklık, nem ve rüzgârı yan yana görebilirsiniz.
-- Pikaba önceki ve sonraki parça düğmeleri, sesli fikirlere klasör seçimi ve klasörü açma düğmesi eklendi.
-- Medya bildirimi iki saniyeyle sınırlandı. Uzun başlıklar kayarak gösteriliyor. Windows ekran kaydı sayacına hazırlık süresi eklendi.
-- Yeni kurulumlarda RGB kapalıdır. USB bağlantısı kurulduğunda Wi-Fi kapanır.
-- **Profiller** ile açık ekranlar, açılış sayfası, hava durumu şehirleri, saat dilimi, resim çerçevesi, takım, makrolar ve özel/gizli oda tabelaları isimli profiller olarak kaydedilip tek tıkla yüklenebilir, önceki ayarlara geri dönülebilir veya JSON olarak dışa/içe aktarılabilir ([Profiller kılavuzu](docs/PROFILLER.md)).
-- **Saat dilimi ve yaz saati (DST)** seçimi eklendi. Varsayılan olarak Türkiye (`UTC+3`) ve yaz saati kapalı gelir; Windows saatini değiştirmeden 597 saat dilimi desteklenir.
-- **Evrensel Windows medya algılama** güncellendi. Çoklu Windows SMTC oturumu ve Windows Core Audio (WASAPI) yedeği ile Spotify ve YouTube dışında iTunes, Apple Music, VLC, Foobar2000, PotPlayer ve ses çıkışı veren diğer Windows uygulamaları da yakalanır.
-- Telegram kurulum ekranına bilgisayarınızda zaten kayıtlı botu doğrulayıp tek tıkla etkinleştiren **«Mevcut botu kontrol et ve onayla»** düğmesi eklendi.
+- **Canlı Uçak Radarı (`SCR_RADAR` · `Ctrl+Shift+Alt+6`):** **Flightradar24** birincil + `adsb.lol / OpenSky / airplanes.live` otomatik yedekli canlı uçuş takibi. Studio’daki etkileşimli OpenStreetMap haritasından yakınlaştırıp kaydırarak bölge seç (İstanbul, Ankara, İzmir, Antalya, Trabzon dahil 23 hazır bölge). **4 hazır tema** (Flightradar24, Siyah+Sarı Bykyo, Klasik Yeşil ATC, Beyaz Minimal), özel arka plan / uçak / çubuk / halka renk seçicileri, **7 katmanlı 16 FPS dönen film radarı çubuğu** (`Kapalı`, `Yuvarlak Sınırlı`, `Tüm Ekran Etrafında`), yuvarlak daire / ızgara / çağrı işareti anahtarları ve **6 farklı CYD UI ekran düzeni** (Tam Ekran Saf Radar dahil).
+- **Deprem Radarı (`SCR_QUAKE` · `Ctrl+Shift+Alt+8`):** Resmî **AFAD** birincil + **Kandilli (KOERI)** + **USGS** yedekli canlı deprem ekranı (`M ≥ 3.5` varsayılan, Studio’dan ayarlanabilir). Büyüklük renk kodlu kartlar ve dokununca derinlik/koordinat detay penceresi.
+- **Kargo & Paket Takip Paneli (`SCR_CARGO` · `Ctrl+Shift+Alt+9`):** 12 kargo firması (Yurtiçi, Aras, MNG, Sürat, PTT, HepsiJet, KolayGelsin, Trendyol Express, UPS, DHL, FedEx, Genel/17TRACK). Studio’dan firma seçip takip kodu ekle; CYD ekranda **4 aşamalı görsel teslimat çubuğu** (`Hazır → Yolda → Dağıtım → Teslim`) ile izle.
+- **Mini Görev Yöneticisi (`SCR_TASKS` · `Ctrl+Shift+Alt+7`):** Saf Win32 `NtQuerySystemInformation` ile ~10 ms’de çoklu prosesleri tek uygulama altında toplar; **Tepe-Baskın (Peak-Dominant)** sıralama algoritması (`max(cpu, ram) + 0.15 * min(cpu, ram)`) sayesinde `%100 CPU / %0 RAM` ile `%1 CPU / %100 RAM` tüketen uygulamalar aynı öncelikte alt alta listelenir.
+- **Gelişmiş PC Durumu (`SCR_PC`):** Canlı turbo **CPU frekansı (GHz)**, **kullanılabilir RAM miktarı (`Boş: X.X GB`)** ve **toplam + boş disk alanı** (`1.8TB'da 418GB boş`) eklendi.
+- **Makro Tuşlarına Fotoğraf & Hareketli GIF Desteği:** Hem Makro 1 hem Makro 2 tuşlarına PNG/JPG/WEBP/hareketli GIF yükleyip **Sadece Yazı**, **Sadece Fotoğraf/GIF** veya **Üstte Fotoğraf/GIF + Altta Yazı** görünüm modlarından birini seçebilirsin (ESP32 dinamik heap sprite motoru ile akıcı GIF oynatma).
+- **Tam Yatay + Dikey (4 Yön) Bilgi Eşitliği:** Eklenen tüm yeni ekranların `240×320` dikey düzenleri yataydaki hiçbir veriyi kaybetmeden eksiksiz çalışır.
 
-Yeni ekranlar için Studio ve kart yazılımını birlikte güncelleyin. Video için FFmpeg, canlı yayın için ayrıca yt-dlp gerekir.
+### v1.1 – v1.2 öne çıkanlar
+- **4 Yönlü Dikey/Yatay Ekran & Kontrol Merkezi:** Ana ekrandan üstten açılır Kontrol Merkezi, 4 genel UI teması (`Siyah`, `Lacivert`, `Beyaz`, `Bykyo`), 4 seviyeli AI uyarı önceliği ve Ekran Kilidi (`Ctrl+Shift+Alt+4`).
+- **Akıllı Resim Çerçevesi & Claude Radyo:** Klasörden fotoğraf/video oynatma ve USB üzerinden canlı yayın.
+- **Profiller & Saat Dilimi:** Çoklu profil kayıt/yükleme ([Profiller kılavuzu](docs/PROFILLER.md)) ve 597 saat dilimi + DST desteği.
+- **Evrensel Medya & Çoklu Sesli Asistan:** Windows SMTC + WASAPI algılama ve Handy/Wispr/Whisper çoklu asistan desteği.
 
 ## Ekranlar & Özellikler
 
@@ -154,16 +155,16 @@ Kurulum gerektirmeyen özel logolu taşınabilir **`ClawdPad_Studio.exe`** (GitH
 flowchart LR
     subgraph PC["Windows PC · ClawdPad Köprüsü (Python 3.12 · ctypes/WinRT)"]
         A["SMTC + LRCLIB<br/>Medya & Senkron Sözler"]
-        B["WASAPI Audio Meter<br/>15 Hz Ritim Akışı"]
-        C["Telemetri + Pano<br/>CPU/GPU/Ağ/Timer/Exports"]
-        D["agy usage + Whisper<br/>0-Token Kota & Sesli Not"]
+        B["WASAPI + Macro GIF<br/>15 Hz Ritim & Sprite Akışı"]
+        C["Telemetri + Görev Yön.<br/>CPU GHz/RAM/Disk/Peak Load"]
+        D["Uçak / Deprem / Kargo<br/>FR24 · AFAD · 12 Kargo"]
         S["ClawdPad Studio<br/>http://127.0.0.1:8765"]
     end
 
     X["460800 baud USB Serial<br/>(veya İsteğe Bağlı Wi-Fi HTTP)"]
 
     subgraph CYD["ESP32-2432S028R · CYD 2.8 inç"]
-        LCD["320×240 TFT UI<br/>31 Ekran · 0 Kaydırma"]
+        LCD["320×240 / 240×320 TFT<br/>35 Ekran · 4 Yön · 0 Kaydırma"]
         LED["Arka RGB LED<br/>Durum / Uyarı / Müzik Ritim"]
         TCH["Dirençsel Dokunmatik<br/>(Yalnızca Bas / Basılı Tut)"]
     end
@@ -180,7 +181,7 @@ flowchart LR
 
 ---
 
-## 33 Çakışmasız Global Kısayol
+## 39 Çakışmasız Global Kısayol
 
 Tüm kısayollar **`Ctrl + Shift + Alt + ...`** kombinasyonuyla çalışır; Windows, Premiere Pro, After Effects ve tarayıcı kısayollarıyla çakışmaz. Donanım (`BOOT`), dokunmatik ve Windows/Makro (`Ctrl+Alt+Del` dahil) tam listesi: [docs/KISAYOLLAR.md](docs/KISAYOLLAR.md).
 
@@ -192,7 +193,12 @@ Tüm kısayollar **`Ctrl + Shift + Alt + ...`** kombinasyonuyla çalışır; Win
 | **Ana & Bilgi** | `Ctrl + Shift + Alt + 1` | **Canlı Piyasa** (Üst %60 Grafik + 5 Zaman Aralığı / Alt %40 Kurlar) |
 | **Ana & Bilgi** | `Ctrl + Shift + Alt + 3` | **Güncel Haberler** (Sol: 5 Türkiye Gündemi · Sağ: 5 Dünya Gündemi) |
 | **Ana & Bilgi** | `Ctrl + Shift + Alt + 2` | **Maç Skoru Bantı** (Lig Sırası, Son 3/Gelecek 3 & Canlı Yeşil Saha) |
-| **Ana & Bilgi** | `Ctrl + Shift + Alt + P` | **PC Durumu** (CPU Adı, GPU % & °C, VRAM, RAM, ↓ DL / ↑ UL Ağ, Disk C:) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + 6` | **Canlı Uçak Radarı** (Seçili Bölge, 6 UI Modu, Özel Renk & Dönen Çubuk) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + 8` | **Deprem Radarı** (AFAD / Kandilli / USGS `M ≥ 3.5` Canlı Liste) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + 9` | **Kargo & Paket Takip** (12 Firma, 4 Aşamalı Görsel Teslimat Çubuğu) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + P` | **PC Durumu** (CPU Adı + GHz, GPU % & °C, VRAM, RAM + Boş GB, Ağ, Toplam+Boş Disk) |
+| **Ana & Bilgi** | `Ctrl + Shift + Alt + 7` | **Mini Görev Yöneticisi** (Peak-Dominant En Yüksek CPU/RAM Uygulamaları) |
+| **Görünüm & Kilit** | `Ctrl + Shift + Alt + 4 / 5` | **Ekran Kilidi (Pin)** · **4 Yön Ekran Çevirme** (Yatay / Dikey / Ters) |
 | **Ana & Bilgi** | `Ctrl + Shift + Alt + G` | **Antigravity 4'lü Kota** (Gemini & Claude/GPT 5s + 7g) |
 | **Ana & Bilgi** | `Ctrl + Shift + Alt + A` | **Ajanda** (Google Takvim yaklaşan etkinlikler) |
 | **Yakalama & Araçlar** | `Ctrl + Shift + Alt + Y` | **Yakala & Kayıt** *(Telegram opsiyonel)* (SS → TG + Tam Ekran Video Kaydı → TG / Çöp) |
@@ -224,7 +230,7 @@ Tüm kısayollar **`Ctrl + Shift + Alt + ...`** kombinasyonuyla çalışır; Win
 ## Hızlı Kurulum
 
 ### Seçenek 1 — Taşınabilir Windows Uygulaması (Önerilen)
-1. [Releases (v1.1)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.1) sayfasından **`ClawdPad_Studio_v1.1_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
+1. [Releases (v1.3)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.3) sayfasından **`ClawdPad_Studio_v1.3_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
 2. Paketteki [güncelleme kılavuzuna](docs/GUNCELLEME-1.1.md) göre kartınıza uygun firmware’i yükleyin. ESP32 CYD kartını veri aktaran Type-C / Micro-USB kablosuyla bilgisayara bağlayın.
 3. **`ClawdPad_Studio.exe`** dosyasını çalıştırın; COM portu (`CH340`/`CP210x`) otomatik algılanır, Studio paneli `http://127.0.0.1:8765` adresinde açılır ve Telegram kurulum sihirbazı ilk açılışta size sorar.
 

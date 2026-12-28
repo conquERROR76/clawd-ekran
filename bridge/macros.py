@@ -204,6 +204,18 @@ def resolve_macro_page_index(
     return active_idx
 
 
+def _btn_display_code(b: dict[str, Any]) -> int:
+    media = str(b.get("media") or "").strip()
+    if not media:
+        return 0
+    disp = str(b.get("display") or "text").strip().lower()
+    if disp == "image":
+        return 1
+    if disp == "image_text":
+        return 2
+    return 0
+
+
 def get_active_macro_payload(
     user_cfg: UserConfig,
     fg_app: str,
@@ -219,8 +231,34 @@ def get_active_macro_payload(
         "app": page["name"][:16],
         "cols": page["cols"],
         "rows": page["rows"],
-        "keys": [{"l": b["label"][:12], "c": b["color"]} for b in page["buttons"]],
+        "keys": [
+            {"l": b["label"][:12], "c": b["color"], "m": _btn_display_code(b)}
+            for b in page["buttons"]
+        ],
     }
+
+
+def get_active_macro_media_specs(
+    user_cfg: UserConfig,
+    fg_app: str,
+    manual_until: float = 0.0,
+) -> list[tuple[int, int, str, str]]:
+    """Return list of (bank, btn_idx, media_filename, display_mode) for active Makro 1 & 2 pages."""
+    cfg = user_cfg.get_copy()
+    out: list[tuple[int, int, str, str]] = []
+    pages = cfg.get("macro_pages") or []
+    if pages:
+        idx1 = resolve_macro_page_index(cfg, fg_app, manual_until)
+        for bi, b in enumerate(pages[idx1].get("buttons") or []):
+            m = str(b.get("media") or "").strip()
+            d = str(b.get("display") or "text").strip().lower()
+            out.append((0, bi, m if d in ("image", "image_text") else "", d))
+    _idx2, _tot2, page2 = _resolve_macro_2_page(cfg)
+    for bi, b in enumerate(page2.get("buttons") or []):
+        m = str(b.get("media") or "").strip()
+        d = str(b.get("display") or "text").strip().lower()
+        out.append((1, bi, m if d in ("image", "image_text") else "", d))
+    return out
 
 
 def execute_macro_button(
@@ -267,7 +305,10 @@ def get_active_macro_2_payload(user_cfg: UserConfig, page1_idx: int) -> dict[str
         "app": page["name"][:16],
         "cols": page["cols"],
         "rows": page["rows"],
-        "keys": [{"l": b["label"][:12], "c": b["color"]} for b in page["buttons"]],
+        "keys": [
+            {"l": b["label"][:12], "c": b["color"], "m": _btn_display_code(b)}
+            for b in page["buttons"]
+        ],
     }
 
 

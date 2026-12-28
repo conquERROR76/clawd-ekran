@@ -161,6 +161,67 @@ class CpuTempReader:
         return self._last_temp
 
 
+class CpuFreqReader:
+    """Reads live dynamic CPU clock speed in GHz via PDH % Processor Performance * nominal MHz."""
+
+    def __init__(self):
+        self._pdh = None
+        self._query = wintypes.HANDLE()
+        self._counter = wintypes.HANDLE()
+        self._ok = False
+        self._base_mhz = self._read_base_mhz()
+        self._last_ghz = round(self._base_mhz / 1000.0, 2) if self._base_mhz > 0 else 0.0
+        self._last_poll = 0.0
+        try:
+            pdh = ctypes.windll.pdh
+            if pdh.PdhOpenQueryW(None, 0, ctypes.byref(self._query)) == 0:
+                if pdh.PdhAddEnglishCounterW(
+                    self._query,
+                    r"\Processor Information(_Total)\% Processor Performance",
+                    0,
+                    ctypes.byref(self._counter),
+                ) == 0:
+                    pdh.PdhCollectQueryData(self._query)  # prime baseline
+                    self._pdh = pdh
+                    self._ok = True
+        except Exception:
+            self._ok = False
+
+    @staticmethod
+    def _read_base_mhz() -> float:
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
+                mhz, _ = winreg.QueryValueEx(k, "~MHz")
+            return float(mhz or 0)
+        except Exception:
+            return 0.0
+
+    def read_ghz(self) -> float:
+        now = time.time()
+        if self._last_poll > 0 and (now - self._last_poll) < 1.0:
+            return self._last_ghz
+        self._last_poll = now
+        if self._ok and self._pdh and self._base_mhz > 0:
+            try:
+                if self._pdh.PdhCollectQueryData(self._query) == 0:
+                    val = _PDH_FMT_COUNTERVALUE()
+                    # 0x8200 = PDH_FMT_DOUBLE | PDH_FMT_NOCAP100 (preserves turbo boost GHz)
+                    if self._pdh.PdhGetFormattedCounterValue(
+                        self._counter, 0x00008200, None, ctypes.byref(val)
+                    ) == 0 and val.CStatus in (0, 1):
+                        pct = float(val.doubleValue)
+                        if 5.0 <= pct <= 350.0:
+                            ghz = (self._base_mhz * (pct / 100.0)) / 1000.0
+                            if 0.3 <= ghz <= 9.0:
+                                self._last_ghz = round(ghz, 2)
+                                return self._last_ghz
+            except Exception:
+                pass
+        if self._base_mhz > 0 and self._last_ghz <= 0.0:
+            self._last_ghz = round(self._base_mhz / 1000.0, 2)
+        return self._last_ghz
+
+
 class _MIB_IFROW(ctypes.Structure):
     _fields_ = [
         ("wszName", ctypes.c_wchar * 256),
@@ -263,13 +324,19 @@ def get_cpu_percent() -> int:
 
 
 def get_ram_info() -> tuple[float, float, int]:
+    used_gb, total_gb, _avail_gb, pct = get_ram_details()
+    return used_gb, total_gb, pct
+
+
+def get_ram_details() -> tuple[float, float, float, int]:
     ms = _MEMORYSTATUSEX()
     ms.dwLength = ctypes.sizeof(ms)
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
-        return 0.0, 0.0, 0
+        return 0.0, 0.0, 0.0, 0
     total_gb = ms.ullTotalPhys / (1024 ** 3)
-    used_gb = (ms.ullTotalPhys - ms.ullAvailPhys) / (1024 ** 3)
-    return round(used_gb, 1), round(total_gb, 1), int(ms.dwMemoryLoad)
+    avail_gb = ms.ullAvailPhys / (1024 ** 3)
+    used_gb = max(0.0, total_gb - avail_gb)
+    return round(used_gb, 1), round(total_gb, 1), round(avail_gb, 1), int(ms.dwMemoryLoad)
 
 
 def get_disk_info(drive: str = "C:\\") -> tuple[int, int, int]:
@@ -522,14 +589,17 @@ class PCMonitor:
     def __init__(self):
         self.render_guard = RenderGuard()
         self.cpu_temp = CpuTempReader()
+        self.cpu_freq = CpuFreqReader()
         self.net_mon = NetSpeedMonitor()
         get_cpu_percent()  # prime CPU delta
         self.cpu_temp.read_celsius()
+        self.cpu_freq.read_ghz()
 
     def snapshot(self) -> dict[str, Any]:
         cpu_pct = get_cpu_percent()
         cpu_temp = self.cpu_temp.read_celsius()
-        ram_used, ram_tot, ram_pct = get_ram_info()
+        cpu_ghz = self.cpu_freq.read_ghz()
+        ram_used, ram_tot, ram_avail, ram_pct = get_ram_details()
         disk_free, disk_tot, disk_pct = get_disk_info("C:\\")
         gpu = get_gpu_info()
         dl_kbps, ul_kbps = self.net_mon.poll()
@@ -545,8 +615,10 @@ class PCMonitor:
                 "cpu_name": get_cpu_short_name(),
                 "cpu_pct": cpu_pct,
                 "cpu_temp": cpu_temp,
+                "cpu_ghz": cpu_ghz,
                 "ram_used": ram_used,
                 "ram_total": ram_tot,
+                "ram_avail": ram_avail,
                 "ram_pct": ram_pct,
                 "disk_free": disk_free,
                 "disk_total": disk_tot,

@@ -9,6 +9,7 @@ uint32_t mediaToastStart;
 #include "gfx.h"
 #include "hw.h"
 #include "lang.h"
+#include "macro_img.h"
 #include "music.h"
 #include <math.h>
 
@@ -531,12 +532,23 @@ static uint16_t thermColor(int pct, int warn = 75, int crit = 88) {
   return C_GREEN;
 }
 
+static void fmtDiskSize(int gb, char* out, size_t cap) {
+  if (gb >= 1024) {
+    const float tb = gb / 1024.0f;
+    if (fabsf(tb - roundf(tb)) < 0.06f) snprintf(out, cap, "%.0fTB", tb);
+    else snprintf(out, cap, "%.1fTB", tb);
+  } else {
+    snprintf(out, cap, "%dGB", gb);
+  }
+}
+
 static void drawPc() {
   JsonObjectConst pc = g_state["pc"];
   topBar(L().pcMonitor, C_MUTED);
 
   const int cpu  = pc["cpu_pct"] | 0;
   const int cpuT = pc["cpu_temp"] | -1;
+  const float cpuGhz = pc["cpu_ghz"] | 0.0f;
   const int gpuT = pc["gpu_temp"] | 0;
   const int gpuP = pc["gpu_pct"] | 0;
   const int vramP = pc["vram_pct"] | 0;
@@ -545,17 +557,26 @@ static void drawPc() {
   const int ramP = pc["ram_pct"] | 0;
   const float rUsed = pc["ram_used"] | 0.0f;
   const float rTot  = pc["ram_total"] | 0.0f;
+  const float rAvail = pc["ram_avail"].isNull() ? max(0.0f, rTot - rUsed) : (pc["ram_avail"] | 0.0f);
   const int diskFree = pc["disk_free"] | 0;
+  const int diskTot  = pc["disk_total"] | 0;
   const int diskP = pc["disk_pct"] | 0;
   const char* dl = jstr(pc["net_dl"], "0 KB/s");
   const char* ul = jstr(pc["net_ul"], "0 KB/s");
   const bool mic = g_state["mic"] | false;
 
-  char val[28];
+  char val[36], dTotBuf[12], dFreeBuf[12];
+  fmtDiskSize(diskTot, dTotBuf, sizeof(dTotBuf));
+  fmtDiskSize(diskFree, dFreeBuf, sizeof(dFreeBuf));
+
   if (isPortrait()) {
-    // Complete 240x320 portrait PC Monitor — all hardware names, badges & stats included
+    // Complete 240x320 portrait PC Monitor — CPU GHz, avail RAM, total+free Disk included
     rrect(8, 26, 109, 80, 8, C_PANEL);
     text(14, 40, "CPU", F_LABEL, C_MUTED);
+    if (cpuGhz > 0.1f) {
+      snprintf(val, sizeof(val), "%.2fGHz", cpuGhz);
+      textR(112, 40, val, F_SMALL, C_AMBER);
+    }
     snprintf(val, sizeof(val), "%%%d", cpu); text(14, 62, val, F_LARGE, C_TEXT);
     if (cpuT > 0) snprintf(val, sizeof(val), "%dC", cpuT); else strlcpy(val, "--", sizeof(val));
     textR(112, 62, val, F_BODY_B, cpuT > 0 ? thermColor(cpuT, 78, 90) : C_MUTED);
@@ -578,12 +599,14 @@ static void drawPc() {
     rrect(123, 111, 109, 66, 8, C_PANEL);
     text(129, 125, "RAM", F_LABEL, C_MUTED);
     snprintf(val, sizeof(val), "%%%d", ramP); textR(227, 125, val, F_LABEL, C_SOFT);
-    snprintf(val, sizeof(val), "%.1f/%.0f GB", rUsed, rTot); textFit(129, 148, val, F_BODY_B, C_TEXT, 97);
-    bar(129, 162, 97, 5, ramP, thermColor(ramP, 78, 92), C_TRACK);
+    snprintf(val, sizeof(val), "%.1f/%.0fG", rUsed, rTot); textFit(129, 143, val, F_BODY_B, C_TEXT, 97);
+    snprintf(val, sizeof(val), trEn("%.1fG boş", "%.1fG free"), rAvail);
+    textFit(129, 156, val, F_SMALL, C_GREEN, 97);
+    bar(129, 164, 97, 5, ramP, thermColor(ramP, 78, 92), C_TRACK);
 
     // Network Speed Card with AĞ label + green DL arrow + cyan UL arrow
     rrect(8, 182, 224, 54, 8, C_PANEL);
-    text(15, 213, "AĞ", F_LABEL, C_MUTED);
+    text(15, 213, trEn("AĞ", "NET"), F_LABEL, C_MUTED);
     rrect(40, 188, 34, 18, 4, rgb(0x183422));
     line(47, 192, 47, 202, C_GREEN); line(44, 199, 47, 202, C_GREEN); line(50, 199, 47, 202, C_GREEN);
     text(54, 201, "DL", F_LABEL, C_GREEN);
@@ -594,26 +617,37 @@ static void drawPc() {
     text(54, 224, "UL", F_LABEL, C_CYAN);
     textFit(80, 224, ul, F_BODY_B, C_TEXT, 144);
 
-    // Bottom Disk C: + % dolu / MİK AÇIK badge
+    // Bottom Disk C: total + free + % dolu / MİK AÇIK badge
     rrect(8, 241, 224, 58, 8, C_PANEL);
     const uint16_t dCol = (diskFree > 0 && diskFree < 15) ? C_RED : ((diskFree > 0 && diskFree < 25) ? C_AMBER : C_CYAN);
-    snprintf(val, sizeof(val), "Disk C: %d GB boş", diskFree);
-    text(15, 261, val, F_BODY_B, dCol);
+    if (diskTot > 0) {
+      if (L().percentFirst) snprintf(val, sizeof(val), "C: %s'da %s boş", dTotBuf, dFreeBuf);
+      else snprintf(val, sizeof(val), "C: %s free / %s", dFreeBuf, dTotBuf);
+    } else {
+      snprintf(val, sizeof(val), trEn("Disk C: %s boş", "Disk C: %s free"), dFreeBuf);
+    }
+    textFit(15, 261, val, F_BODY_B, dCol, mic ? 138 : 158);
     if (mic) {
       rrect(156, 248, 68, 16, 4, C_RED);
-      textC(190, 260, "MİK AÇIK", F_SMALL, C_TEXT);
+      textC(190, 260, trEn("MİK AÇIK", "MIC ON"), F_SMALL, C_TEXT);
     } else {
-      snprintf(val, sizeof(val), "%%%d dolu", diskP);
+      snprintf(val, sizeof(val), trEn("%%%d dolu", "%d%% used"), diskP);
       textR(224, 261, val, F_SMALL, C_MUTED);
     }
     bar(15, 278, 208, 6, diskP, dCol, C_TRACK);
     dots();
     return;
   }
-  // Card 1: CPU (% + °C + CPU hardware name)
+  // Card 1: CPU (% + °C + GHz + CPU hardware name)
   rrect(12, 28, 144, 62, 8, C_PANEL);
   text(22, 43, "CPU", F_LABEL, C_MUTED);
-  textFit(54, 43, jstr(pc["cpu_name"], "CPU"), F_SMALL, C_CYAN, 94);
+  if (cpuGhz > 0.1f) {
+    textFit(48, 43, jstr(pc["cpu_name"], "CPU"), F_SMALL, C_CYAN, 52);
+    snprintf(val, sizeof(val), "%.2fGHz", cpuGhz);
+    textR(146, 43, val, F_SMALL, C_AMBER);
+  } else {
+    textFit(54, 43, jstr(pc["cpu_name"], "CPU"), F_SMALL, C_CYAN, 94);
+  }
   snprintf(val, sizeof(val), "%%%d", cpu);
   text(22, 69, val, F_LARGE, C_TEXT);
   if (cpuT > 0) snprintf(val, sizeof(val), "%d C", cpuT);
@@ -640,18 +674,20 @@ static void drawPc() {
   textFit(22, 132, val, F_MED, C_TEXT, 124);
   bar(22, 140, 124, 5, vramP, thermColor(vramP, 78, 92), C_TRACK);
 
-  // Card 4: RAM
+  // Card 4: RAM (used/total + available RAM + %)
   rrect(164, 95, 144, 56, 8, C_PANEL);
   text(174, 110, "RAM", F_LABEL, C_MUTED);
-  snprintf(val, sizeof(val), "%%%d", ramP);
-  textR(298, 110, val, F_LABEL, C_SOFT);
+  snprintf(val, sizeof(val), trEn("Boş: %.1fGB", "Free: %.1fGB"), rAvail);
+  textR(298, 110, val, F_SMALL, C_GREEN);
   snprintf(val, sizeof(val), "%.1f/%.0f GB", rUsed, rTot);
-  textFit(174, 132, val, F_MED, C_TEXT, 124);
+  textFit(174, 132, val, F_BODY_B, C_TEXT, 88);
+  snprintf(val, sizeof(val), "%%%d", ramP);
+  textR(298, 132, val, F_LABEL, C_SOFT);
   bar(174, 140, 124, 5, ramP, thermColor(ramP, 78, 92), C_TRACK);
 
   // Network Speed Row: Download (down arrow) & Upload (up arrow)
   rrect(12, 156, 296, 28, 7, C_PANEL);
-  text(20, 174, "AĞ", F_LABEL, C_MUTED);
+  text(20, 174, trEn("AĞ", "NET"), F_LABEL, C_MUTED);
   rrect(40, 162, 34, 16, 3, rgb(0x183422));
   line(47, 165, 47, 174, C_GREEN);
   line(44, 171, 47, 174, C_GREEN);
@@ -666,16 +702,21 @@ static void drawPc() {
   text(182, 174, "UL", F_LABEL, C_CYAN);
   textFit(206, 174, ul, F_BODY_B, C_TEXT, 96);
 
-  // Bottom Disk C: + Mic ON-AIR badge
+  // Bottom Disk C: total + free + Mic ON-AIR badge
   rrect(12, 189, 296, 32, 7, C_PANEL);
   const uint16_t dCol = (diskFree > 0 && diskFree < 15) ? C_RED : ((diskFree > 0 && diskFree < 25) ? C_AMBER : C_CYAN);
-  snprintf(val, sizeof(val), "Disk C: %d GB boş", diskFree);
-  text(20, 205, val, F_BODY_B, dCol);
+  if (diskTot > 0) {
+    if (L().percentFirst) snprintf(val, sizeof(val), "Disk C: %s'da %s boş", dTotBuf, dFreeBuf);
+    else snprintf(val, sizeof(val), "Disk C: %s free / %s", dFreeBuf, dTotBuf);
+  } else {
+    snprintf(val, sizeof(val), trEn("Disk C: %s boş", "Disk C: %s free"), dFreeBuf);
+  }
+  textFit(20, 205, val, F_BODY_B, dCol, mic ? 202 : 216);
   if (mic) {
     rrect(226, 193, 74, 14, 3, C_RED);
-    textC(263, 204, "MİK AÇIK", F_LABEL, C_TEXT);
+    textC(263, 204, trEn("MİK AÇIK", "MIC ON"), F_LABEL, C_TEXT);
   } else {
-    snprintf(val, sizeof(val), "%%%d dolu", diskP);
+    snprintf(val, sizeof(val), trEn("%%%d dolu", "%d%% used"), diskP);
     textR(298, 205, val, F_SMALL, C_MUTED);
   }
   bar(20, 211, 280, 5, diskP, dCol, C_TRACK);
@@ -774,6 +815,9 @@ static void drawMacroGrid(const char* stateKey, const char* titlePrefix) {
   const int bh = (gridH - (dRows - 1) * gap) / dRows;
   const uint8_t* font = (dCols >= 4 || dRows >= 3 || isPortrait()) ? F_LABEL : F_BODY_B;
 
+  const uint8_t bank = (!strcmp(stateKey, "macros2")) ? 1 : 0;
+  const uint32_t nowMs = millis();
+
   for (int i = 0; i < total; i++) {
     const int col = i % dCols;
     const int row = i / dCols;
@@ -782,11 +826,13 @@ static void drawMacroGrid(const char* stateKey, const char* titlePrefix) {
     const bool hit = (i == C->macroFlash);
     uint16_t kcol = C_CLAY;
     const char* lbl = (i < 6) ? FALLBACK[i] : "-";
+    int dispMode = 0;
     if (!keys.isNull() && i < static_cast<int>(keys.size())) {
       JsonVariantConst kv = keys[i];
       if (kv.is<JsonObjectConst>()) {
         lbl = jstr(kv["l"], lbl);
         kcol = jcolor(kv["c"], C_CLAY);
+        dispMode = kv["m"] | 0;
       } else {
         lbl = jstr(kv, lbl);
       }
@@ -835,7 +881,24 @@ static void drawMacroGrid(const char* stateKey, const char* titlePrefix) {
     rrect(x, y, bw, bh, 8, hit ? kcol : (stateHot ? hotBg : C_PANEL));
     rrect(x, y, bw, 4, 2, hit ? C_TEXT : kcol);
     rrectLine(x, y, bw, bh, 8, hit ? C_TEXT : (stateHot ? kcol : C_TRACK));
-    if (*sub && bh >= 42) {
+
+    const bool hasImg = (dispMode == 1 || dispMode == 2) && macroImgHas(bank, static_cast<uint8_t>(i));
+    if (hasImg && dispMode == 1) {
+      // Image / GIF only
+      macroImgDraw(bank, static_cast<uint8_t>(i), x + 4, y + 6, bw - 8, bh - 10, nowMs);
+    } else if (hasImg && dispMode == 2 && bh >= 34) {
+      // Top Image / GIF + Bottom label (Landscape & Portrait full text preserved)
+      const int lblBand = (bh >= 56) ? 16 : 13;
+      const int imgH = max(14, bh - 8 - lblBand);
+      macroImgDraw(bank, static_cast<uint8_t>(i), x + 4, y + 6, bw - 8, imgH, nowMs);
+      const uint8_t* lf = (bw < 74 || bh < 56) ? F_SMALL : F_LABEL;
+      const int tw = textW(lbl, lf);
+      if (tw <= bw - 8) {
+        textC(x + bw / 2, y + bh - 4, lbl, lf, hit ? C_BG : C_TEXT);
+      } else {
+        textFit(x + 4, y + bh - 4, lbl, lf, hit ? C_BG : C_TEXT, bw - 8);
+      }
+    } else if (*sub && bh >= 42) {
       textFit(x + 4, y + (bh / 2) - 2, lbl, font, hit ? C_BG : C_TEXT, bw - 8);
       textFit(x + 4, y + (bh / 2) + 14, sub, F_SMALL, hit ? C_BG : kcol, bw - 8);
     } else {
@@ -2494,6 +2557,7 @@ static void drawCurrent() {
     case SCR_HOME:        drawHome(); break;
     case SCR_DASH:        drawDash(); break;
     case SCR_PC:          drawPc(); break;
+    case SCR_TASKS:       extrasDrawTasks(*C); break;
     case SCR_ANTIGRAVITY: drawAntigravity(); break;
     case SCR_AGENDA:      drawAgenda(); break;
     case SCR_LIMITS:      drawLimits(); break;
@@ -2509,6 +2573,9 @@ static void drawCurrent() {
     case SCR_MARKET:      extrasDrawMarket(*C); break;
     case SCR_NEWS:        extrasDrawNews(*C); break;
     case SCR_SPORTS:      extrasDrawSports(*C); break;
+    case SCR_RADAR:       extrasDrawRadar(*C); break;
+    case SCR_QUAKE:       extrasDrawQuake(*C); break;
+    case SCR_CARGO:       extrasDrawCargo(*C); break;
     case SCR_TIMER:       drawTimer(); break;
     case SCR_CALC:      drawCalc(); break;
     case SCR_ASSISTANT: case SCR_FORECAST: case SCR_FRAME: case SCR_RADIO: drawNewPage(C->screen); break;

@@ -7,6 +7,7 @@
 #include "config.h"
 #include "data.h"
 #include "extras.h"
+#include "macro_img.h"
 #include "music.h"
 
 static WebServer server(80);
@@ -85,6 +86,22 @@ static void handleLogo(uint8_t slot) {
   }
 }
 
+static void handleMacroImg() {
+  if (!server.hasArg("plain")) {
+    server.send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  const int bank = server.hasArg("b") ? server.arg("b").toInt() : 0;
+  const int btn = server.hasArg("i") ? server.arg("i").toInt() : -1;
+  const String& body = server.arg("plain");
+  if (bank >= 0 && bank <= 1 && btn >= 0 && btn < 12 &&
+      macroImgSetBase64(static_cast<uint8_t>(bank), static_cast<uint8_t>(btn), body.c_str(), body.length())) {
+    server.send(200, "application/json", "{\"ok\":true}");
+  } else {
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"bad mimg\"}");
+  }
+}
+
 static void handleRoot() {
   String s = "ClawdPad\nip: " + WiFi.localIP().toString() +
              "\nstate updates: " + String(g_stateVersion) +
@@ -103,6 +120,7 @@ static void startServices() {
   server.on("/art", HTTP_POST, handleArt);
   server.on("/logo1", HTTP_POST, []() { handleLogo(0); });
   server.on("/logo2", HTTP_POST, []() { handleLogo(1); });
+  server.on("/mimg", HTTP_POST, handleMacroImg);
   server.on("/qr", HTTP_POST, handleQr);
   server.begin();
   servicesUp = true;
@@ -170,6 +188,20 @@ void netLoop() {
       } else if (serialBuf.startsWith("LOGO2:")) {
         if (extrasSetLogoBase64(1, serialBuf.c_str() + 6, serialBuf.length() - 6)) {
           Serial.println("{\"ok\":true,\"logo\":2}");
+        }
+      } else if (serialBuf.startsWith("MIMG:")) {
+        // Format: MIMG:<bank>:<btn>:<base64|CLR>
+        const int c1 = serialBuf.indexOf(':', 5);
+        const int c2 = (c1 > 5) ? serialBuf.indexOf(':', c1 + 1) : -1;
+        if (c1 > 5 && c2 > c1 + 1) {
+          const int bank = serialBuf.substring(5, c1).toInt();
+          const int btn = serialBuf.substring(c1 + 1, c2).toInt();
+          const char* b64 = serialBuf.c_str() + c2 + 1;
+          const size_t b64Len = serialBuf.length() - static_cast<size_t>(c2 + 1);
+          if (bank >= 0 && bank <= 1 && btn >= 0 && btn < 12 &&
+              macroImgSetBase64(static_cast<uint8_t>(bank), static_cast<uint8_t>(btn), b64, b64Len)) {
+            Serial.printf("{\"ok\":true,\"mimg\":%d}\n", btn);
+          }
         }
       } else if (serialBuf.startsWith("BEAT:")) {
         g_audioBeat = static_cast<uint8_t>(constrain(atoi(serialBuf.c_str() + 5), 0, 100));

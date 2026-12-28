@@ -78,6 +78,10 @@ VK_2 = 0x32
 VK_3 = 0x33
 VK_4 = 0x34
 VK_5 = 0x35
+VK_6 = 0x36
+VK_7 = 0x37
+VK_8 = 0x38
+VK_9 = 0x39
 
 HOTKEY_MAP = {
     1: (COMBO, VK_RIGHT, "next", "Ctrl+Shift+Alt+Sağ"),
@@ -115,6 +119,10 @@ HOTKEY_MAP = {
     33: (COMBO, VK_3, "news", "Ctrl+Shift+Alt+3"),
     34: (COMBO, VK_4, "screen_lock", "Ctrl+Shift+Alt+4 (Ekran Kilidi)"),
     35: (COMBO, VK_5, "orient_cycle", "Ctrl+Shift+Alt+5 (Yön Çevir)"),
+    36: (COMBO, VK_6, "radar", "Ctrl+Shift+Alt+6 (Uçak Radarı)"),
+    37: (COMBO, VK_7, "tasks", "Ctrl+Shift+Alt+7 (Görev Yöneticisi)"),
+    38: (COMBO, VK_8, "quake", "Ctrl+Shift+Alt+8 (Deprem Radarı)"),
+    39: (COMBO, VK_9, "cargo", "Ctrl+Shift+Alt+9 (Kargo Takip)"),
 }
 
 

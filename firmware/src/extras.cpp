@@ -1680,3 +1680,873 @@ bool extrasTouchNews(int x, int y, uint32_t now, const char*& toastOut) {
   }
   return false;
 }
+
+// ---------------------------------------------------------------------------
+//  Live Flight Radar Screen (SCR_RADAR)
+//  Customizable bg/plane/sweep colors + Off / Circle / Full-screen rotating sweep
+//  Full Landscape (320x240) + Portrait (240x320) parity with zero info loss.
+// ---------------------------------------------------------------------------
+static int8_t g_radarSel = 0;
+
+static uint16_t blend565(uint16_t fg, uint16_t bg, uint8_t alpha) {
+  const uint32_t inv = 255 - alpha;
+  const uint32_t fr = (fg >> 11) & 0x1F, fgG = (fg >> 5) & 0x3F, fb = fg & 0x1F;
+  const uint32_t br = (bg >> 11) & 0x1F, bgG = (bg >> 5) & 0x3F, bb = bg & 0x1F;
+  const uint32_t r = (fr * alpha + br * inv) / 255;
+  const uint32_t g = (fgG * alpha + bgG * inv) / 255;
+  const uint32_t b = (fb * alpha + bb * inv) / 255;
+  return static_cast<uint16_t>((r << 11) | (g << 5) | b);
+}
+
+static bool isLight565(uint16_t c) {
+  const int r = ((c >> 11) & 0x1F) * 255 / 31;
+  const int g = ((c >> 5) & 0x3F) * 255 / 63;
+  const int b = (c & 0x1F) * 255 / 31;
+  return ((r * 299 + g * 587 + b * 114) / 1000) > 145;
+}
+
+static void drawRingPoly(int cx, int cy, int r, int minX, int maxX, int minY, int maxY, uint16_t col) {
+  constexpr int N = 28;
+  int px = cx + r, py = cy;
+  for (int i = 1; i <= N; i++) {
+    const float a = (i * 6.2831853f) / N;
+    const int nx = cx + (int)roundf(cosf(a) * r);
+    const int ny = cy + (int)roundf(sinf(a) * r);
+    if (px >= minX && px <= maxX && nx >= minX && nx <= maxX &&
+        py >= minY && py <= maxY && ny >= minY && ny <= maxY) {
+      line(px, py, nx, ny, col);
+    }
+    px = nx;
+    py = ny;
+  }
+}
+
+static void drawRadarSweepRay(int cx, int cy, float rad, bool fullRect, int maxR,
+                              int minX, int maxX, int minY, int maxY, uint16_t col) {
+  const float dx = cosf(rad);
+  const float dy = sinf(rad);
+  float len = static_cast<float>(maxR);
+  if (fullRect) {
+    float tMax = 10000.0f;
+    if (dx > 0.001f) tMax = min(tMax, (maxX - cx) / dx);
+    else if (dx < -0.001f) tMax = min(tMax, (minX - cx) / dx);
+    if (dy > 0.001f) tMax = min(tMax, (maxY - cy) / dy);
+    else if (dy < -0.001f) tMax = min(tMax, (minY - cy) / dy);
+    len = max(1.0f, tMax);
+  }
+  const int ex = constrain(cx + (int)roundf(dx * len), minX, maxX);
+  const int ey = constrain(cy + (int)roundf(dy * len), minY, maxY);
+  line(cx, cy, ex, ey, col);
+}
+
+static void drawPlaneIcon(int px, int py, int hdgDeg, uint16_t col, bool big, bool darkOutline) {
+  const float rad = (hdgDeg - 90) * 0.01745329f;
+  const float dx = cosf(rad);
+  const float dy = sinf(rad);
+  const float sx = -dy;
+  const float sy = dx;
+  const float nose = big ? 6.0f : 4.8f;
+  const float tail = big ? 4.5f : 3.6f;
+  const float wing = big ? 5.6f : 4.5f;
+  const float wBack = big ? 1.5f : 1.1f;
+  const float tWing = big ? 2.5f : 2.0f;
+
+  auto drawAt = [&](int ox, int oy, uint16_t c) {
+    line((int)roundf(ox - tail * dx), (int)roundf(oy - tail * dy),
+         (int)roundf(ox + nose * dx), (int)roundf(oy + nose * dy), c);
+    const int wx0 = (int)roundf(ox + 0.8f * dx);
+    const int wy0 = (int)roundf(oy + 0.8f * dy);
+    line(wx0, wy0, (int)roundf(ox - wBack * dx + wing * sx), (int)roundf(oy - wBack * dy + wing * sy), c);
+    line(wx0, wy0, (int)roundf(ox - wBack * dx - wing * sx), (int)roundf(oy - wBack * dy - wing * sy), c);
+    const int tx = (int)roundf(ox - (tail - 0.8f) * dx);
+    const int ty = (int)roundf(oy - (tail - 0.8f) * dy);
+    line((int)roundf(tx + tWing * sx), (int)roundf(ty + tWing * sy),
+         (int)roundf(tx - tWing * sx), (int)roundf(ty - tWing * sy), c);
+  };
+
+  if (darkOutline) {
+    const uint16_t ol = rgb(0x14181F);
+    drawAt(px + 1, py, ol);
+    drawAt(px - 1, py, ol);
+    drawAt(px, py + 1, ol);
+    drawAt(px, py - 1, ol);
+  }
+  drawAt(px, py, col);
+}
+
+static char g_radarToastBuf[48] = "";
+
+struct RadarLayout {
+  bool showHeader;
+  bool showInfo;
+  bool showFooter;
+  int rx, ry, rw, rh;
+  int ty, th;
+  int footY;
+};
+
+static RadarLayout calcRadarLayout(const char* uiMode, bool port) {
+  RadarLayout lo;
+  lo.showHeader = true;
+  lo.showInfo = true;
+  lo.showFooter = true;
+  if (!strcmp(uiMode, "fullscreen")) {
+    lo.showHeader = false; lo.showInfo = false; lo.showFooter = false;
+  } else if (!strcmp(uiMode, "header_only")) {
+    lo.showHeader = true; lo.showInfo = false; lo.showFooter = false;
+  } else if (!strcmp(uiMode, "no_footer")) {
+    lo.showHeader = true; lo.showInfo = true; lo.showFooter = false;
+  } else if (!strcmp(uiMode, "info_only")) {
+    lo.showHeader = false; lo.showInfo = true; lo.showFooter = false;
+  } else if (!strcmp(uiMode, "no_info")) {
+    lo.showHeader = true; lo.showInfo = false; lo.showFooter = true;
+  }
+
+  lo.footY = port ? 272 : 194;
+  lo.th = port ? 46 : 28;
+  const int fullBleed = (!lo.showHeader && !lo.showInfo && !lo.showFooter);
+  lo.rx = fullBleed ? 0 : 8;
+  lo.rw = fullBleed ? W : (W - 16);
+  lo.ry = lo.showHeader ? (port ? 26 : 24) : (fullBleed ? 0 : 6);
+  int bottomY = lo.showFooter ? (lo.footY - 4) : (fullBleed ? H : (H - 6));
+  if (lo.showInfo) {
+    lo.ty = bottomY - lo.th;
+    bottomY = lo.ty - 4;
+  } else {
+    lo.ty = 0;
+  }
+  lo.rh = max(48, bottomY - lo.ry);
+  return lo;
+}
+
+void extrasDrawRadar(const UiCtx& ctx) {
+  JsonObjectConst rd = g_state["radar"];
+  const char* lbl = jstr(rd["lbl"], trEn("İstanbul", "Istanbul"));
+  const int totalCnt = rd["cnt"] | 0;
+  JsonArrayConst planes = rd["p"].as<JsonArrayConst>();
+  const int pCount = planes.isNull() ? 0 : min<int>(16, planes.size());
+  if (pCount > 0 && g_radarSel >= pCount) g_radarSel = 0;
+
+  // Dynamic theme colors, ring/grid/label toggles & UI layout mode from Studio
+  const uint16_t radarBg = jcolor(rd["bg"], rgb(0x0D0D0F));
+  const uint16_t planeBaseCol = jcolor(rd["pc"], rgb(0xFFDD00));
+  const uint16_t sweepCol = jcolor(rd["sc"], C_GREEN);
+  const char* sweepMode = jstr(rd["sw"], "circle");
+  const bool sweepFull = !strcmp(sweepMode, "full");
+  const bool sweepOn = sweepFull || !strcmp(sweepMode, "circle");
+  const bool showRings = rd["sr"].isNull() ? true : (rd["sr"] | true);
+  const bool showGrid = rd["sg"].isNull() ? true : (rd["sg"] | true);
+  const bool showLabels = rd["sl"].isNull() ? true : (rd["sl"] | true);
+  const char* uiMode = jstr(rd["ui"], "full_ui");
+  const bool lightBg = isLight565(radarBg);
+
+  const uint16_t contrastInk = lightBg ? rgb(0x16202A) : rgb(0xF5F5F7);
+  const uint16_t gridCol = blend565(contrastInk, radarBg, lightBg ? 36 : 28);
+  const uint16_t ringCol = rd["rc"].is<const char*>() ? jcolor(rd["rc"], blend565(sweepCol, radarBg, 72))
+                                                      : blend565(sweepOn ? sweepCol : contrastInk, radarBg, lightBg ? 72 : 58);
+  const uint16_t borderCol = blend565(showRings ? ringCol : (sweepOn ? sweepCol : contrastInk), radarBg, 115);
+  const uint16_t cardCol = blend565(contrastInk, radarBg, 130);
+  const uint16_t selAccent = lightBg ? rgb(0xD97706) : planeBaseCol;
+
+  const bool port = isPortrait();
+  const RadarLayout lo = calcRadarLayout(uiMode, port);
+
+  if (lo.showHeader) {
+    char hdr[40];
+    snprintf(hdr, sizeof(hdr), "%s · %s", L().radarTitle, lbl);
+    drawTopHeader(ctx, hdr, rgb(0xFFDD00));
+  }
+
+  const int rx = lo.rx, ry = lo.ry, rw = lo.rw, rh = lo.rh;
+  const int cx = rx + rw / 2;
+  const int cy = ry + rh / 2;
+  const bool fullBleed = (!lo.showHeader && !lo.showInfo && !lo.showFooter);
+
+  // Radar viewport background
+  if (fullBleed) rect(rx, ry, rw, rh, radarBg);
+  else rrect(rx, ry, rw, rh, 8, radarBg);
+
+  // Optional lat/lon grid sectors
+  if (showGrid) {
+    for (int i = 1; i < 4; i++) {
+      const int gx = rx + (rw * i) / 4;
+      line(gx, ry + 2, gx, ry + rh - 3, gridCol);
+    }
+    for (int j = 1; j < 3; j++) {
+      const int gy = ry + (rh * j) / 3;
+      line(rx + 2, gy, rx + rw - 3, gy, gridCol);
+    }
+  }
+
+  // Optional customizable concentric range rings
+  const int maxR = min(rw, rh) / 2 - 6;
+  if (showRings && maxR > 16) {
+    drawRingPoly(cx, cy, maxR / 2, rx + 2, rx + rw - 2, ry + 2, ry + rh - 2, ringCol);
+    drawRingPoly(cx, cy, maxR, rx + 2, rx + rw - 2, ry + 2, ry + rh - 2, ringCol);
+  }
+
+  // Movie-style rotating radar sweep with 7-ray fading phosphor afterglow
+  if (sweepOn) {
+    const float headDeg = static_cast<float>((millis() / 16UL) % 360UL);
+    static const uint8_t TRAIL_ALPHA[7] = {255, 195, 145, 105, 72, 46, 24};
+    for (int k = 6; k >= 0; k--) {
+      const float aRad = (headDeg - k * 4.5f) * 0.01745329f;
+      const uint16_t rCol = blend565(sweepCol, radarBg, TRAIL_ALPHA[k]);
+      drawRadarSweepRay(cx, cy, aRad, sweepFull, maxR,
+                        rx + 2, rx + rw - 3, ry + 2, ry + rh - 3, rCol);
+    }
+    circle(cx, cy, 2, sweepCol);
+  }
+
+  // Cardinal indicators + subtle count pill (omitted in pure fullscreen unless grid/rings active)
+  if (!fullBleed || showGrid || showRings) {
+    textC(cx, ry + 11, "N", F_SMALL, cardCol);
+    textC(cx, ry + rh - 4, "S", F_SMALL, cardCol);
+    text(rx + 5, cy + 3, "W", F_SMALL, cardCol);
+    textR(rx + rw - 5, cy + 3, "E", F_SMALL, cardCol);
+  }
+
+  if (!fullBleed) {
+    char cntBuf[16];
+    snprintf(cntBuf, sizeof(cntBuf), "%d", totalCnt);
+    rrect(rx + rw - 34, ry + 4, 28, 14, 4, blend565(contrastInk, radarBg, 35));
+    textC(rx + rw - 20, ry + 14, cntBuf, F_SMALL, lightBg ? contrastInk : planeBaseCol);
+  }
+
+  // Draw planes
+  int selPx = -1, selPy = -1;
+  for (int i = 0; i < pCount; i++) {
+    JsonObjectConst pl = planes[i];
+    const int nx = constrain(pl["x"] | 500, 0, 1000);
+    const int ny = constrain(pl["y"] | 500, 0, 1000);
+    const int hdg = pl["h"] | 0;
+    const int px = rx + 10 + (nx * (rw - 20)) / 1000;
+    const int py = ry + 12 + (ny * (rh - 24)) / 1000;
+    const bool isSel = (i == g_radarSel) && (lo.showInfo || pCount > 0);
+    const uint16_t col = planeBaseCol;
+
+    if (isSel && lo.showInfo) {
+      selPx = px;
+      selPy = py;
+      drawRingPoly(px, py, 9, rx + 2, rx + rw - 2, ry + 2, ry + rh - 2, lightBg ? contrastInk : selAccent);
+    }
+    drawPlaneIcon(px, py, hdg, col, isSel && lo.showInfo, lightBg);
+
+    const char* cs = jstr(pl["cs"], "");
+    if (showLabels && *cs && ((isSel && lo.showInfo) || i < 4)) {
+      if (!isSel && selPx >= 0 && abs(px - selPx) < 42 && abs(py - selPy) < 14) continue;
+      const int tx = (px > rx + rw - 54) ? (px - 44) : (px + 8);
+      const int ty = constrain(py + 3, ry + 12, ry + rh - 5);
+      const uint16_t lblCol = (isSel && lo.showInfo) ? (lightBg ? contrastInk : planeBaseCol)
+                                                     : blend565(contrastInk, radarBg, 210);
+      textFit(tx, ty, cs, F_SMALL, lblCol, 44);
+    }
+  }
+  if (!fullBleed) rrectLine(rx, ry, rw, rh, 8, borderCol);
+
+  // Optional Selected plane telemetry bar
+  if (lo.showInfo) {
+    const int ty = lo.ty;
+    const int th = lo.th;
+    rrect(rx, ty, rw, th, 7, C_PANEL);
+    rrectLine(rx, ty, rw, th, 7, pCount > 0 ? rgb(0xFFDD00) : C_TRACK);
+
+    if (pCount > 0) {
+      JsonObjectConst sp = planes[g_radarSel];
+      const char* cs = jstr(sp["cs"], "---");
+      const char* tp = jstr(sp["t"], "");
+      const char* orig = jstr(sp["o"], "");
+      const char* dest = jstr(sp["d"], "");
+      const int alt = sp["a"] | 0;
+      const int spd = sp["s"] | 0;
+      const int hdg = sp["h"] | 0;
+
+      char leftInfo[44];
+      if (*orig && *dest) {
+        if (*tp) snprintf(leftInfo, sizeof(leftInfo), "%s · %s · %s>%s", cs, tp, orig, dest);
+        else snprintf(leftInfo, sizeof(leftInfo), "%s · %s>%s", cs, orig, dest);
+      } else if (*tp) {
+        snprintf(leftInfo, sizeof(leftInfo), "%s · %s", cs, tp);
+      } else {
+        strlcpy(leftInfo, cs, sizeof(leftInfo));
+      }
+
+      char rightInfo[32];
+      if (alt >= 1000) snprintf(rightInfo, sizeof(rightInfo), "%.1fk ft · %dkt", alt / 1000.0f, spd);
+      else snprintf(rightInfo, sizeof(rightInfo), "%dft · %dkt", alt, spd);
+
+      if (port) {
+        textFit(rx + 8, ty + 18, leftInfo, F_BODY_B, rgb(0xFFDD00), rw - 16);
+        char sub2[40];
+        snprintf(sub2, sizeof(sub2), "%s · %d° (%d/%d)", rightInfo, hdg, g_radarSel + 1, pCount);
+        textFit(rx + 8, ty + 36, sub2, F_SMALL, C_CYAN, rw - 16);
+      } else {
+        textFit(rx + 8, ty + 18, leftInfo, F_BODY_B, rgb(0xFFDD00), 184);
+        textR(rx + rw - 8, ty + 18, rightInfo, F_SMALL, C_CYAN);
+      }
+    } else {
+      const char* err = jstr(rd["err"], "");
+      const char* msg = *err ? err : trEn("Bölgede uçak yok · Studio'dan bölge seç", "No flights in zone · Pick zone in Studio");
+      textFit(rx + 8, ty + (port ? 26 : 18), msg, F_SMALL, C_MUTED, rw - 16);
+    }
+  }
+
+  // Optional Footer
+  if (lo.showFooter) {
+    if (port) {
+      rrect(8, 272, 64, 36, 8, C_ROW); textC(40, 294, "<", F_BODY_B, C_MUTED);
+      rrect(76, 272, 88, 36, 8, C_ROW_SEL); rrectLine(76, 272, 88, 36, 8, rgb(0xFFDD00));
+      textC(120, 294, trEn("Yenile", "Refresh"), F_LABEL, rgb(0xFFDD00));
+      rrect(168, 272, 64, 36, 8, C_ROW); textC(200, 294, ">", F_BODY_B, C_TEXT);
+    } else {
+      rrect(8, 194, 96, 32, 8, C_ROW);
+      textC(56, 214, trEn("< Önceki", "< Prev"), F_LABEL, C_MUTED);
+      rrect(110, 194, 100, 32, 8, C_ROW_SEL);
+      rrectLine(110, 194, 100, 32, 8, rgb(0xFFDD00));
+      textC(160, 214, trEn("Yenile", "Refresh"), F_LABEL, rgb(0xFFDD00));
+      rrect(216, 194, 96, 32, 8, C_ROW);
+      textC(264, 214, trEn("Sonraki >", "Next >"), F_LABEL, C_TEXT);
+    }
+  }
+}
+
+bool extrasTouchRadar(int x, int y, uint32_t now, const char*& toastOut) {
+  (void)now;
+  const bool port = isPortrait();
+  const char* uiMode = jstr(g_state["radar"]["ui"], "full_ui");
+  const RadarLayout lo = calcRadarLayout(uiMode, port);
+
+  if (lo.showFooter) {
+    const int footY = port ? 270 : 192;
+    if (y >= footY) {
+      const int midL = port ? 74 : 108;
+      const int midR = port ? 166 : 214;
+      if (x >= midL && x < midR) {
+        Serial.println("{\"ev\":\"radar_refresh\"}");
+        toastOut = trEn("Radar yenileniyor...", "Refreshing radar...");
+        return true;
+      }
+      return false;
+    }
+  } else {
+    // Footer hidden: allow clean prev/next screen navigation via far-left / far-right edge taps
+    if (x < 34 || x >= W - 34) return false;
+  }
+
+  JsonArrayConst planes = g_state["radar"]["p"].as<JsonArrayConst>();
+  const int pCount = planes.isNull() ? 0 : min<int>(16, planes.size());
+  if (pCount <= 0) return true;
+
+  if (y >= lo.ry && y <= lo.ry + lo.rh) {
+    int bestIdx = -1;
+    int32_t bestD2 = 999999;
+    for (int i = 0; i < pCount; i++) {
+      JsonObjectConst pl = planes[i];
+      const int px = lo.rx + 10 + (constrain(pl["x"] | 500, 0, 1000) * (lo.rw - 20)) / 1000;
+      const int py = lo.ry + 12 + (constrain(pl["y"] | 500, 0, 1000) * (lo.rh - 24)) / 1000;
+      const int32_t d2 = (int32_t)(x - px) * (x - px) + (int32_t)(y - py) * (y - py);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0) {
+      if (bestIdx == g_radarSel && pCount > 1) g_radarSel = (int8_t)((g_radarSel + 1) % pCount);
+      else g_radarSel = (int8_t)bestIdx;
+      // In info-less modes, briefly show selected plane details in a toast on tap
+      if (!lo.showInfo) {
+        JsonObjectConst sp = planes[g_radarSel];
+        const char* cs = jstr(sp["cs"], "---");
+        const char* orig = jstr(sp["o"], "");
+        const char* dest = jstr(sp["d"], "");
+        const int alt = sp["a"] | 0;
+        const int spd = sp["s"] | 0;
+        if (*orig && *dest) snprintf(g_radarToastBuf, sizeof(g_radarToastBuf), "%s %s>%s %.0fk %dkt", cs, orig, dest, alt / 1000.0f, spd);
+        else snprintf(g_radarToastBuf, sizeof(g_radarToastBuf), "%s · %.1fk ft · %dkt", cs, alt / 1000.0f, spd);
+        toastOut = g_radarToastBuf;
+      }
+    }
+    return true;
+  }
+
+  g_radarSel = (int8_t)((g_radarSel + 1) % pCount);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+//  Mini Task Manager Screen (SCR_TASKS)
+// ---------------------------------------------------------------------------
+static uint8_t g_taskSortMode = 0; // 0=Peak-Dominant (CPU/RAM), 1=CPU, 2=RAM
+
+static void fmtMemMb(int mb, char* out, size_t cap) {
+  if (mb >= 1024) snprintf(out, cap, "%.1fG", mb / 1024.0f);
+  else snprintf(out, cap, "%dM", mb);
+}
+
+void extrasDrawTasks(const UiCtx& ctx) {
+  JsonObjectConst tk = g_state["tasks"];
+  JsonArrayConst apps = tk["apps"].as<JsonArrayConst>();
+  const int rawCnt = apps.isNull() ? 0 : min<int>(10, apps.size());
+
+  // Build sorted index list according to active view mode
+  int order[10];
+  for (int i = 0; i < rawCnt; i++) order[i] = i;
+  if (g_taskSortMode == 1 || g_taskSortMode == 2) {
+    for (int i = 0; i < rawCnt - 1; i++) {
+      for (int j = i + 1; j < rawCnt; j++) {
+        const float vi = (g_taskSortMode == 1) ? (apps[order[i]]["c"] | 0.0f) : (apps[order[i]]["r"] | 0.0f);
+        const float vj = (g_taskSortMode == 1) ? (apps[order[j]]["c"] | 0.0f) : (apps[order[j]]["r"] | 0.0f);
+        if (vj > vi) {
+          int tmp = order[i];
+          order[i] = order[j];
+          order[j] = tmp;
+        }
+      }
+    }
+  }
+
+  drawTopHeader(ctx, L().tasksTitle, C_CYAN);
+  const bool port = isPortrait();
+  const char* modeLbl = (g_taskSortMode == 0) ? trEn("Karma (CPU/RAM)", "Peak (CPU/RAM)")
+                       : (g_taskSortMode == 1 ? trEn("Sıra: CPU", "Sort: CPU")
+                                              : trEn("Sıra: RAM", "Sort: RAM"));
+
+  if (port) {
+    text(10, 36, trEn("EN YÜKSEK YÜK", "TOP LOAD"), F_SMALL, C_MUTED);
+    textR(230, 36, modeLbl, F_SMALL, C_AMBER);
+    const int showN = min(6, rawCnt);
+    if (showN == 0) {
+      textC(120, 145, trEn("Veri bekleniyor...", "Waiting for data..."), F_BODY, C_MUTED);
+    }
+    for (int i = 0; i < showN; i++) {
+      JsonObjectConst a = apps[order[i]];
+      const int ry = 42 + i * 37;
+      const float cpu = a["c"] | 0.0f;
+      const float ram = a["r"] | 0.0f;
+      const int mb = a["mb"] | 0;
+      const char* dom = jstr(a["d"], "cpu");
+      const char* name = jstr(a["n"], "App");
+      const uint16_t accent = (!strcmp(dom, "both")) ? C_RED
+                            : (!strcmp(dom, "cpu") ? (cpu >= 70.0f ? C_RED : C_AMBER)
+                                                   : (ram >= 45.0f ? C_PURPLE : C_CYAN));
+
+      rrect(8, ry, 224, 34, 6, C_ROW);
+      rrect(8, ry + 3, 3, 28, 1, accent);
+      textFit(16, ry + 14, name, F_BODY_B, C_TEXT, 146);
+      char mbBuf[12], cBuf[16], rBuf[16];
+      fmtMemMb(mb, mbBuf, sizeof(mbBuf));
+      textR(226, ry + 14, mbBuf, F_SMALL, C_MUTED);
+
+      snprintf(cBuf, sizeof(cBuf), L().percentFirst ? "CPU %%%.0f" : "CPU %.0f%%", cpu);
+      snprintf(rBuf, sizeof(rBuf), L().percentFirst ? "RAM %%%.0f" : "RAM %.0f%%", ram);
+      text(16, ry + 28, cBuf, F_SMALL, cpu >= 60.0f ? C_RED : (cpu >= 20.0f ? C_AMBER : C_SOFT));
+      text(84, ry + 28, rBuf, F_SMALL, ram >= 45.0f ? C_PURPLE : (ram >= 15.0f ? C_CYAN : C_SOFT));
+      const int peak = constrain((int)roundf(max(cpu, ram)), 0, 100);
+      bar(154, ry + 23, 72, 4, peak, accent, C_TRACK);
+    }
+
+    rrect(8, 272, 56, 36, 8, C_ROW); textC(36, 294, "<", F_BODY_B, C_MUTED);
+    rrect(68, 272, 104, 36, 8, C_ROW_SEL); rrectLine(68, 272, 104, 36, 8, C_CYAN);
+    textC(120, 294, modeLbl, F_SMALL, C_CYAN);
+    rrect(176, 272, 56, 36, 8, C_ROW); textC(204, 294, ">", F_BODY_B, C_TEXT);
+    return;
+  }
+
+  // Landscape 320x240: crisp 5-row task monitor
+  text(14, 36, trEn("UYGULAMA", "APPLICATION"), F_SMALL, C_MUTED);
+  textR(194, 36, "CPU", F_SMALL, C_AMBER);
+  textR(252, 36, "RAM", F_SMALL, C_CYAN);
+  textR(306, 36, trEn("BELLEK", "MEM"), F_SMALL, C_MUTED);
+
+  const int showN = min(5, rawCnt);
+  if (showN == 0) {
+    textC(160, 114, trEn("Görev verisi bekleniyor...", "Waiting for task data..."), F_BODY, C_MUTED);
+  }
+  for (int i = 0; i < showN; i++) {
+    JsonObjectConst a = apps[order[i]];
+    const int ry = 42 + i * 29;
+    const float cpu = a["c"] | 0.0f;
+    const float ram = a["r"] | 0.0f;
+    const int mb = a["mb"] | 0;
+    const char* dom = jstr(a["d"], "cpu");
+    const char* name = jstr(a["n"], "App");
+    const uint16_t accent = (!strcmp(dom, "both")) ? C_RED
+                          : (!strcmp(dom, "cpu") ? (cpu >= 70.0f ? C_RED : C_AMBER)
+                                                 : (ram >= 45.0f ? C_PURPLE : C_CYAN));
+
+    rrect(8, ry, 304, 26, 6, C_ROW);
+    rrect(8, ry + 3, 3, 20, 1, accent);
+    textFit(16, ry + 17, name, F_BODY_B, C_TEXT, 134);
+
+    char cBuf[12], rBuf[12], mbBuf[12];
+    snprintf(cBuf, sizeof(cBuf), L().percentFirst ? "%%%.0f" : "%.0f%%", cpu);
+    snprintf(rBuf, sizeof(rBuf), L().percentFirst ? "%%%.0f" : "%.0f%%", ram);
+    fmtMemMb(mb, mbBuf, sizeof(mbBuf));
+
+    const uint16_t cCol = cpu >= 70.0f ? C_RED : (cpu >= 25.0f ? C_AMBER : C_SOFT);
+    const uint16_t rCol = ram >= 50.0f ? C_RED : (ram >= 15.0f ? C_CYAN : C_SOFT);
+    textR(194, ry + 17, cBuf, F_BODY_B, cCol);
+    textR(252, ry + 17, rBuf, F_BODY_B, rCol);
+    textR(306, ry + 17, mbBuf, F_SMALL, C_MUTED);
+
+    // Subtle peak-pressure progress strip along bottom of row
+    const int peak = constrain((int)roundf(max(cpu, ram)), 0, 100);
+    const int bw = (292 * peak) / 100;
+    if (bw > 2) rect(14, ry + 23, bw, 2, accent);
+  }
+
+  rrect(8, 194, 88, 32, 8, C_ROW);
+  textC(52, 214, trEn("< Önceki", "< Prev"), F_LABEL, C_MUTED);
+  rrect(102, 194, 116, 32, 8, C_ROW_SEL);
+  rrectLine(102, 194, 116, 32, 8, C_CYAN);
+  textC(160, 214, modeLbl, F_SMALL, C_CYAN);
+  rrect(224, 194, 88, 32, 8, C_ROW);
+  textC(268, 214, trEn("Sonraki >", "Next >"), F_LABEL, C_TEXT);
+}
+
+bool extrasTouchTasks(int x, int y, uint32_t now, const char*& toastOut) {
+  (void)now;
+  const bool port = isPortrait();
+  const int footY = port ? 270 : 192;
+  if (y >= footY) {
+    const int midL = port ? 66 : 100;
+    const int midR = port ? 174 : 222;
+    if (x >= midL && x < midR) {
+      g_taskSortMode = (uint8_t)((g_taskSortMode + 1) % 3);
+      toastOut = (g_taskSortMode == 0) ? trEn("Sıralama: Karma (CPU/RAM)", "Sort: Peak (CPU/RAM)")
+               : (g_taskSortMode == 1 ? trEn("Sıralama: Sadece CPU", "Sort: CPU Only")
+                                      : trEn("Sıralama: Sadece RAM", "Sort: RAM Only"));
+      return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+//  Earthquake Radar Screen (SCR_QUAKE — M >= 3.5 AFAD / Kandilli / USGS)
+//  Full Landscape (320x240) + Portrait (240x320) parity with zero info loss.
+// ---------------------------------------------------------------------------
+static int8_t g_quakePopup = -1;
+
+static uint16_t quakeMagColor(float mag) {
+  if (mag >= 5.0f) return C_RED;
+  if (mag >= 4.0f) return C_AMBER;
+  return rgb(0xFFDD00);
+}
+
+void extrasDrawQuake(const UiCtx& ctx) {
+  JsonObjectConst qk = g_state["quake"];
+  const float minMag = qk["min"] | 3.5f;
+  const char* src = jstr(qk["src"], "AFAD");
+  const int cnt = qk["cnt"] | 0;
+  JsonArrayConst items = qk["items"].as<JsonArrayConst>();
+  const int n = items.isNull() ? 0 : min<int>(8, items.size());
+
+  char hdr[40];
+  snprintf(hdr, sizeof(hdr), "%s · M>=%.1f", L().quakeTitle, minMag);
+  drawTopHeader(ctx, hdr, C_RED);
+
+  const bool port = isPortrait();
+  const int showN = min(5, n);
+
+  // Sub-header strip (source + count)
+  char meta[44];
+  snprintf(meta, sizeof(meta), "%s · %d %s", src, cnt, trEn("kayıt", "events"));
+  text(10, 35, meta, F_SMALL, C_MUTED);
+  textR(W - 10, 35, jstr(qk["upd"], "--:--"), F_SMALL, C_SOFT);
+
+  if (showN == 0) {
+    const char* err = jstr(qk["err"], "");
+    textC(W / 2, port ? 150 : 114,
+          *err ? err : trEn("M>=3.5 deprem kaydı yok", "No M>=3.5 quakes found"),
+          F_BODY, C_MUTED);
+  } else if (port) {
+    // Portrait 240x320: 5 rich 2-line rows (zero info loss: mag, full loc, depth, dt, ago)
+    for (int i = 0; i < showN; i++) {
+      JsonObjectConst it = items[i];
+      const int ry = 42 + i * 44;
+      const float mag = it["m"] | 0.0f;
+      const float dep = it["dep"] | 0.0f;
+      const char* loc = jstr(it["loc"], "-");
+      const char* dt = jstr(it["dt"], jstr(it["t"], "--"));
+      const char* ago = jstr(it["ago"], "");
+      const uint16_t mc = quakeMagColor(mag);
+
+      rrect(8, ry, 224, 40, 7, C_ROW);
+      rrect(12, ry + 5, 36, 30, 6, mag >= 5.0f ? rgb(0x451218) : (mag >= 4.0f ? rgb(0x3D260A) : rgb(0x2E280B)));
+      rrectLine(12, ry + 5, 36, 30, 6, mc);
+      char mBuf[10];
+      snprintf(mBuf, sizeof(mBuf), "%.1f", mag);
+      textC(30, ry + 25, mBuf, F_BODY_B, mc);
+
+      textFit(54, ry + 17, loc, F_BODY_B, C_TEXT, 172);
+      char sub[40];
+      snprintf(sub, sizeof(sub), "%.1fkm · %s", dep, dt);
+      textFit(54, ry + 33, sub, F_SMALL, C_MUTED, 128);
+      textR(226, ry + 33, ago, F_SMALL, C_CYAN);
+    }
+  } else {
+    // Landscape 320x240: 5 crisp rows
+    for (int i = 0; i < showN; i++) {
+      JsonObjectConst it = items[i];
+      const int ry = 42 + i * 29;
+      const float mag = it["m"] | 0.0f;
+      const float dep = it["dep"] | 0.0f;
+      const char* loc = jstr(it["loc"], "-");
+      const char* ago = jstr(it["ago"], jstr(it["t"], "--"));
+      const uint16_t mc = quakeMagColor(mag);
+
+      rrect(8, ry, 304, 26, 6, C_ROW);
+      rrect(11, ry + 3, 34, 20, 5, mag >= 5.0f ? rgb(0x451218) : (mag >= 4.0f ? rgb(0x3D260A) : rgb(0x2E280B)));
+      rrectLine(11, ry + 3, 34, 20, 5, mc);
+      char mBuf[10];
+      snprintf(mBuf, sizeof(mBuf), "%.1f", mag);
+      textC(28, ry + 17, mBuf, F_LABEL, mc);
+
+      textFit(51, ry + 17, loc, F_BODY_B, C_TEXT, 162);
+      char dBuf[16];
+      snprintf(dBuf, sizeof(dBuf), "%.1fkm", dep);
+      textR(260, ry + 17, dBuf, F_SMALL, C_MUTED);
+      textR(306, ry + 17, ago, F_SMALL, C_CYAN);
+    }
+  }
+
+  // Full detail popup on row tap (both Landscape & Portrait)
+  if (g_quakePopup >= 0 && g_quakePopup < n) {
+    JsonObjectConst it = items[g_quakePopup];
+    const float mag = it["m"] | 0.0f;
+    const float dep = it["dep"] | 0.0f;
+    const float lat = it["lat"] | 0.0f;
+    const float lon = it["lon"] | 0.0f;
+    const char* loc = jstr(it["loc"], "-");
+    const char* dt = jstr(it["dt"], "--");
+    const char* ago = jstr(it["ago"], "");
+    const uint16_t mc = quakeMagColor(mag);
+
+    const int px = port ? 12 : 16;
+    const int py = port ? 68 : 44;
+    const int pw = W - px * 2;
+    const int ph = port ? 174 : 138;
+    rrect(px, py, pw, ph, 10, rgb(0x131722));
+    rrectLine(px, py, pw, ph, 10, mc);
+
+    char title[40];
+    snprintf(title, sizeof(title), "M %.1f · %s", mag, src);
+    text(px + 10, py + 22, title, F_MED, mc);
+    textR(px + pw - 10, py + 22, ago, F_SMALL, C_CYAN);
+
+    textWrap(px + 10, py + 44, loc, F_BODY_B, C_TEXT, pw - 20, 17, 2);
+
+    char line1[44], line2[44];
+    snprintf(line1, sizeof(line1), trEn("Derinlik: %.1f km · %s", "Depth: %.1f km · %s"), dep, dt);
+    snprintf(line2, sizeof(line2), trEn("Koordinat: %.2f°N, %.2f°E", "Coords: %.2f°N, %.2f°E"), lat, lon);
+    textFit(px + 10, py + (port ? 104 : 90), line1, F_SMALL, C_SOFT, pw - 20);
+    textFit(px + 10, py + (port ? 124 : 108), line2, F_SMALL, C_MUTED, pw - 20);
+    textC(W / 2, py + ph - 12, trEn("Kapatmak için dokun", "Tap to close"), F_SMALL, C_AMBER);
+  }
+
+  // Footer
+  if (port) {
+    rrect(8, 272, 64, 36, 8, C_ROW); textC(40, 294, "<", F_BODY_B, C_MUTED);
+    rrect(76, 272, 88, 36, 8, C_ROW_SEL); rrectLine(76, 272, 88, 36, 8, C_RED);
+    textC(120, 294, trEn("Yenile", "Refresh"), F_LABEL, C_RED);
+    rrect(168, 272, 64, 36, 8, C_ROW); textC(200, 294, ">", F_BODY_B, C_TEXT);
+  } else {
+    rrect(8, 194, 96, 32, 8, C_ROW); textC(56, 214, trEn("< Önceki", "< Prev"), F_LABEL, C_MUTED);
+    rrect(110, 194, 100, 32, 8, C_ROW_SEL); rrectLine(110, 194, 100, 32, 8, C_RED);
+    textC(160, 214, trEn("Yenile", "Refresh"), F_LABEL, C_RED);
+    rrect(216, 194, 96, 32, 8, C_ROW); textC(264, 214, trEn("Sonraki >", "Next >"), F_LABEL, C_TEXT);
+  }
+}
+
+bool extrasTouchQuake(int x, int y, uint32_t now, const char*& toastOut) {
+  (void)now;
+  if (g_quakePopup >= 0) {
+    g_quakePopup = -1;
+    return true;
+  }
+  const bool port = isPortrait();
+  const int footY = port ? 270 : 192;
+  if (y >= footY) {
+    const int midL = port ? 74 : 108;
+    const int midR = port ? 166 : 214;
+    if (x >= midL && x < midR) {
+      Serial.println("{\"ev\":\"quake_refresh\"}");
+      toastOut = trEn("Deprem verisi yenileniyor...", "Refreshing quakes...");
+      return true;
+    }
+    return false;
+  }
+  JsonArrayConst items = g_state["quake"]["items"].as<JsonArrayConst>();
+  const int n = items.isNull() ? 0 : min<int>(5, items.size());
+  if (n <= 0) return true;
+  const int rowH = port ? 44 : 29;
+  const int idx = (y - 42) / rowH;
+  if (idx >= 0 && idx < n) {
+    g_quakePopup = static_cast<int8_t>(idx);
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+//  Cargo & Package Tracker Screen (SCR_CARGO)
+//  Full Landscape (320x240) + Portrait (240x320) parity with zero info loss.
+// ---------------------------------------------------------------------------
+static uint8_t g_cargoIdx = 0;
+
+static void drawCargoStepper(int x, int y, int w, int stage, uint16_t accent) {
+  static const char* ST_TR[4] = {"Hazır", "Yolda", "Dağıtım", "Teslim"};
+  static const char* ST_EN[4] = {"Prep", "Transit", "Out", "Done"};
+  const int pad = 22;
+  const int span = w - pad * 2;
+  const int cy = y + 12;
+  for (int i = 0; i < 3; i++) {
+    const int x0 = x + pad + (span * i) / 3;
+    const int x1 = x + pad + (span * (i + 1)) / 3;
+    const uint16_t lc = (stage > i) ? C_GREEN : C_TRACK;
+    rect(x0, cy - 2, x1 - x0, 4, lc);
+  }
+  for (int i = 0; i < 4; i++) {
+    const int cx = x + pad + (span * i) / 3;
+    const bool done = (stage > i);
+    const bool active = (stage == i);
+    const uint16_t cc = active ? (stage == 3 ? C_GREEN : accent) : (done ? C_GREEN : C_TRACK);
+    circle(cx, cy, active ? 7 : 5, cc);
+    if (active) circle(cx, cy, 3, C_BG);
+    const char* lbl = L().percentFirst ? ST_TR[i] : ST_EN[i];
+    textC(cx, y + 32, lbl, F_SMALL, active ? C_TEXT : (done ? C_GREEN : C_MUTED));
+  }
+}
+
+void extrasDrawCargo(const UiCtx& ctx) {
+  JsonObjectConst cg = g_state["cargo"];
+  JsonArrayConst items = cg["items"].as<JsonArrayConst>();
+  const int cnt = items.isNull() ? 0 : min<int>(12, items.size());
+  if (cnt > 0 && g_cargoIdx >= cnt) g_cargoIdx = 0;
+
+  char hdr[40];
+  if (cnt > 0) snprintf(hdr, sizeof(hdr), "%s · %u/%d", L().cargoTitle, g_cargoIdx + 1, cnt);
+  else strlcpy(hdr, L().cargoTitle, sizeof(hdr));
+  drawTopHeader(ctx, hdr, C_AMBER);
+
+  const bool port = isPortrait();
+
+  if (cnt == 0) {
+    rrect(10, port ? 68 : 48, W - 20, port ? 154 : 122, 10, C_PANEL);
+    rrectLine(10, port ? 68 : 48, W - 20, port ? 154 : 122, 10, C_TRACK);
+    textC(W / 2, port ? 126 : 94, trEn("Takip edilen kargo yok", "No tracked packages"), F_BODY_B, C_TEXT);
+    textC(W / 2, port ? 154 : 118, trEn("PC Studio > Kargo Takip", "PC Studio > Package Tracker"), F_SMALL, C_AMBER);
+    textC(W / 2, port ? 174 : 138, trEn("bölümünden takip kodu ekle", "add a tracking code there"), F_SMALL, C_MUTED);
+  } else {
+    JsonObjectConst it = items[g_cargoIdx];
+    const char* car = jstr(it["car"], "Kargo");
+    const uint16_t col = jcolor(it["col"], C_AMBER);
+    const char* lbl = jstr(it["lbl"], "");
+    const char* code = jstr(it["code"], "-");
+    const int stage = constrain(it["st"] | 0, 0, 3);
+    const char* stLbl = jstr(it["st_lbl"], trEn("Hazırlanıyor", "Preparing"));
+    const char* loc = jstr(it["loc"], "-");
+    const char* tm = jstr(it["time"], jstr(cg["upd"], "--"));
+    const bool live = it["live"] | false;
+    const uint16_t stCol = (stage == 3) ? C_GREEN : ((stage == 2) ? rgb(0xFFDD00) : col);
+
+    if (port) {
+      // Portrait 240x320: Complete carrier, label, code, 4-stage stepper, full status/location/time
+      rrect(8, 26, 224, 82, 8, C_PANEL);
+      rrect(8, 26, 224, 4, 2, col);
+      rrect(14, 35, 104, 18, 5, rgb(0x18222C));
+      rrectLine(14, 35, 104, 18, 5, col);
+      textFit(20, 48, car, F_LABEL, col, 94);
+      rrect(164, 35, 62, 18, 5, live ? rgb(0x133320) : rgb(0x36280B));
+      textC(195, 48, live ? trEn("CANLI", "LIVE") : trEn("MANUEL", "MANUAL"), F_SMALL, live ? C_GREEN : C_AMBER);
+
+      textFit(14, 75, (*lbl) ? lbl : car, F_MED, C_TEXT, 212);
+      textFit(14, 96, code, F_MONO, C_SOFT, 212);
+
+      // 4-stage stepper
+      rrect(8, 114, 224, 46, 8, C_PANEL);
+      drawCargoStepper(8, 118, 224, stage, stCol);
+
+      // Latest status & location card
+      rrect(8, 166, 224, 98, 8, C_PANEL);
+      rrectLine(8, 166, 224, 98, 8, stCol);
+      textFit(16, 187, stLbl, F_BODY_B, stCol, 146);
+      textR(224, 187, tm, F_SMALL, C_MUTED);
+      textWrap(16, 208, (*loc) ? loc : "-", F_BODY, C_TEXT, 208, 16, 2);
+      if (cnt > 1) {
+        char navHint[40];
+        snprintf(navHint, sizeof(navHint), trEn("Kart: Sonraki kargo (%u/%d)", "Tap: Next pkg (%u/%d)"), g_cargoIdx + 1, cnt);
+        textC(120, 254, navHint, F_SMALL, C_CYAN);
+      } else {
+        char updHint[32];
+        snprintf(updHint, sizeof(updHint), trEn("Güncelleme: %s", "Updated: %s"), jstr(cg["upd"], "--"));
+        textFit(16, 254, updHint, F_SMALL, C_MUTED, 208);
+      }
+    } else {
+      // Landscape 320x240
+      rrect(8, 26, 304, 68, 8, C_PANEL);
+      rrect(8, 26, 304, 4, 2, col);
+      rrect(14, 35, 100, 18, 5, rgb(0x18222C));
+      rrectLine(14, 35, 100, 18, 5, col);
+      textFit(20, 48, car, F_LABEL, col, 90);
+      textFit(120, 49, (*lbl) ? lbl : "", F_BODY_B, C_TEXT, 122);
+      rrect(246, 35, 58, 18, 5, live ? rgb(0x133320) : rgb(0x36280B));
+      textC(275, 48, live ? trEn("CANLI", "LIVE") : trEn("MANUEL", "MANUAL"), F_SMALL, live ? C_GREEN : C_AMBER);
+      textFit(14, 78, code, F_MONO, C_SOFT, 220);
+      if (cnt > 1) {
+        char sw[20];
+        snprintf(sw, sizeof(sw), "%u/%d >", g_cargoIdx + 1, cnt);
+        textR(304, 78, sw, F_LABEL, C_CYAN);
+      }
+
+      // 4-stage stepper
+      rrect(8, 99, 304, 42, 8, C_PANEL);
+      drawCargoStepper(8, 102, 304, stage, stCol);
+
+      // Latest status & location bar
+      rrect(8, 146, 304, 42, 8, C_PANEL);
+      rrectLine(8, 146, 304, 42, 8, stCol);
+      textFit(16, 164, stLbl, F_BODY_B, stCol, 198);
+      textR(304, 164, tm, F_SMALL, C_MUTED);
+      textFit(16, 181, (*loc) ? loc : "-", F_SMALL, C_TEXT, 288);
+    }
+  }
+
+  // Footer
+  if (port) {
+    rrect(8, 272, 64, 36, 8, C_ROW); textC(40, 294, "<", F_BODY_B, C_MUTED);
+    rrect(76, 272, 88, 36, 8, C_ROW_SEL); rrectLine(76, 272, 88, 36, 8, C_AMBER);
+    textC(120, 294, trEn("Yenile", "Refresh"), F_LABEL, C_AMBER);
+    rrect(168, 272, 64, 36, 8, C_ROW); textC(200, 294, ">", F_BODY_B, C_TEXT);
+  } else {
+    rrect(8, 194, 96, 32, 8, C_ROW); textC(56, 214, trEn("< Önceki", "< Prev"), F_LABEL, C_MUTED);
+    rrect(110, 194, 100, 32, 8, C_ROW_SEL); rrectLine(110, 194, 100, 32, 8, C_AMBER);
+    textC(160, 214, trEn("Yenile", "Refresh"), F_LABEL, C_AMBER);
+    rrect(216, 194, 96, 32, 8, C_ROW); textC(264, 214, trEn("Sonraki >", "Next >"), F_LABEL, C_TEXT);
+  }
+}
+
+bool extrasTouchCargo(int x, int y, uint32_t now, const char*& toastOut) {
+  (void)now;
+  const bool port = isPortrait();
+  const int footY = port ? 270 : 192;
+  if (y >= footY) {
+    const int midL = port ? 74 : 108;
+    const int midR = port ? 166 : 214;
+    if (x >= midL && x < midR) {
+      Serial.println("{\"ev\":\"cargo_refresh\"}");
+      toastOut = trEn("Kargolar yenileniyor...", "Refreshing packages...");
+      return true;
+    }
+    return false;
+  }
+  JsonArrayConst items = g_state["cargo"]["items"].as<JsonArrayConst>();
+  const int cnt = items.isNull() ? 0 : min<int>(12, items.size());
+  if (cnt > 1) {
+    g_cargoIdx = static_cast<uint8_t>((g_cargoIdx + 1) % cnt);
+    return true;
+  }
+  return true;
+}

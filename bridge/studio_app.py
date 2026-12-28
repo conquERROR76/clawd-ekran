@@ -7,6 +7,7 @@ with instant live sync to the ESP32 CYD screen.
 from __future__ import annotations
 
 from functools import partial
+import base64
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -21,6 +22,8 @@ import webbrowser
 
 from agy_hook import install_agy_hooks
 from autostart import is_autostart_enabled, set_autostart
+from flight_radar import FlightRadarManager
+from macro_media import MacroMediaStore
 from macros import execute_button_spec
 from market_mgr import MARKET_CATALOG
 from monitors import list_monitors
@@ -31,7 +34,7 @@ from weather import search_cities
 
 STUDIO_HOST = "127.0.0.1"
 STUDIO_PORT = 8765
-LOCAL_VERSION = "v1.2"
+LOCAL_VERSION = "v1.3"
 _REL_URL = "https://github.com/conquERROR76/clawd-ekran/releases"
 _VER_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 
@@ -95,6 +98,10 @@ class StudioState:
         self.active_macro_page_2 = 0
         self.screen_locked = False
         self.orientation = "landscape"
+        self.tasks: dict[str, Any] = {}
+        self.radar: dict[str, Any] = {}
+        self.quake: dict[str, Any] = {}
+        self.cargo: dict[str, Any] = {}
 
     def update(
         self,
@@ -111,6 +118,10 @@ class StudioState:
         active_macro_page_2: int | None = None,
         screen_locked: bool | None = None,
         orientation: str | None = None,
+        tasks: dict[str, Any] | None = None,
+        radar: dict[str, Any] | None = None,
+        quake: dict[str, Any] | None = None,
+        cargo: dict[str, Any] | None = None,
     ) -> None:
         with self._lock:
             self.connected = connected
@@ -134,6 +145,14 @@ class StudioState:
                 self.screen_locked = bool(screen_locked)
             if orientation is not None:
                 self.orientation = str(orientation)
+            if tasks is not None:
+                self.tasks = dict(tasks)
+            if radar is not None:
+                self.radar = dict(radar)
+            if quake is not None:
+                self.quake = dict(quake)
+            if cargo is not None:
+                self.cargo = dict(cargo)
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -151,6 +170,10 @@ class StudioState:
                 "color": dict(self.color),
                 "screen_locked": self.screen_locked,
                 "orientation": self.orientation,
+                "tasks": dict(self.tasks),
+                "radar": dict(self.radar),
+                "quake": dict(self.quake),
+                "cargo": dict(self.cargo),
             }
 
 
@@ -175,6 +198,11 @@ class _StudioHandler(BaseHTTPRequestHandler):
         agenda_loader: Any,
         market_mgr: Any,
         sports_mgr: Any,
+        radar_mgr: Any,
+        quake_mgr: Any,
+        cargo_mgr: Any,
+        macro_media: Any,
+        task_mgr: Any,
         tg_mgr: Any,
         on_quit: Callable[[], None] | None,
         ui_path: Path,
@@ -197,6 +225,11 @@ class _StudioHandler(BaseHTTPRequestHandler):
         self.agenda_loader = agenda_loader
         self.market_mgr = market_mgr
         self.sports_mgr = sports_mgr
+        self.radar_mgr = radar_mgr
+        self.quake_mgr = quake_mgr
+        self.cargo_mgr = cargo_mgr
+        self.macro_media = macro_media or MacroMediaStore()
+        self.task_mgr = task_mgr
         self.tg_mgr = tg_mgr
         self.on_quit = on_quit
         self.ui_path = ui_path
@@ -227,7 +260,7 @@ class _StudioHandler(BaseHTTPRequestHandler):
 
     def _read_json(self) -> dict[str, Any]:
         n = int(self.headers.get("Content-Length") or 0)
-        if n <= 0 or n > 1_000_000:
+        if n <= 0 or n > 15_000_000:
             return {}
         raw = self.rfile.read(n).decode("utf-8", errors="ignore")
         obj = json.loads(raw)
@@ -297,6 +330,83 @@ class _StudioHandler(BaseHTTPRequestHandler):
             lg = (qs.get("league") or ["tur.1"])[0]
             teams = self.sports_mgr.list_teams(lg) if self.sports_mgr else []
             self._send_json(HTTPStatus.OK, {"ok": True, "leagues": SPORTS_LEAGUES, "teams": teams})
+            return
+
+        if path == "/api/radar/live":
+            if self.radar_mgr:
+                self.radar_mgr.poll_if_needed()
+                data = self.radar_mgr.get_studio_payload(max_planes=80)
+            else:
+                data = self.live_state.snapshot().get("radar") or {"ok": False, "planes": []}
+            self._send_json(HTTPStatus.OK, {"ok": True, "radar": data})
+            return
+
+        if path == "/api/radar/preview":
+            qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            try:
+                lat_min = float((qs.get("lat_min") or [40.35])[0])
+                lat_max = float((qs.get("lat_max") or [41.65])[0])
+                lon_min = float((qs.get("lon_min") or [27.95])[0])
+                lon_max = float((qs.get("lon_max") or [30.05])[0])
+                zoom = int(float((qs.get("zoom") or [9])[0]))
+                label = (qs.get("label") or ["Önizleme"])[0]
+            except Exception:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid bounds"})
+                return
+            tmp = FlightRadarManager({
+                "lat_min": lat_min, "lat_max": lat_max,
+                "lon_min": lon_min, "lon_max": lon_max,
+                "zoom": zoom, "label": label,
+            }, timeout_sec=6.0)
+            tmp.refresh_sync()
+            self._send_json(HTTPStatus.OK, {"ok": True, "radar": tmp.get_studio_payload(max_planes=80)})
+            return
+
+        if path == "/api/tasks/live":
+            data = self.task_mgr.snapshot(limit=15) if self.task_mgr else (self.live_state.snapshot().get("tasks") or {"apps": []})
+            self._send_json(HTTPStatus.OK, {"ok": True, "tasks": data})
+            return
+
+        if path == "/api/quake/live":
+            if self.quake_mgr:
+                self.quake_mgr.poll_if_needed()
+                data = self.quake_mgr.get_studio_payload(limit=25)
+            else:
+                data = self.live_state.snapshot().get("quake") or {"ok": False, "items": []}
+            self._send_json(HTTPStatus.OK, {"ok": True, "quake": data})
+            return
+
+        if path == "/api/cargo/live":
+            if self.cargo_mgr:
+                self.cargo_mgr.poll_if_needed()
+                data = self.cargo_mgr.get_studio_payload()
+            else:
+                data = self.live_state.snapshot().get("cargo") or {"ok": True, "items": []}
+            self._send_json(HTTPStatus.OK, {"ok": True, "cargo": data})
+            return
+
+        if path.startswith("/api/macro/media/"):
+            fname = urllib.parse.unquote(path[len("/api/macro/media/"):])
+            fpath = self.macro_media.resolve_path(fname) if self.macro_media else None
+            if not fpath:
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return
+            mime = {
+                ".gif": "image/gif",
+                ".png": "image/png",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".webp": "image/webp",
+                ".bmp": "image/bmp",
+            }.get(fpath.suffix.lower(), "application/octet-stream")
+            raw_img = fpath.read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self._cors_headers()
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(raw_img)))
+            self.send_header("Cache-Control", "max-age=3600")
+            self.end_headers()
+            self.wfile.write(raw_img)
             return
 
         if path == "/api/version/check":
@@ -375,6 +485,12 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.SelectedPath) }
                 self.market_mgr.update_config(saved["market"])
             if self.sports_mgr and "sports" in saved:
                 self.sports_mgr.update_config(saved["sports"])
+            if self.radar_mgr and "radar" in saved:
+                self.radar_mgr.configure(saved["radar"])
+            if self.quake_mgr and "quake" in saved:
+                self.quake_mgr.configure(float(saved["quake"].get("min_mag", 3.5)))
+            if self.cargo_mgr and "cargo" in saved:
+                self.cargo_mgr.configure(saved["cargo"])
             if self.on_wake:
                 self.on_wake()
             self._send_json(HTTPStatus.OK, {
@@ -382,6 +498,76 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Write($d.SelectedPath) }
                 "config": saved,
                 "antigravity_live": self.user_cfg.get_antigravity_payload(),
             })
+            return
+
+        if path == "/api/quake/refresh":
+            if self.quake_mgr:
+                self.quake_mgr.refresh_sync()
+                data = self.quake_mgr.get_studio_payload(limit=25)
+            else:
+                data = {"ok": False, "items": []}
+            if self.on_wake:
+                self.on_wake()
+            self._send_json(HTTPStatus.OK, {"ok": True, "quake": data})
+            return
+
+        if path == "/api/cargo/refresh":
+            if self.cargo_mgr:
+                self.cargo_mgr.refresh_sync()
+                data = self.cargo_mgr.get_studio_payload()
+            else:
+                data = {"ok": True, "items": []}
+            if self.on_wake:
+                self.on_wake()
+            self._send_json(HTTPStatus.OK, {"ok": True, "cargo": data})
+            return
+
+        if path == "/api/macro/upload-media":
+            try:
+                b64 = str(body.get("data_b64") or "").strip()
+                fname = str(body.get("filename") or "image.png").strip()
+                raw = base64.b64decode(b64, validate=False)
+                meta = self.macro_media.save_upload(raw, fname)
+                self._send_json(HTTPStatus.OK, {"ok": True, **meta})
+            except Exception as e:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(e)})
+            return
+
+        if path == "/api/radar/apply":
+            cur = self.user_cfg.get_copy()
+            rad_in = body.get("radar") if isinstance(body.get("radar"), dict) else body
+            prev_rd = cur.get("radar") or {}
+            cur["radar"] = {
+                "label": rad_in.get("label", prev_rd.get("label", "İstanbul")),
+                "lat_min": rad_in.get("lat_min", prev_rd.get("lat_min")),
+                "lat_max": rad_in.get("lat_max", prev_rd.get("lat_max")),
+                "lon_min": rad_in.get("lon_min", prev_rd.get("lon_min")),
+                "lon_max": rad_in.get("lon_max", prev_rd.get("lon_max")),
+                "center_lat": rad_in.get("center_lat", prev_rd.get("center_lat")),
+                "center_lon": rad_in.get("center_lon", prev_rd.get("center_lon")),
+                "zoom": rad_in.get("zoom", prev_rd.get("zoom", 9)),
+                "theme": rad_in.get("theme", prev_rd.get("theme", "bykyo")),
+                "bg_color": rad_in.get("bg_color", prev_rd.get("bg_color", "#0D0D0F")),
+                "plane_color": rad_in.get("plane_color", prev_rd.get("plane_color", "#FFDD00")),
+                "sweep_color": rad_in.get("sweep_color", prev_rd.get("sweep_color", "#22C55E")),
+                "sweep_mode": rad_in.get("sweep_mode", prev_rd.get("sweep_mode", "circle")),
+                "show_rings": rad_in.get("show_rings", prev_rd.get("show_rings", True)),
+                "ring_color": rad_in.get("ring_color", prev_rd.get("ring_color", "#1E5B45")),
+                "show_grid": rad_in.get("show_grid", prev_rd.get("show_grid", True)),
+                "show_labels": rad_in.get("show_labels", prev_rd.get("show_labels", True)),
+                "ui_mode": rad_in.get("ui_mode", prev_rd.get("ui_mode", "full_ui")),
+            }
+            saved = self.user_cfg.update(cur)
+            rad_out: dict[str, Any] = {}
+            if self.radar_mgr:
+                self.radar_mgr.configure(saved["radar"])
+                self.radar_mgr.force_refresh()
+                rad_out = self.radar_mgr.get_studio_payload(max_planes=80)
+            if body.get("open_screen") and self.on_cmd:
+                self.on_cmd("radar")
+            if self.on_wake:
+                self.on_wake()
+            self._send_json(HTTPStatus.OK, {"ok": True, "config": saved, "radar": rad_out})
             return
 
         if path == "/api/setup/calendar":
@@ -617,6 +803,11 @@ def start_studio_server(
     agenda_loader: Any = None,
     market_mgr: Any = None,
     sports_mgr: Any = None,
+    radar_mgr: Any = None,
+    quake_mgr: Any = None,
+    cargo_mgr: Any = None,
+    macro_media: Any = None,
+    task_mgr: Any = None,
     tg_mgr: Any = None,
     on_quit: Callable[[], None] | None = None,
     port: int = STUDIO_PORT,
@@ -641,6 +832,11 @@ def start_studio_server(
         agenda_loader=agenda_loader,
         market_mgr=market_mgr,
         sports_mgr=sports_mgr,
+        radar_mgr=radar_mgr,
+        quake_mgr=quake_mgr,
+        cargo_mgr=cargo_mgr,
+        macro_media=macro_media,
+        task_mgr=task_mgr,
         tg_mgr=tg_mgr,
         on_quit=on_quit,
         ui_path=ui_path,

@@ -133,7 +133,8 @@
     </div>
   </div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <a id="verPill" href="https://github.com/conquERROR76/clawd-ekran/releases" target="_blank" rel="noopener" class="status-pill" style="text-decoration:none;color:var(--soft)">v1.2</a>
+    <a id="verPill" href="https://github.com/conquERROR76/clawd-ekran/releases" target="_blank" rel="noopener" class="status-pill" style="text-decoration:none;color:var(--soft)">v1.3</a>
+    <a href="https://github.com/conquERROR76/clawd-ekran/issues" target="_blank" rel="noopener" class="btn sm" title="GitHub Öneri / Geri Bildirim" style="text-decoration:none">💡 Öneri / Bildirim</a>
     <a href="https://buymeacoffee.com/bykyo" target="_blank" rel="noopener" class="btn sm coffee" title="Buy Me a Coffee">☕ Buy Me a Coffee</a>
     <button class="btn sm" id="langBtn" onclick="toggleLang()" title="CYD Ekran Dili">TR / EN</button>
     <button class="btn sm" id="lockBtn" onclick="sendCmd('screen_lock')" title="Açık ekranı sabitle / kilidi aç (Ctrl+Shift+Alt+4)">🔓 Ekran Kilidi</button>
@@ -195,6 +196,8 @@
   <button class="tab" onclick="openTab('agy',this)">Antigravity Kota (4 Halka)</button>
   <button class="tab" onclick="openTab('signs',this)">Oda Tabelaları &amp; LED</button>
   <button class="tab" onclick="openTab('screens',this)">Ekranlar &amp; Kontrol</button>
+  <button class="tab" onclick="openTab('radar',this)">✈ Uçak Radarı</button>
+  <button class="tab" onclick="openTab('quakecargo',this)">🌋 Deprem &amp; 📦 Kargo</button>
   <button class="tab" onclick="openTab('extras',this)">Piyasa, Maç &amp; Eğlence</button>
   <button class="tab" onclick="openTab('setup',this)">Kurulum, Takvim &amp; Hava</button>
   <button class="tab" onclick="openTab('sys',this)">Canlı PC &amp; Kısayollar</button>
@@ -290,6 +293,22 @@
 
         <label class="fld">Tuş Rengi</label>
         <div class="swatches" id="swatchRow"></div>
+
+        <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--track)">
+          <label class="fld" style="margin-top:0">Tuş Görünümü (Yazı / Fotoğraf / GIF)</label>
+          <select id="btnDisplay" onchange="onBtnDisplayChange(this.value)">
+            <option value="text">Sadece Yazı</option>
+            <option value="image">Sadece Fotoğraf / GIF</option>
+            <option value="image_text">Üstte Fotoğraf / GIF + Altta Yazı</option>
+          </select>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">
+            <img id="btnMediaThumb" alt="" style="display:none;width:44px;height:44px;object-fit:contain;border-radius:7px;background:#141413;border:1px solid var(--track);padding:2px">
+            <input type="file" id="btnMediaFile" accept="image/*,.gif" style="display:none" onchange="uploadBtnMedia(this)">
+            <button class="btn sm primary" type="button" onclick="document.getElementById('btnMediaFile').click()">🖼 Fotoğraf / GIF Seç</button>
+            <button class="btn sm" type="button" id="btnMediaClearBtn" style="display:none" onclick="clearBtnMedia()">Görseli Kaldır</button>
+            <span id="btnMediaInfo" style="font-size:11px;color:var(--muted)">PNG, JPG, WEBP veya hareketli GIF</span>
+          </div>
+        </div>
 
         <label class="fld">Aksiyon Türü</label>
         <select id="btnType" onchange="onTypeChange(this.value)">
@@ -462,6 +481,7 @@
           <button class="btn sm" onclick="sendCmd('home')">Ana Ekran</button>
           <button class="btn sm" onclick="sendCmd('dash')">Ana Ekran 2 (Saat/Hava)</button>
           <button class="btn sm" onclick="sendCmd('pc')">PC Durumu</button>
+          <button class="btn sm" onclick="sendCmd('tasks')">Görev Yöneticisi (7)</button>
           <button class="btn sm" onclick="sendCmd('antigravity')">Antigravity</button>
           <button class="btn sm" onclick="sendCmd('timer')">Kurgu Süresi (T)</button>
           <button class="btn sm" onclick="sendCmd('calc')">Kurgu Hesap (H)</button>
@@ -484,6 +504,9 @@
           <button class="btn sm" onclick="sendCmd('market')">Canlı Piyasa (1)</button>
           <button class="btn sm" onclick="sendCmd('news')">Haberler (3)</button>
           <button class="btn sm" onclick="sendCmd('sports')">Maç Skoru (2)</button>
+          <button class="btn sm" onclick="sendCmd('radar')">Uçak Radarı (6)</button>
+          <button class="btn sm" onclick="sendCmd('quake')">Deprem Radarı (8)</button>
+          <button class="btn sm" onclick="sendCmd('cargo')">Kargo Takip (9)</button>
           <button class="btn sm" onclick="sendCmd('checklist')">Pre-Flight</button>
         </div>
         <hr style="border:none;border-top:1px solid var(--track);margin:12px 0">
@@ -623,6 +646,197 @@
         <h2>Sabitlenmiş Pano Kalıpları (CYD Pano Üstünde Sabit)</h2>
         <p style="color:var(--muted);font-size:12px;margin-bottom:8px">Sık kullandığın mesaj veya promptları kilitle; kopyalama geçmişin değişse bile CYD Pano ekranının tepesinde kalır:</p>
         <div id="pinnedSnippetsEdit" style="display:grid;gap:6px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FLIGHT RADAR INTERACTIVE MAP -->
+  <section id="pane-radar" class="pane">
+    <div style="display:grid;grid-template-columns:1fr 340px;gap:16px;align-items:start">
+      <div class="box">
+        <h2>
+          <span>✈ Canlı Uçak Radarı — Harita Bölgesi Seçici</span>
+          <span style="display:flex;gap:6px;align-items:center">
+            <button class="btn sm" onclick="radarZoomBy(-1)" title="Uzaklaş">− Uzaklaş</button>
+            <span id="radarZoomLbl" style="font-family:var(--mono);font-size:12px;color:#FFDD00;min-width:46px;text-align:center">Z:9</span>
+            <button class="btn sm" onclick="radarZoomBy(1)" title="Yakınlaş">+ Yakınlaş</button>
+          </span>
+        </h2>
+        <p style="color:var(--muted);font-size:12px;margin-bottom:10px">Haritayı <b>sürükleyerek kaydır</b>, <b>fare tekerleği</b> veya <b>+/−</b> ile büyüt/küçült. Sarı çerçeve içindeki alan Clawd Ekran'da birebir görünür.</p>
+        <div style="position:relative;border-radius:12px;overflow:hidden;border:1px solid #2A3C48;background:#07131A">
+          <canvas id="radarMapCanvas" width="760" height="430" style="width:100%;height:430px;display:block;cursor:grab;touch-action:none"></canvas>
+          <div id="radarHoverTip" style="display:none;position:absolute;pointer-events:none;background:rgba(13,13,15,.92);border:1px solid #FFDD00;color:#F5F5F7;padding:5px 9px;border-radius:7px;font-size:11px;font-family:var(--mono);z-index:5"></div>
+        </div>
+        <div class="chips" style="margin-top:10px">
+          <span class="chip" onclick="radarJumpPreset('İstanbul',41.0082,28.9784,9)">İstanbul</span>
+          <span class="chip" onclick="radarJumpPreset('Ankara',39.9334,32.8597,9)">Ankara</span>
+          <span class="chip" onclick="radarJumpPreset('İzmir',38.4237,27.1428,9)">İzmir</span>
+          <span class="chip" onclick="radarJumpPreset('Antalya',36.8969,30.7133,9)">Antalya</span>
+          <span class="chip" onclick="radarJumpPreset('Bursa',40.1885,29.0610,9)">Bursa</span>
+          <span class="chip" onclick="radarJumpPreset('Adana',37.0000,35.3213,9)">Adana</span>
+          <span class="chip" onclick="radarJumpPreset('Muğla',37.2153,28.3636,9)">Muğla</span>
+          <span class="chip" onclick="radarJumpPreset('Konya',37.8746,32.4932,9)">Konya</span>
+          <span class="chip" onclick="radarJumpPreset('Gaziantep',37.0662,37.3833,9)">Gaziantep</span>
+          <span class="chip" onclick="radarJumpPreset('Trabzon',41.0027,39.7168,9)">Trabzon</span>
+          <span class="chip" onclick="radarJumpPreset('Samsun',41.2867,36.3300,9)">Samsun</span>
+          <span class="chip" onclick="radarJumpPreset('Eskişehir',39.7767,30.5206,9)">Eskişehir</span>
+          <span class="chip" onclick="radarJumpPreset('Kayseri',38.7312,35.4787,9)">Kayseri</span>
+          <span class="chip" onclick="radarJumpPreset('Çanakkale',40.1553,26.4142,9)">Çanakkale</span>
+          <span class="chip" onclick="radarJumpPreset('Diyarbakır',37.9144,40.2306,9)">Diyarbakır</span>
+          <span class="chip" onclick="radarJumpPreset('Balıkesir',39.6484,27.8826,9)">Balıkesir</span>
+          <span class="chip" onclick="radarJumpPreset('Mersin',36.8121,34.6415,9)">Mersin</span>
+          <span class="chip" onclick="radarJumpPreset('Kıbrıs',35.1856,33.3823,8)">Kıbrıs</span>
+          <span class="chip" onclick="radarJumpPreset('Türkiye',39.1,35.2,6)">Türkiye</span>
+          <span class="chip" onclick="radarJumpPreset('Avrupa',48.2,11.5,5)">Avrupa</span>
+          <span class="chip" onclick="radarJumpPreset('Londra',51.5074,-0.1278,9)">Londra</span>
+          <span class="chip" onclick="radarJumpPreset('New York',40.7128,-74.0060,9)">New York</span>
+          <span class="chip" onclick="radarJumpPreset('Tokyo',35.6762,139.6503,9)">Tokyo</span>
+        </div>
+        <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px">
+          <div style="flex:1;min-width:180px">
+            <label class="fld" style="margin-top:0">Bölge Etiketi (ekranda üstte görünür)</label>
+            <input type="text" id="radarLabelInput" maxlength="20" placeholder="ör. İstanbul">
+          </div>
+          <button class="btn" id="radarPreviewBtn" onclick="previewRadarBounds()">🔍 Bölgeyi Önizle</button>
+          <button class="btn primary" id="radarConfirmBtn" style="background:#FFDD00;color:#0D0D0F;border-color:#FFDD00" onclick="confirmRadarBounds(true)">✓ Bölge &amp; Temayı Onayla</button>
+          <button class="btn green" onclick="sendCmd('radar')">✈ Ekranda Aç (6)</button>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--track);margin:14px 0">
+        <h2 style="margin-bottom:8px">🎨 Radar Teması &amp; Dönen Radar Çubuğu</h2>
+        <div class="chips" style="margin-top:0;margin-bottom:10px">
+          <span class="chip" onclick="applyRadarPreset('fr24')">🗺 Flightradar24 (Açık Harita)</span>
+          <span class="chip" onclick="applyRadarPreset('bykyo')">⚡ Siyah + Sarı (Bykyo)</span>
+          <span class="chip" onclick="applyRadarPreset('classic')">🟢 Klasik Yeşil ATC Radar</span>
+          <span class="chip" onclick="applyRadarPreset('white')">⬜ Beyaz Minimal</span>
+        </div>
+        <div class="row3" style="align-items:end">
+          <div>
+            <label class="fld" style="margin-top:0">Arka Plan Rengi</label>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="color" id="radarBgCol" value="#0D0D0F" style="width:44px;height:34px;padding:2px;border-radius:7px;cursor:pointer;background:var(--card);border:1px solid var(--track)" oninput="onRadarThemeChange()">
+              <div class="chips" style="margin:0">
+                <span class="chip" onclick="setRadarColor('bg','#0D0D0F')">Siyah</span>
+                <span class="chip" onclick="setRadarColor('bg','#FFFFFF')">Beyaz</span>
+                <span class="chip" onclick="setRadarColor('bg','#DCE6EC')">FR24</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="fld" style="margin-top:0">Uçak Rengi</label>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input type="color" id="radarPlaneCol" value="#FFDD00" style="width:44px;height:34px;padding:2px;border-radius:7px;cursor:pointer;background:var(--card);border:1px solid var(--track)" oninput="onRadarThemeChange()">
+              <div class="chips" style="margin:0">
+                <span class="chip" onclick="setRadarColor('plane','#FFDD00')">Sarı</span>
+                <span class="chip" onclick="setRadarColor('plane','#22C55E')">Yeşil</span>
+                <span class="chip" onclick="setRadarColor('plane','#0D0D0F')">Siyah</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="fld" style="margin-top:0">Dönen Radar Çubuğu</label>
+            <div style="display:flex;gap:6px;align-items:center">
+              <select id="radarSweepMode" onchange="onRadarThemeChange()">
+                <option value="off">Kapalı (Sade)</option>
+                <option value="circle" selected>Yuvarlak Sınırlı</option>
+                <option value="full">Tüm Ekran Etrafında</option>
+              </select>
+              <input type="color" id="radarSweepCol" value="#22C55E" title="Radar Çubuğu Rengi" style="width:38px;height:34px;padding:2px;border-radius:7px;cursor:pointer;background:var(--card);border:1px solid var(--track)" oninput="onRadarThemeChange()">
+            </div>
+          </div>
+        </div>
+
+        <div class="row2" style="margin-top:12px;align-items:end">
+          <div>
+            <label class="fld" style="margin-top:0">CYD Ekran Düzeni (UI Modu)</label>
+            <select id="radarUiMode" onchange="onRadarThemeChange()">
+              <option value="full_ui">Tam Arayüz (Başlık + Radar + Uçak Bilgisi + Yenile)</option>
+              <option value="fullscreen">Tam Ekran Saf Radar (Sadece Radar — Yazısız/Butonsuz)</option>
+              <option value="header_only">Sadece Üst Başlık &amp; İl + Geniş Radar (Alt Bar Yok)</option>
+              <option value="no_footer">Üst Başlık + Radar + Uçak Bilgisi (Yenile Tuşu Yok)</option>
+              <option value="info_only">Başlıksız Geniş Radar + Altta Uçak Bilgisi</option>
+              <option value="no_info">Üst Başlık + Geniş Radar + Alt Menü (Uçak Bilgisi Yok)</option>
+            </select>
+          </div>
+          <div>
+            <label class="fld" style="margin-top:0">Yuvarlak Halka &amp; Katmanlar</label>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:5px 10px;border-radius:8px;background:var(--card);border:1px solid var(--track)">
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer">
+                <input type="checkbox" id="radarShowRings" checked onchange="onRadarThemeChange()"> Daireler
+              </label>
+              <input type="color" id="radarRingCol" value="#1E5B45" title="Yuvarlak Radar Halkası Rengi" style="width:30px;height:24px;padding:1px;border-radius:5px;cursor:pointer;background:var(--panel);border:1px solid var(--track)" oninput="onRadarThemeChange()">
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer">
+                <input type="checkbox" id="radarShowGrid" checked onchange="onRadarThemeChange()"> Izgara
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer">
+                <input type="checkbox" id="radarShowLabels" checked onchange="onRadarThemeChange()"> Uçak Kodları
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="box">
+        <h2>Canlı Uçuş Listesi <span id="radarSrcPill" style="color:#FFDD00;font-size:11px;font-family:var(--mono)">--</span></h2>
+        <div id="radarBoundsInfo" style="padding:9px 11px;border-radius:9px;background:var(--card);border:1px solid var(--track);font-size:12px;color:var(--soft);font-family:var(--mono);line-height:1.55;margin-bottom:10px">
+          Bölge yükleniyor...
+        </div>
+        <div id="radarPlaneList" style="display:grid;gap:6px;max-height:390px;overflow-y:auto"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- EARTHQUAKE RADAR & CARGO TRACKER -->
+  <section id="pane-quakecargo" class="pane">
+    <div class="row2">
+      <div class="box">
+        <h2>
+          <span>🌋 Canlı Deprem Radarı (AFAD / Kandilli)</span>
+          <span style="display:flex;gap:6px">
+            <button class="btn sm" onclick="refreshQuakeNow()">Yenile</button>
+            <button class="btn sm green" onclick="sendCmd('quake')">Ekranda Aç (8)</button>
+          </span>
+        </h2>
+        <p style="color:var(--muted);font-size:12px;margin-bottom:10px">Resmî AFAD / Kandilli / USGS kaynaklarından yalnızca seçilen büyüklük ve üzerindeki depremleri canlı listeler. CYD ekranda bir satıra dokununca derinlik ve koordinat detayı açılır.</p>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <label style="font-size:12px;color:var(--soft)">Alt Eşik (M≥):</label>
+          <input type="number" id="quakeMinMag" step="0.1" min="1.0" max="8.0" value="3.5" style="width:82px" onchange="setQuakeMinMag(this.value)">
+          <div class="chips" style="margin:0">
+            <span class="chip" onclick="setQuakeMinMag(3.0)">M≥3.0</span>
+            <span class="chip" onclick="setQuakeMinMag(3.5)">M≥3.5 (Önerilen)</span>
+            <span class="chip" onclick="setQuakeMinMag(4.0)">M≥4.0</span>
+            <span class="chip" onclick="setQuakeMinMag(4.5)">M≥4.5</span>
+          </div>
+        </div>
+        <div id="quakeMetaBar" style="font-size:12px;color:var(--muted);margin-bottom:8px;font-family:var(--mono)">Veri bekleniyor...</div>
+        <div id="quakeList" style="display:grid;gap:6px;max-height:420px;overflow-y:auto"></div>
+      </div>
+
+      <div class="box">
+        <h2>
+          <span>📦 Kargo &amp; Paket Takip Paneli</span>
+          <span style="display:flex;gap:6px">
+            <button class="btn sm" onclick="refreshCargoNow()">Yenile</button>
+            <button class="btn sm green" onclick="sendCmd('cargo')">Ekranda Aç (9)</button>
+          </span>
+        </h2>
+        <p style="color:var(--muted);font-size:12px;margin-bottom:10px">Kargo şirketini seç, takip kodunu yapıştır ve ekle. Yurtiçi &amp; Aras açık sorgularla otomatik güncellenir; diğer tüm firmalarda tek tıkla resmî takip linki + aşama takibi (Hazırlanıyor → Yolda → Dağıtımda → Teslim) sunulur.</p>
+        <div class="row2">
+          <div>
+            <label class="fld" style="margin-top:0">Kargo Şirketi</label>
+            <select id="cargoCarrierSel"></select>
+          </div>
+          <div>
+            <label class="fld" style="margin-top:0">Paket Etiketi (isteğe bağlı)</label>
+            <input type="text" id="cargoLabelInp" maxlength="20" placeholder="ör. NVMe SSD, Kılıf">
+          </div>
+        </div>
+        <label class="fld">Kargo Takip Kodu</label>
+        <div style="display:flex;gap:8px">
+          <input type="text" id="cargoCodeInp" maxlength="32" placeholder="Takip kodunu buraya yapıştır..." onkeydown="if(event.key==='Enter')addCargoItem()">
+          <button class="btn primary" onclick="addCargoItem()">+ Kargo Ekle</button>
+        </div>
+        <div id="cargoList" style="display:grid;gap:8px;margin-top:12px;max-height:360px;overflow-y:auto"></div>
       </div>
     </div>
   </section>
@@ -788,6 +1002,17 @@
   <section id="pane-sys" class="pane">
     <div class="stat-grid" id="sysStats"></div>
     <div class="box" style="margin-top:16px">
+      <h2>
+        <span>📊 Mini Görev Yöneticisi (En Yüksek CPU / RAM Yükü)</span>
+        <button class="btn sm green" onclick="sendCmd('tasks')">Ekranda Aç (7)</button>
+      </h2>
+      <p style="color:var(--muted);font-size:12px;margin-bottom:10px">Tepe-Baskın (Peak-Dominant) sıralama: %100 CPU / %0 RAM yiyen uygulama ile %1 CPU / %100 RAM yiyen uygulama aynı öncelikte alt alta listelenir.</p>
+      <table class="hk" id="liveTaskTable">
+        <thead><tr><th>Uygulama</th><th>CPU</th><th>RAM</th><th>Bellek</th><th>Proses</th><th>Baskın</th></tr></thead>
+        <tbody id="liveTaskBody"><tr><td colspan="6" style="color:var(--muted)">Yükleniyor...</td></tr></tbody>
+      </table>
+    </div>
+    <div class="box" style="margin-top:16px">
       <h2>Global Klavye Kısayolları (Ctrl + Shift + Alt + ...)</h2>
       <table class="hk">
         <tr><th>Kısayol</th><th>Ekrandaki İşlev</th></tr>
@@ -795,6 +1020,10 @@
         <tr><td><code>Yukarı / Aşağı Ok</code></td><td>Ana ekranda üstten açılır <b>Kontrol Merkezi</b>; diğer sayfalarda alt sayfa / liste kaydırma</td></tr>
         <tr><td><code>4</code></td><td><b>Ekran Kilidi (Pin)</b> — açık ekranı sabitler; tekrar basınca kilidi açar</td></tr>
         <tr><td><code>5</code></td><td><b>Ekran Yönü (4 Yön)</b> — Yatay / Dikey / Ters Yatay / Ters Dikey arasında çevirir</td></tr>
+        <tr><td><code>6</code></td><td><b>Canlı Uçak Radarı</b> — Seçili harita bölgesindeki anlık uçuşlar, rota ve irtifa</td></tr>
+        <tr><td><code>7</code></td><td><b>Mini Görev Yöneticisi</b> — En çok CPU ve RAM tüketen uygulamalar (Peak-Dominant)</td></tr>
+        <tr><td><code>8</code></td><td><b>Deprem Radarı</b> — AFAD / Kandilli / USGS canlı M≥3.5 depremleri</td></tr>
+        <tr><td><code>9</code></td><td><b>Kargo &amp; Paket Takip</b> — Takip kodları ve 4 aşamalı teslimat çubuğu</td></tr>
         <tr><td><code>D</code></td><td>Ana Ekran 2 (Analog + Dijital Saat, 30 Gün Takvim, Hava Durumu &amp; 6'lı Kota)</td></tr>
         <tr><td><code>P</code></td><td>PC Durumu (CPU % &amp; °C, GPU % &amp; °C, VRAM, RAM, Ağ DL/UL, Disk C:)</td></tr>
         <tr><td><code>G</code></td><td>Antigravity 4'lü Kota Sayfası (Otomatik agy usage)</td></tr>
@@ -978,6 +1207,8 @@ function openTab(id,el){
   document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
   document.getElementById("pane-"+id).classList.add("active");
   el.classList.add("active");
+  if(id==="radar" && typeof radarEnsureInit==="function") radarEnsureInit();
+  if(id==="quakecargo" && typeof quakeCargoEnsureInit==="function") quakeCargoEnsureInit();
 }
 
 const padEl=id=>document.getElementById(id);
@@ -1087,14 +1318,30 @@ function updateLive(live,ag){
   const now=new Date();
   document.getElementById("prevClock").textContent=now.toTimeString().slice(0,5);
   const pc=live.pc||{};
+  const fmtCap=gb=>{const n=Number(gb||0);return n>=1024?(Math.abs(n/1024-Math.round(n/1024))<0.06?Math.round(n/1024)+" TB":(n/1024).toFixed(1)+" TB"):n+" GB";};
+  const cpuGhz=Number(pc.cpu_ghz||0);
+  const ramAvail=pc.ram_avail!=null?Number(pc.ram_avail):Math.max(0,Number(pc.ram_total||0)-Number(pc.ram_used||0));
+  const diskTot=Number(pc.disk_total||0);
   document.getElementById("sysStats").innerHTML=`
-    <div class="stat"><small>CPU Kullanım &amp; Sıcaklık</small><b>%${pc.cpu_pct??0} · ${pc.cpu_temp>0?pc.cpu_temp+"°C":"--"}</b></div>
+    <div class="stat"><small>CPU (${esc(pc.cpu_name||"CPU")})</small><b>%${pc.cpu_pct??0} · ${cpuGhz>0.1?cpuGhz.toFixed(2)+" GHz":"--"}</b><small style="color:var(--soft);margin-top:3px;display:block">Sıcaklık: ${pc.cpu_temp>0?pc.cpu_temp+"°C":"--"}</small></div>
     <div class="stat"><small>${esc(pc.gpu_name||"GPU")}</small><b>%${pc.gpu_pct??0} · ${pc.gpu_temp??0}°C</b></div>
     <div class="stat"><small>VRAM</small><b>${pc.vram_used??0} / ${pc.vram_total??0} GB</b></div>
-    <div class="stat"><small>RAM</small><b>${pc.ram_used??0} / ${pc.ram_total??0} GB</b></div>
+    <div class="stat"><small>RAM</small><b>${pc.ram_used??0} / ${pc.ram_total??0} GB</b><small style="color:var(--green);margin-top:3px;display:block">Kullanılabilir: ${ramAvail.toFixed(1)} GB (%${pc.ram_pct??0} dolu)</small></div>
     <div class="stat"><small>İnternet Download / Upload</small><b style="font-size:17px">↓ ${esc(pc.net_dl||"0 KB/s")}<br>↑ ${esc(pc.net_ul||"0 KB/s")}</b></div>
-    <div class="stat"><small>Disk C: Boş Alan</small><b>${pc.disk_free??0} GB</b></div>
+    <div class="stat"><small>Disk C: (${diskTot>0?fmtCap(diskTot):"Toplam"})</small><b>${fmtCap(pc.disk_free??0)} boş</b><small style="color:var(--cyan);margin-top:3px;display:block">${diskTot>0?fmtCap(diskTot)+"'da "+fmtCap(pc.disk_free??0)+" boş · ":""}%${pc.disk_pct??0} dolu</small></div>
   `;
+  const tb=document.getElementById("liveTaskBody");
+  if(tb && live.tasks && Array.isArray(live.tasks.apps)){
+    const apps=live.tasks.apps;
+    tb.innerHTML=apps.length?apps.map(a=>{
+      const mem=a.mb>=1024?(a.mb/1024).toFixed(1)+" GB":a.mb+" MB";
+      const badge=a.d==="both"?'<span style="color:var(--red);font-weight:700">CPU+RAM</span>':(a.d==="cpu"?'<span style="color:var(--amber);font-weight:700">CPU</span>':'<span style="color:var(--cyan);font-weight:700">RAM</span>');
+      return `<tr><td><b>${esc(a.n)}</b></td><td style="font-family:var(--mono);color:${a.c>=50?'var(--red)':a.c>=15?'var(--amber)':'var(--soft)'}">%${Number(a.c||0).toFixed(1)}</td><td style="font-family:var(--mono);color:${a.r>=35?'var(--purple)':a.r>=10?'var(--cyan)':'var(--soft)'}">%${Number(a.r||0).toFixed(1)}</td><td style="font-family:var(--mono)">${mem}</td><td>${a.k||1}</td><td>${badge}</td></tr>`;
+    }).join(""):'<tr><td colspan="6" style="color:var(--muted)">Uygulama verisi yok.</td></tr>';
+  }
+  if(live.radar && typeof updateRadarLiveFromState==="function") updateRadarLiveFromState(live.radar);
+  if(live.quake && typeof renderQuakeLive==="function") renderQuakeLive(live.quake);
+  if(live.cargo && typeof renderCargoLive==="function") renderCargoLive(live.cargo);
   const v=live.voice||{};
   const vb=document.getElementById("voiceBtn");
   const vp=document.getElementById("voicePreview");
@@ -1879,11 +2126,24 @@ function renderPreview(){
   const grid=document.getElementById("prevKeys");
   grid.style.gridTemplateColumns=`repeat(${p.cols},1fr)`;
   grid.style.gridTemplateRows=`repeat(${p.rows},1fr)`;
-  grid.innerHTML=p.buttons.map((b,i)=>`
+  grid.innerHTML=p.buttons.map((b,i)=>{
+    const disp=b.display||"text";
+    const hasImg=!!(b.media && (disp==="image" || disp==="image_text"));
+    const imgSrc=hasImg?`/api/macro/media/${encodeURIComponent(b.media)}`:"";
+    let inner="";
+    if(hasImg && disp==="image"){
+      inner=`<img src="${imgSrc}" alt="" style="max-width:90%;max-height:80%;object-fit:contain;margin-top:4px;border-radius:4px">`;
+    }else if(hasImg && disp==="image_text"){
+      inner=`<img src="${imgSrc}" alt="" style="max-width:78%;max-height:56%;object-fit:contain;margin-top:3px;border-radius:3px"><span style="font-size:9px;margin-top:2px">${esc(b.label||"Tuş "+(i+1))}</span>`;
+    }else{
+      inner=`<span>${esc(b.label||"Tuş "+(i+1))}</span>`;
+    }
+    return `
     <div class="cyd-key ${i===selBtn?"selected":""}" onclick="selBtn=${i};renderPreview();renderBtnEditor()">
       <div class="stripe" style="background:${esc(b.color)}"></div>
-      <span>${esc(b.label||"Tuş "+(i+1))}</span>
-    </div>`).join("");
+      ${inner}
+    </div>`;
+  }).join("");
 }
 
 function cyclePreviewPage(){
@@ -1922,6 +2182,18 @@ function renderBtnEditor(){
   document.getElementById("btnValMedia").value=b.value||"play_pause";
   document.getElementById("btnValOpen").value=b.value||"";
   document.getElementById("btnValText").value=b.value||"";
+  const dispSel=document.getElementById("btnDisplay");
+  if(dispSel) dispSel.value=b.display||"text";
+  const th=document.getElementById("btnMediaThumb"), clr=document.getElementById("btnMediaClearBtn"), info=document.getElementById("btnMediaInfo");
+  if(b.media){
+    if(th){th.src="/api/macro/media/"+encodeURIComponent(b.media); th.style.display="block";}
+    if(clr) clr.style.display="";
+    if(info) info.textContent=b.media+(b.media.endsWith(".gif")?" (GIF)":"");
+  }else{
+    if(th){th.removeAttribute("src"); th.style.display="none";}
+    if(clr) clr.style.display="none";
+    if(info) info.textContent="PNG, JPG, WEBP veya hareketli GIF";
+  }
   document.getElementById("swatchRow").innerHTML=PALETTE.map(c=>`
     <div class="swatch ${c.toLowerCase()===(b.color||"").toLowerCase()?"active":""}" style="background:${c}" onclick="curBtn().color='${c}';renderPreview();renderBtnEditor()"></div>`).join("");
 }
@@ -2572,6 +2844,712 @@ function onAssistantChange(autoSave=true){
   cfg.assistant.custom_url=padEl("astCustomUrl").value.trim();
   syncAssistantVisibility();
   if(autoSave) saveConfig(true);
+}
+
+// ==================== FLIGHT RADAR INTERACTIVE MAP ====================
+const radarMap={
+  inited:false,
+  lat:41.0082,
+  lon:28.9784,
+  zoom:9,
+  theme:"bykyo",
+  bg_color:"#0D0D0F",
+  plane_color:"#FFDD00",
+  sweep_color:"#22C55E",
+  sweep_mode:"circle",
+  show_rings:true,
+  ring_color:"#1E5B45",
+  show_grid:true,
+  show_labels:true,
+  ui_mode:"full_ui",
+  sweepAngle:0,
+  animTimer:null,
+  dragging:false,
+  lastX:0,
+  lastY:0,
+  tiles:new Map(),
+  planes:[],
+  source:"",
+  updated:"",
+  dirty:false,
+};
+
+const RADAR_PRESETS={
+  fr24:{theme:"fr24",bg_color:"#DCE6EC",plane_color:"#EAB308",sweep_color:"#0EA5E9",sweep_mode:"off",show_rings:false,ring_color:"#64748B",show_grid:true},
+  bykyo:{theme:"bykyo",bg_color:"#0D0D0F",plane_color:"#FFDD00",sweep_color:"#FFDD00",sweep_mode:"circle",show_rings:true,ring_color:"#5A4E10",show_grid:true},
+  classic:{theme:"classic",bg_color:"#07131A",plane_color:"#22C55E",sweep_color:"#22C55E",sweep_mode:"circle",show_rings:true,ring_color:"#1E5B45",show_grid:true},
+  white:{theme:"white",bg_color:"#F5F5F7",plane_color:"#0D0D0F",sweep_color:"#0EA5E9",sweep_mode:"off",show_rings:true,ring_color:"#94A3B8",show_grid:true},
+};
+
+function syncRadarThemeControls(){
+  if(padEl("radarBgCol")) padEl("radarBgCol").value=radarMap.bg_color||"#0D0D0F";
+  if(padEl("radarPlaneCol")) padEl("radarPlaneCol").value=radarMap.plane_color||"#FFDD00";
+  if(padEl("radarSweepCol")) padEl("radarSweepCol").value=radarMap.sweep_color||"#22C55E";
+  if(padEl("radarSweepMode")) padEl("radarSweepMode").value=radarMap.sweep_mode||"circle";
+  if(padEl("radarShowRings")) padEl("radarShowRings").checked=!!radarMap.show_rings;
+  if(padEl("radarRingCol")) padEl("radarRingCol").value=radarMap.ring_color||"#1E5B45";
+  if(padEl("radarShowGrid")) padEl("radarShowGrid").checked=!!radarMap.show_grid;
+  if(padEl("radarShowLabels")) padEl("radarShowLabels").checked=!!radarMap.show_labels;
+  if(padEl("radarUiMode")) padEl("radarUiMode").value=radarMap.ui_mode||"full_ui";
+}
+
+function applyRadarPreset(name){
+  const p=RADAR_PRESETS[name];
+  if(!p) return;
+  radarMap.theme=p.theme;
+  radarMap.bg_color=p.bg_color;
+  radarMap.plane_color=p.plane_color;
+  radarMap.sweep_color=p.sweep_color;
+  radarMap.sweep_mode=p.sweep_mode;
+  radarMap.show_rings=p.show_rings;
+  radarMap.ring_color=p.ring_color;
+  radarMap.show_grid=p.show_grid;
+  radarMap.dirty=true;
+  syncRadarThemeControls();
+  drawRadarMap();
+}
+
+function setRadarColor(kind,hex){
+  radarMap.theme="custom";
+  if(kind==="bg") radarMap.bg_color=hex;
+  if(kind==="plane") radarMap.plane_color=hex;
+  if(kind==="sweep") radarMap.sweep_color=hex;
+  if(kind==="ring") radarMap.ring_color=hex;
+  radarMap.dirty=true;
+  syncRadarThemeControls();
+  drawRadarMap();
+}
+
+function onRadarThemeChange(){
+  radarMap.theme="custom";
+  if(padEl("radarBgCol")) radarMap.bg_color=padEl("radarBgCol").value;
+  if(padEl("radarPlaneCol")) radarMap.plane_color=padEl("radarPlaneCol").value;
+  if(padEl("radarSweepCol")) radarMap.sweep_color=padEl("radarSweepCol").value;
+  if(padEl("radarSweepMode")) radarMap.sweep_mode=padEl("radarSweepMode").value;
+  if(padEl("radarShowRings")) radarMap.show_rings=padEl("radarShowRings").checked;
+  if(padEl("radarRingCol")) radarMap.ring_color=padEl("radarRingCol").value;
+  if(padEl("radarShowGrid")) radarMap.show_grid=padEl("radarShowGrid").checked;
+  if(padEl("radarShowLabels")) radarMap.show_labels=padEl("radarShowLabels").checked;
+  if(padEl("radarUiMode")) radarMap.ui_mode=padEl("radarUiMode").value;
+  radarMap.dirty=true;
+  drawRadarMap();
+}
+
+function _lon2tileX(lon,z){return ((lon+180)/360)*Math.pow(2,z);}
+function _lat2tileY(lat,z){
+  const r=Math.max(-85,Math.min(85,lat))*Math.PI/180;
+  return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*Math.pow(2,z);
+}
+function _tileX2lon(x,z){return (x/Math.pow(2,z))*360-180;}
+function _tileY2lat(y,z){
+  const n=Math.PI-2*Math.PI*y/Math.pow(2,z);
+  return 180/Math.PI*Math.atan(0.5*(Math.exp(n)-Math.exp(-n)));
+}
+
+function radarFrameRect(canvas){
+  const maxW=canvas.width*0.76, maxH=canvas.height*0.76;
+  const aspect=304/134;
+  let fw=maxW, fh=fw/aspect;
+  if(fh>maxH){fh=maxH; fw=fh*aspect;}
+  return {x:(canvas.width-fw)/2, y:(canvas.height-fh)/2, w:fw, h:fh};
+}
+
+function radarGetSelectedBounds(){
+  const c=padEl("radarMapCanvas");
+  if(!c) return {lat_min:40.35,lat_max:41.65,lon_min:27.95,lon_max:30.05,center_lat:radarMap.lat,center_lon:radarMap.lon,zoom:radarMap.zoom};
+  const fr=radarFrameRect(c);
+  const cx=_lon2tileX(radarMap.lon,radarMap.zoom)*256;
+  const cy=_lat2tileY(radarMap.lat,radarMap.zoom)*256;
+  const leftPx=cx-(c.width/2-fr.x);
+  const rightPx=cx+(fr.x+fr.w-c.width/2);
+  const topPx=cy-(c.height/2-fr.y);
+  const botPx=cy+(fr.y+fr.h-c.height/2);
+  const lon_min=Math.max(-180,Math.min(180,_tileX2lon(leftPx/256,radarMap.zoom)));
+  const lon_max=Math.max(-180,Math.min(180,_tileX2lon(rightPx/256,radarMap.zoom)));
+  const lat_max=Math.max(-85,Math.min(85,_tileY2lat(topPx/256,radarMap.zoom)));
+  const lat_min=Math.max(-85,Math.min(85,_tileY2lat(botPx/256,radarMap.zoom)));
+  return {
+    lat_min:Number(Math.min(lat_min,lat_max).toFixed(4)),
+    lat_max:Number(Math.max(lat_min,lat_max).toFixed(4)),
+    lon_min:Number(Math.min(lon_min,lon_max).toFixed(4)),
+    lon_max:Number(Math.max(lon_min,lon_max).toFixed(4)),
+    center_lat:Number(radarMap.lat.toFixed(4)),
+    center_lon:Number(radarMap.lon.toFixed(4)),
+    zoom:radarMap.zoom,
+  };
+}
+
+function _getTile(z,x,y){
+  const maxT=Math.pow(2,z);
+  const wx=((x%maxT)+maxT)%maxT;
+  if(y<0 || y>=maxT) return null;
+  const key=`${z}/${wx}/${y}`;
+  if(radarMap.tiles.has(key)) return radarMap.tiles.get(key);
+  const img=new Image();
+  img.crossOrigin="anonymous";
+  const entry={img,ready:false};
+  img.onload=()=>{entry.ready=true; drawRadarMap();};
+  // Keyless OpenStreetMap tiles (zero API-key watermarks)
+  img.src=`https://tile.openstreetmap.org/${z}/${wx}/${y}.png`;
+  if(radarMap.tiles.size>180){
+    const firstKey=radarMap.tiles.keys().next().value;
+    radarMap.tiles.delete(firstKey);
+  }
+  radarMap.tiles.set(key,entry);
+  return entry;
+}
+
+function _isLightHex(hex){
+  const h=String(hex||"#0D0D0F").replace("#","");
+  if(h.length!==6) return false;
+  const r=parseInt(h.slice(0,2),16), g=parseInt(h.slice(2,4),16), b=parseInt(h.slice(4,6),16);
+  return (r*299+g*587+b*114)/1000>145;
+}
+
+function drawRadarMap(){
+  const c=padEl("radarMapCanvas");
+  if(!c) return;
+  const ctx=c.getContext("2d");
+  const W=c.width, H=c.height;
+  ctx.fillStyle="#07131A";
+  ctx.fillRect(0,0,W,H);
+
+  const zInt=Math.max(3,Math.min(14,Math.round(radarMap.zoom)));
+  const scale=Math.pow(2,radarMap.zoom-zInt);
+  const tilePx=256*scale;
+  const cx=_lon2tileX(radarMap.lon,zInt)*tilePx;
+  const cy=_lat2tileY(radarMap.lat,zInt)*tilePx;
+  const tx0=Math.floor((cx-W/2)/tilePx);
+  const tx1=Math.floor((cx+W/2)/tilePx);
+  const ty0=Math.floor((cy-H/2)/tilePx);
+  const ty1=Math.floor((cy+H/2)/tilePx);
+
+  const lightBg=_isLightHex(radarMap.bg_color);
+  ctx.save();
+  ctx.filter=lightBg?"brightness(98%) contrast(96%) saturate(85%)":"invert(92%) hue-rotate(180deg) brightness(86%) contrast(95%) saturate(65%)";
+  for(let tx=tx0;tx<=tx1;tx++){
+    for(let ty=ty0;ty<=ty1;ty++){
+      const sx=Math.round(tx*tilePx-(cx-W/2));
+      const sy=Math.round(ty*tilePx-(cy-H/2));
+      const t=_getTile(zInt,tx,ty);
+      if(t && t.ready){
+        ctx.drawImage(t.img,sx,sy,Math.ceil(tilePx)+1,Math.ceil(tilePx)+1);
+      }else{
+        ctx.strokeStyle="#1B2A35";
+        ctx.strokeRect(sx,sy,tilePx,tilePx);
+      }
+    }
+  }
+  ctx.restore();
+
+  const fr=radarFrameRect(c);
+  ctx.fillStyle="rgba(7,15,20,0.48)";
+  ctx.fillRect(0,0,W,fr.y);
+  ctx.fillRect(0,fr.y+fr.h,W,H-(fr.y+fr.h));
+  ctx.fillRect(0,fr.y,fr.x,fr.h);
+  ctx.fillRect(fr.x+fr.w,fr.y,W-(fr.x+fr.w),fr.h);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(fr.x,fr.y,fr.w,fr.h);
+  ctx.clip();
+  ctx.fillStyle=radarMap.bg_color||"#0D0D0F";
+  ctx.globalAlpha=lightBg?0.18:0.28;
+  ctx.fillRect(fr.x,fr.y,fr.w,fr.h);
+  ctx.globalAlpha=1;
+  const fcx=fr.x+fr.w/2, fcy=fr.y+fr.h/2;
+  const ringR=Math.min(fr.w,fr.h)*0.48;
+  if(radarMap.show_rings){
+    ctx.strokeStyle=radarMap.ring_color||"#1E5B45";
+    ctx.globalAlpha=0.85;
+    ctx.lineWidth=1.4;
+    [0.25,0.48].forEach(k=>{
+      ctx.beginPath();
+      ctx.arc(fcx,fcy,Math.min(fr.w,fr.h)*k,0,Math.PI*2);
+      ctx.stroke();
+    });
+  }
+  if(radarMap.sweep_mode==="circle" || radarMap.sweep_mode==="full"){
+    const rad=radarMap.sweepAngle*Math.PI/180;
+    const maxLen=(radarMap.sweep_mode==="full")?Math.hypot(fr.w,fr.h):ringR;
+    for(let k=6;k>=0;k--){
+      const a=rad-(k*4)*Math.PI/180;
+      ctx.beginPath();
+      ctx.moveTo(fcx,fcy);
+      ctx.lineTo(fcx+Math.cos(a)*maxLen,fcy+Math.sin(a)*maxLen);
+      ctx.strokeStyle=radarMap.sweep_color||"#22C55E";
+      ctx.globalAlpha=(k===0)?0.92:Math.max(0.08,(6-k)*0.11);
+      ctx.lineWidth=(k===0)?2.2:1.5;
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha=1;
+  ctx.restore();
+
+  const zWorld=_lon2tileX(radarMap.lon,radarMap.zoom)*256;
+  const yWorld=_lat2tileY(radarMap.lat,radarMap.zoom)*256;
+  for(const p of radarMap.planes){
+    const px=_lon2tileX(p.lon,radarMap.zoom)*256-(zWorld-W/2);
+    const py=_lat2tileY(p.lat,radarMap.zoom)*256-(yWorld-H/2);
+    if(px<-20 || px>W+20 || py<-20 || py>H+20) continue;
+    p._sx=px; p._sy=py;
+    const rad=((p.hdg||0)-90)*Math.PI/180;
+    const inBox=(px>=fr.x && px<=fr.x+fr.w && py>=fr.y && py<=fr.y+fr.h);
+    ctx.save();
+    ctx.translate(px,py);
+    ctx.rotate(rad);
+    ctx.fillStyle=inBox?(radarMap.plane_color||"#FFDD00"):"#38BDF8";
+    ctx.strokeStyle="rgba(0,0,0,0.75)";
+    ctx.lineWidth=1.1;
+    ctx.beginPath();
+    ctx.moveTo(7,0);
+    ctx.lineTo(-5,-4.5);
+    ctx.lineTo(-2.5,0);
+    ctx.lineTo(-5,4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    if(inBox && radarMap.show_labels && p.callsign){
+      ctx.font="bold 10px Consolas,monospace";
+      ctx.fillStyle=lightBg?"#0F172A":"#F5F5F7";
+      ctx.fillText(p.callsign,px+8,py+3);
+    }
+  }
+
+  ctx.strokeStyle="#FFDD00";
+  ctx.lineWidth=2;
+  ctx.setLineDash([7,4]);
+  ctx.strokeRect(fr.x,fr.y,fr.w,fr.h);
+  ctx.setLineDash([]);
+  ctx.fillStyle="#FFDD00";
+  ctx.fillRect(fr.x,fr.y-20,164,20);
+  ctx.fillStyle="#0D0D0F";
+  ctx.font="bold 11px Segoe UI,sans-serif";
+  ctx.fillText("CYD EKRAN BÖLGESİ (320×240)",fr.x+6,fr.y-6);
+
+  const zLbl=padEl("radarZoomLbl");
+  if(zLbl) zLbl.textContent="Z:"+radarMap.zoom.toFixed(0);
+  renderRadarBoundsInfo();
+}
+
+function renderRadarBoundsInfo(){
+  const el=padEl("radarBoundsInfo");
+  if(!el) return;
+  const b=radarGetSelectedBounds();
+  const statusTag=radarMap.dirty?'<span style="color:#FFDD00">● Onay bekliyor</span>':'<span style="color:var(--green)">✓ Ekranda aktif</span>';
+  el.innerHTML=`${statusTag} · Uçak: <b>${radarMap.planes.length}</b> · ${esc(radarMap.updated||"--")}<br>`+
+    `Enlem: ${b.lat_min} .. ${b.lat_max}<br>Boylam: ${b.lon_min} .. ${b.lon_max}`;
+}
+
+function renderRadarPlaneList(){
+  const list=padEl("radarPlaneList");
+  const pill=padEl("radarSrcPill");
+  if(pill) pill.textContent=radarMap.source?(radarMap.source.toUpperCase()+" · "+radarMap.planes.length):"hazır";
+  if(!list) return;
+  if(!radarMap.planes.length){
+    list.innerHTML='<div style="color:var(--muted);font-size:12px;padding:8px">Bu bölgede uçak verisi bekleniyor. "Bölgeyi Önizle" veya "Onayla"ya tıkla.</div>';
+    return;
+  }
+  list.innerHTML=radarMap.planes.slice(0,20).map(p=>{
+    const route=(p.orig && p.dest)?`${esc(p.orig)} → ${esc(p.dest)}`:"";
+    const alt=p.alt?`${(p.alt/1000).toFixed(1)}k ft`:"--";
+    return `<div class="page-item" style="margin:0;padding:8px 10px;cursor:default">
+      <div>
+        <b style="color:#FFDD00;font-family:var(--mono)">${esc(p.callsign||"---")}</b>
+        <span style="color:var(--cyan);font-size:11px;margin-left:5px">${esc(p.type||"")}</span>
+        <small>${route || (p.reg?esc(p.reg):"Canlı uçuş")}</small>
+      </div>
+      <div style="text-align:right;font-family:var(--mono);font-size:11px;color:var(--soft)">
+        <div>${alt}</div>
+        <small>${p.spd||0} kt · ${p.hdg||0}°</small>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function updateRadarLiveFromState(rd){
+  if(!rd || radarMap.dirty) return;
+  if(Array.isArray(rd.planes)){
+    radarMap.planes=rd.planes;
+    radarMap.source=rd.source||"";
+    radarMap.updated=rd.updated||"";
+    if(padEl("pane-radar")?.classList.contains("active")){
+      drawRadarMap();
+      renderRadarPlaneList();
+    }
+  }
+}
+
+function radarZoomBy(delta){
+  radarMap.zoom=Math.max(4,Math.min(13,Math.round(radarMap.zoom+delta)));
+  radarMap.dirty=true;
+  drawRadarMap();
+}
+
+function radarJumpPreset(label,lat,lon,zoom){
+  radarMap.lat=lat;
+  radarMap.lon=lon;
+  radarMap.zoom=zoom;
+  radarMap.dirty=true;
+  const inp=padEl("radarLabelInput");
+  if(inp) inp.value=label;
+  drawRadarMap();
+  previewRadarBounds();
+}
+
+async function previewRadarBounds(){
+  const b=radarGetSelectedBounds();
+  const lbl=(padEl("radarLabelInput")?.value||"Önizleme").trim();
+  const btn=padEl("radarPreviewBtn");
+  if(btn) btn.textContent="Yükleniyor...";
+  try{
+    const qs=`lat_min=${b.lat_min}&lat_max=${b.lat_max}&lon_min=${b.lon_min}&lon_max=${b.lon_max}&zoom=${b.zoom}&label=${encodeURIComponent(lbl)}`;
+    const r=await fetch("/api/radar/preview?"+qs,{cache:"no-store"});
+    const d=await r.json();
+    if(d.ok && d.radar){
+      radarMap.planes=d.radar.planes||[];
+      radarMap.source=d.radar.source||"";
+      radarMap.updated=d.radar.updated||"";
+      drawRadarMap();
+      renderRadarPlaneList();
+      showToast(`${radarMap.planes.length} canlı uçak bulundu (${radarMap.source||"radar"})`);
+    }
+  }catch(e){
+    showToast("Önizleme alınamadı");
+  }finally{
+    if(btn) btn.textContent="🔍 Bölgeyi Önizle";
+  }
+}
+
+async function confirmRadarBounds(openScreen=true){
+  const b=radarGetSelectedBounds();
+  const lbl=(padEl("radarLabelInput")?.value||"İstanbul").trim()||"İstanbul";
+  const body={
+    radar:{
+      ...b,
+      label:lbl,
+      theme:radarMap.theme||"bykyo",
+      bg_color:radarMap.bg_color||"#0D0D0F",
+      plane_color:radarMap.plane_color||"#FFDD00",
+      sweep_color:radarMap.sweep_color||"#22C55E",
+      sweep_mode:radarMap.sweep_mode||"circle",
+      show_rings:!!radarMap.show_rings,
+      ring_color:radarMap.ring_color||"#1E5B45",
+      show_grid:!!radarMap.show_grid,
+      show_labels:!!radarMap.show_labels,
+      ui_mode:radarMap.ui_mode||"full_ui",
+    },
+    open_screen:!!openScreen,
+  };
+  try{
+    const r=await fetch("/api/radar/apply",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(d.ok){
+      if(d.config) cfg=d.config;
+      radarMap.dirty=false;
+      drawRadarMap();
+      showToast("Radar bölgesi onaylandı ve CYD ekranına gönderildi!");
+      setTimeout(previewRadarBounds,1200);
+    }
+  }catch(e){
+    showToast("Bölge kaydedilemedi");
+  }
+}
+
+function radarEnsureInit(){
+  const c=padEl("radarMapCanvas");
+  if(!c) return;
+  if(!radarMap.inited){
+    radarMap.inited=true;
+    if(cfg && cfg.radar){
+      radarMap.lat=Number(cfg.radar.center_lat ?? 41.0082);
+      radarMap.lon=Number(cfg.radar.center_lon ?? 28.9784);
+      radarMap.zoom=Number(cfg.radar.zoom ?? 9);
+      radarMap.theme=cfg.radar.theme||"bykyo";
+      radarMap.bg_color=cfg.radar.bg_color||"#0D0D0F";
+      radarMap.plane_color=cfg.radar.plane_color||"#FFDD00";
+      radarMap.sweep_color=cfg.radar.sweep_color||"#22C55E";
+      radarMap.sweep_mode=cfg.radar.sweep_mode||"circle";
+      radarMap.show_rings=(cfg.radar.show_rings!==false);
+      radarMap.ring_color=cfg.radar.ring_color||"#1E5B45";
+      radarMap.show_grid=(cfg.radar.show_grid!==false);
+      radarMap.show_labels=(cfg.radar.show_labels!==false);
+      radarMap.ui_mode=cfg.radar.ui_mode||"full_ui";
+      const inp=padEl("radarLabelInput");
+      if(inp) inp.value=cfg.radar.label||"İstanbul";
+      syncRadarThemeControls();
+    }
+    if(!radarMap.animTimer){
+      radarMap.animTimer=setInterval(()=>{
+        if(padEl("pane-radar")?.classList.contains("active") && radarMap.sweep_mode!=="off"){
+          radarMap.sweepAngle=(radarMap.sweepAngle+6)%360;
+          drawRadarMap();
+        }
+      },90);
+    }
+    c.addEventListener("pointerdown",e=>{
+      radarMap.dragging=true;
+      radarMap.lastX=e.clientX;
+      radarMap.lastY=e.clientY;
+      c.style.cursor="grabbing";
+      c.setPointerCapture(e.pointerId);
+    });
+    c.addEventListener("pointermove",e=>{
+      const rect=c.getBoundingClientRect();
+      const mx=(e.clientX-rect.left)*(c.width/rect.width);
+      const my=(e.clientY-rect.top)*(c.height/rect.height);
+      if(radarMap.dragging){
+        const dx=(e.clientX-radarMap.lastX)*(c.width/rect.width);
+        const dy=(e.clientY-radarMap.lastY)*(c.height/rect.height);
+        radarMap.lastX=e.clientX;
+        radarMap.lastY=e.clientY;
+        const cx=_lon2tileX(radarMap.lon,radarMap.zoom)*256-dx;
+        const cy=_lat2tileY(radarMap.lat,radarMap.zoom)*256-dy;
+        radarMap.lon=Math.max(-180,Math.min(180,_tileX2lon(cx/256,radarMap.zoom)));
+        radarMap.lat=Math.max(-80,Math.min(80,_tileY2lat(cy/256,radarMap.zoom)));
+        radarMap.dirty=true;
+        drawRadarMap();
+        return;
+      }
+      const tip=padEl("radarHoverTip");
+      if(!tip) return;
+      let hit=null, best=144;
+      for(const p of radarMap.planes){
+        if(p._sx==null) continue;
+        const d2=(mx-p._sx)*(mx-p._sx)+(my-p._sy)*(my-p._sy);
+        if(d2<best){best=d2; hit=p;}
+      }
+      if(hit){
+        const rt=(hit.orig && hit.dest)?` · ${hit.orig}→${hit.dest}`:"";
+        tip.textContent=`${hit.callsign||"---"} ${hit.type||""}${rt} · ${hit.alt||0}ft · ${hit.spd||0}kt`;
+        tip.style.left=Math.min(rect.width-210,Math.max(8,e.clientX-rect.left+12))+"px";
+        tip.style.top=Math.max(8,e.clientY-rect.top-26)+"px";
+        tip.style.display="block";
+      }else{
+        tip.style.display="none";
+      }
+    });
+    const endDrag=()=>{radarMap.dragging=false; c.style.cursor="grab";};
+    c.addEventListener("pointerup",endDrag);
+    c.addEventListener("pointercancel",endDrag);
+    c.addEventListener("wheel",e=>{
+      e.preventDefault();
+      radarZoomBy(e.deltaY<0?1:-1);
+    },{passive:false});
+  }
+  drawRadarMap();
+  renderRadarPlaneList();
+  fetch("/api/radar/live",{cache:"no-store"}).then(r=>r.json()).then(d=>{
+    if(d.ok && d.radar && Array.isArray(d.radar.planes)){
+      radarMap.planes=d.radar.planes;
+      radarMap.source=d.radar.source||"";
+      radarMap.updated=d.radar.updated||"";
+      drawRadarMap();
+      renderRadarPlaneList();
+    }
+  }).catch(()=>{});
+}
+
+// ==================== MACRO PHOTO/GIF + QUAKE + CARGO ====================
+function onBtnDisplayChange(val){
+  const b=curBtn();
+  b.display=val||"text";
+  renderPreview();
+}
+
+function clearBtnMedia(){
+  const b=curBtn();
+  b.media="";
+  b.display="text";
+  renderBtnEditor();
+  renderPreview();
+  showToast("Tuş görseli temizlendi (Kaydet'e bas)");
+}
+
+async function uploadBtnMedia(input){
+  const file=input.files && input.files[0];
+  if(!file) return;
+  input.value="";
+  if(file.size>10*1024*1024){showToast("Dosya en fazla 10 MB olabilir"); return;}
+  const reader=new FileReader();
+  reader.onload=async()=>{
+    try{
+      const b64=String(reader.result||"").split(",")[1]||"";
+      const r=await fetch("/api/macro/upload-media",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({filename:file.name,data_b64:b64}),
+      });
+      const d=await r.json();
+      if(!d.ok){showToast("Yükleme hatası: "+(d.error||"")); return;}
+      const b=curBtn();
+      b.media=d.filename;
+      if(!b.display || b.display==="text") b.display="image_text";
+      renderBtnEditor();
+      renderPreview();
+      await saveConfig(true);
+      showToast((d.animated?"Hareketli GIF":"Fotoğraf")+" tuşa eklendi ve ekrana gönderildi!");
+    }catch(e){
+      showToast("Görsel yüklenemedi");
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+let _cargoCarriersCache=[];
+let _cargoLiveCache=null;
+
+function quakeCargoEnsureInit(){
+  if(cfg && cfg.quake && padEl("quakeMinMag")){
+    padEl("quakeMinMag").value=Number(cfg.quake.min_mag??3.5).toFixed(1);
+  }
+  fetch("/api/quake/live",{cache:"no-store"}).then(r=>r.json()).then(d=>{
+    if(d.ok && d.quake) renderQuakeLive(d.quake);
+  }).catch(()=>{});
+  fetch("/api/cargo/live",{cache:"no-store"}).then(r=>r.json()).then(d=>{
+    if(d.ok && d.cargo) renderCargoLive(d.cargo);
+  }).catch(()=>{});
+}
+
+function renderQuakeLive(qk){
+  if(!qk) return;
+  const bar=padEl("quakeMetaBar"), list=padEl("quakeList");
+  if(bar){
+    const src=String(qk.src||"afad").toUpperCase();
+    bar.textContent=`Kaynak: ${src} · Eşik: M≥${Number(qk.min??3.5).toFixed(1)} · ${qk.cnt??0} kayıt · Güncelleme: ${qk.upd||"--"}`;
+  }
+  if(!list) return;
+  const items=Array.isArray(qk.items)?qk.items:[];
+  if(!items.length){
+    list.innerHTML=`<div style="color:var(--muted);font-size:12px;padding:10px">${esc(qk.err||"Seçilen eşikte son deprem kaydı bulunamadı.")}</div>`;
+    return;
+  }
+  list.innerHTML=items.map(it=>{
+    const m=Number(it.m||0);
+    const col=m>=5?"var(--red)":(m>=4?"var(--amber)":"#FFDD00");
+    return `<div class="page-item" style="margin:0;padding:8px 10px;cursor:default">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0">
+        <span style="min-width:44px;text-align:center;padding:4px 6px;border-radius:7px;font-weight:800;font-family:var(--mono);color:${col};border:1px solid ${col};background:rgba(0,0,0,.3)">${m.toFixed(1)}</span>
+        <div style="min-width:0">
+          <b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.full_loc||it.loc||"-")}</b>
+          <small>Derinlik: ${Number(it.dep||0).toFixed(1)} km · ${esc(it.dt||it.t||"--")} · (${Number(it.lat||0).toFixed(2)}, ${Number(it.lon||0).toFixed(2)})</small>
+        </div>
+      </div>
+      <span style="color:var(--cyan);font-family:var(--mono);font-size:11px;white-space:nowrap">${esc(it.ago||"")}</span>
+    </div>`;
+  }).join("");
+}
+
+async function setQuakeMinMag(v){
+  const mm=Math.max(1.0,Math.min(8.0,Number(v)||3.5));
+  if(padEl("quakeMinMag")) padEl("quakeMinMag").value=mm.toFixed(1);
+  if(!cfg) return;
+  cfg.quake={min_mag:Number(mm.toFixed(1))};
+  await saveConfig(true);
+  setTimeout(refreshQuakeNow,600);
+}
+
+async function refreshQuakeNow(){
+  try{
+    const r=await fetch("/api/quake/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    const d=await r.json();
+    if(d.ok && d.quake) renderQuakeLive(d.quake);
+    showToast("Deprem verileri güncellendi");
+  }catch(e){showToast("Deprem yenilenemedi");}
+}
+
+function renderCargoLive(cg){
+  if(!cg) return;
+  _cargoLiveCache=cg;
+  if(Array.isArray(cg.carriers) && cg.carriers.length){
+    _cargoCarriersCache=cg.carriers;
+    const sel=padEl("cargoCarrierSel");
+    if(sel && !sel.options.length){
+      sel.innerHTML=cg.carriers.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+    }
+  }
+  const list=padEl("cargoList");
+  if(!list) return;
+  const items=Array.isArray(cg.items)?cg.items:[];
+  if(!items.length){
+    list.innerHTML='<div style="color:var(--muted);font-size:12px;padding:10px">Henüz eklenmiş kargo yok. Yukarıdan kargo şirketini seçip takip kodunu yapıştır.</div>';
+    return;
+  }
+  const stageNames=["Hazırlanıyor","Kargoda","Dağıtımda","Teslim Edildi"];
+  list.innerHTML=items.map((it,idx)=>{
+    const ms=(it.manual_stage===0 || it.manual_stage===1 || it.manual_stage===2 || it.manual_stage===3)?String(it.manual_stage):"-1";
+    const pct=[12,45,78,100][Number(it.st||0)]||12;
+    return `<div style="background:var(--card);border:1px solid var(--track);border-left:4px solid ${esc(it.col||"#F2C14E")};border-radius:10px;padding:10px 12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <span style="padding:2px 7px;border-radius:5px;font-size:11px;font-weight:700;color:${esc(it.col||"#F2C14E")};border:1px solid ${esc(it.col||"#F2C14E")}">${esc(it.car)}</span>
+          <b style="margin-left:6px">${esc(it.lbl||it.car)}</b>
+          <span style="margin-left:6px;font-size:10px;padding:2px 6px;border-radius:5px;background:${it.live?"#133320":"#36280B"};color:${it.live?"var(--green)":"var(--amber)"}">${it.live?"CANLI":"MANUEL/LİNK"}</span>
+        </div>
+        <div style="display:flex;gap:6px">
+          ${it.url?`<a class="btn sm" href="${esc(it.url)}" target="_blank" rel="noopener" style="text-decoration:none">Takip ↗</a>`:""}
+          <button class="btn sm danger" onclick="removeCargoItem(${idx})">Kaldır</button>
+        </div>
+      </div>
+      <div style="font-family:var(--mono);font-size:12px;color:var(--soft);margin-top:6px">${esc(it.code)} · <b style="color:${it.st===3?"var(--green)":"#FFDD00"}">${esc(it.st_lbl||stageNames[it.st||0])}</b> ${it.loc?"· "+esc(it.loc):""}</div>
+      <div style="height:5px;background:var(--track);border-radius:99px;overflow:hidden;margin:7px 0"><div style="height:100%;width:${pct}%;background:${it.st===3?"var(--green)":esc(it.col||"#FFDD00")}"></div></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
+        <select style="width:auto;padding:4px 8px;font-size:12px" onchange="updateCargoManual(${idx},this.value,null)">
+          <option value="-1" ${ms==="-1"?"selected":""}>Otomatik / Canlı</option>
+          <option value="0" ${ms==="0"?"selected":""}>0 · Hazırlanıyor</option>
+          <option value="1" ${ms==="1"?"selected":""}>1 · Kargoda / Transfer</option>
+          <option value="2" ${ms==="2"?"selected":""}>2 · Dağıtımda</option>
+          <option value="3" ${ms==="3"?"selected":""}>3 · Teslim Edildi</option>
+        </select>
+        <input type="text" value="${esc(it.manual_note||"")}" placeholder="Kısa not / şube (isteğe bağlı)" style="flex:1;min-width:140px;padding:4px 8px;font-size:12px" onchange="updateCargoManual(${idx},null,this.value)">
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function addCargoItem(){
+  if(!cfg) return;
+  const code=(padEl("cargoCodeInp")?.value||"").replace(/\s+/g,"").trim();
+  if(!code){showToast("Önce kargo takip kodunu yapıştır"); return;}
+  const carrier=padEl("cargoCarrierSel")?.value||"yurtici";
+  const label=(padEl("cargoLabelInp")?.value||"").trim();
+  if(!Array.isArray(cfg.cargo)) cfg.cargo=[];
+  cfg.cargo.unshift({id:carrier+"_"+Date.now(),carrier,code,label,manual_stage:null,manual_note:""});
+  padEl("cargoCodeInp").value="";
+  padEl("cargoLabelInp").value="";
+  await saveConfig(true);
+  setTimeout(refreshCargoNow,500);
+  showToast("Kargo eklendi ve ekrana gönderildi!");
+}
+
+async function removeCargoItem(idx){
+  if(!cfg || !Array.isArray(cfg.cargo)) return;
+  cfg.cargo.splice(idx,1);
+  await saveConfig(true);
+  setTimeout(refreshCargoNow,300);
+}
+
+async function updateCargoManual(idx,stageVal,noteVal){
+  if(!cfg || !Array.isArray(cfg.cargo) || !cfg.cargo[idx]) return;
+  if(stageVal!==null){
+    const n=Number(stageVal);
+    cfg.cargo[idx].manual_stage=(n>=0 && n<=3)?n:null;
+  }
+  if(noteVal!==null){
+    cfg.cargo[idx].manual_note=String(noteVal).trim().slice(0,48);
+  }
+  await saveConfig(true);
+  setTimeout(refreshCargoNow,400);
+}
+
+async function refreshCargoNow(){
+  try{
+    const r=await fetch("/api/cargo/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    const d=await r.json();
+    if(d.ok && d.cargo) renderCargoLive(d.cargo);
+    showToast("Kargolar güncellendi");
+  }catch(e){showToast("Kargo yenilenemedi");}
 }
 
 loadState();

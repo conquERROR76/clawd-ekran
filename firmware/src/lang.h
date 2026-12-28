@@ -42,6 +42,7 @@ struct Lang {
   const char* agenda;
   const char* noEvents;
   const char* pcMonitor;
+  const char* tasksTitle;
   const char* macros;
   const char* macros2;
   const char* pomodoroTitle;
@@ -53,6 +54,9 @@ struct Lang {
   const char* marketTitle;
   const char* newsTitle;
   const char* sportsTitle;
+  const char* radarTitle;
+  const char* quakeTitle;
+  const char* cargoTitle;
   const char* checklist;
   const char* renderTitle;
   const char* signTitle;
