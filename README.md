@@ -7,7 +7,7 @@
 **ESP32-2432S028R ("Cheap Yellow Display" / CYD 2.8") için Masaüstü Akıllı Kontrol Deck'i, 3D Plak & Senkron Söz Oynatıcısı, Canlı PC Telemetrisi ve Çoklu Makro İstasyonu**
 
 [![Donanım](https://img.shields.io/badge/ESP32--2432S028R-CYD%202.8%22-D97757?style=for-the-badge&logo=espressif&logoColor=white)](#uyumlu-ekran-modelleri)
-[![Sürüm](https://img.shields.io/badge/Sürüm-v1.3%20Portable-FFDD00?style=for-the-badge&logo=github&logoColor=black)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.3)
+[![Sürüm](https://img.shields.io/badge/Sürüm-v1.3.1%20Portable-FFDD00?style=for-the-badge&logo=github&logoColor=black)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.3.1)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-bykyo-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/bykyo)
 [![Öneri / Geri Bildirim](https://img.shields.io/badge/Öneri%20%2F%20Feedback-GitHub%20Issues-18181D?style=for-the-badge&logo=github&logoColor=FFDD00)](https://github.com/conquERROR76/clawd-ekran/issues)
 [![Python](https://img.shields.io/badge/Python-3.12%20·%20Zero--Deps-60A5FA?style=for-the-badge&logo=python&logoColor=white)](#hızlı-kurulum)
@@ -26,7 +26,7 @@
 
 ## v1.3 ile gelen yenilikler
 
-[Windows paketini indir (v1.3)](https://github.com/conquERROR76/clawd-ekran/releases/download/v1.3/ClawdPad_Studio_v1.3_Windows_Portable.zip) · [Tüm Sürümler](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.3) · [Güncelleme Kılavuzu](docs/GUNCELLEME-1.1.md)
+[Windows paketini indir (v1.3.1)](https://github.com/conquERROR76/clawd-ekran/releases/download/v1.3.1/ClawdPad_Studio_v1.3.1_Windows_Portable.zip) · [Tüm Sürümler](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.3.1) · [Güncelleme Kılavuzu](docs/GUNCELLEME-1.1.md)
 
 - **Canlı Uçak Radarı (`SCR_RADAR` · `Ctrl+Shift+Alt+6`):** **Flightradar24** birincil + `adsb.lol / OpenSky / airplanes.live` otomatik yedekli canlı uçuş takibi. Studio’daki etkileşimli OpenStreetMap haritasından yakınlaştırıp kaydırarak bölge seç (İstanbul, Ankara, İzmir, Antalya, Trabzon dahil 23 hazır bölge). **4 hazır tema** (Flightradar24, Siyah+Sarı Bykyo, Klasik Yeşil ATC, Beyaz Minimal), özel arka plan / uçak / çubuk / halka renk seçicileri, **7 katmanlı 16 FPS dönen film radarı çubuğu** (`Kapalı`, `Yuvarlak Sınırlı`, `Tüm Ekran Etrafında`), yuvarlak daire / ızgara / çağrı işareti anahtarları ve **6 farklı CYD UI ekran düzeni** (Tam Ekran Saf Radar dahil).
 - **Deprem Radarı (`SCR_QUAKE` · `Ctrl+Shift+Alt+8`):** Resmî **AFAD** birincil + **Kandilli (KOERI)** + **USGS** yedekli canlı deprem ekranı (`M ≥ 3.5` varsayılan, Studio’dan ayarlanabilir). Büyüklük renk kodlu kartlar ve dokununca derinlik/koordinat detay penceresi.
@@ -230,7 +230,7 @@ Tüm kısayollar **`Ctrl + Shift + Alt + ...`** kombinasyonuyla çalışır; Win
 ## Hızlı Kurulum
 
 ### Seçenek 1 — Taşınabilir Windows Uygulaması (Önerilen)
-1. [Releases (v1.3)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.3) sayfasından **`ClawdPad_Studio_v1.3_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
+1. [Releases (v1.3.1)](https://github.com/conquERROR76/clawd-ekran/releases/tag/v1.3.1) sayfasından **`ClawdPad_Studio_v1.3.1_Windows_Portable.zip`** dosyasını indirip bir klasöre çıkarın.
 2. Paketteki [güncelleme kılavuzuna](docs/GUNCELLEME-1.1.md) göre kartınıza uygun firmware’i yükleyin. ESP32 CYD kartını veri aktaran Type-C / Micro-USB kablosuyla bilgisayara bağlayın.
 3. **`ClawdPad_Studio.exe`** dosyasını çalıştırın; COM portu (`CH340`/`CP210x`) otomatik algılanır, Studio paneli `http://127.0.0.1:8765` adresinde açılır ve Telegram kurulum sihirbazı ilk açılışta size sorar.
 

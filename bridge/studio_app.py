@@ -34,7 +34,7 @@ from weather import search_cities
 
 STUDIO_HOST = "127.0.0.1"
 STUDIO_PORT = 8765
-LOCAL_VERSION = "v1.3"
+LOCAL_VERSION = "v1.3.1"
 _REL_URL = "https://github.com/conquERROR76/clawd-ekran/releases"
 _VER_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 
